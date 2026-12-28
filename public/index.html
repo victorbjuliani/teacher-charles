@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fffbf3">
+  <meta name="description" content="Pratique inglês com o Charles. Ouça conversas curtas, responda no seu ritmo e guarde suas frases favoritas.">
+  <title>Teacher Charles</title>
+  <link rel="icon" href="img/oculos.svg">
+  <link rel="preload" href="fontes/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fontes/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="img/cafe-e-aeroporto.webp" as="image">
+  <link rel="stylesheet" href="charles.css">
+  <link rel="stylesheet" href="livre.css">
+  <script src="gravador.js" defer></script>
+  <script src="conversas.js" defer></script>
+  <script src="plano.js" defer></script>
+  <script src="livre.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="bar">
+      <a class="brand" href="#inicio" aria-label="Teacher Charles, início">
+        <img src="img/oculos.svg" width="76" height="52" alt="">
+        <span translate="no">Teacher Charles</span>
+      </a>
+      <nav aria-label="Menu">
+        <a href="#inicio" class="home-link" id="home-link"></a>
+        <a href="#livre" id="free-link"></a>
+        <a href="#frases" id="book-link"></a>
+      </nav>
+        <button id="letter" aria-pressed="false" aria-label="Letra maior">
+          <span aria-hidden="true">Aa</span><span class="type-label">Letra maior</span>
+        </button>
+    </div>
+  </header>
+  <main id="app"></main>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <audio id="voice" preload="none"></audio>
+  <noscript>Ative o JavaScript no navegador para conversar com o Charles.</noscript>
+</body>
+</html>

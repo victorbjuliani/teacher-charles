@@ -1,0 +1,51 @@
+.livre { overflow-wrap:anywhere }
+.livre [hidden], .livre p:empty { display:none }
+.livre .livre-inicio h1 { font-size:clamp(1.875rem,3.5vw,3rem) }
+.livre .livre-inicio .bubble { padding-block:1.5rem }
+.livre textarea {
+  display:block;width:100%;min-width:0;margin:1rem auto;padding:.875rem 1rem;
+  border:1px solid var(--green);border-radius:1rem;resize:vertical;
+  color:var(--ink);background:var(--white);font:inherit;line-height:1.4;
+}
+.livre textarea::placeholder { color:var(--text);opacity:.8 }
+.livre textarea:focus, .livre summary:focus-visible { outline:3px solid var(--rust);outline-offset:3px }
+.livre .bubble .livre-ajuda, .livre .livre-estado, .livre .livre-audio {
+  margin:1rem 0 0;max-width:100%;font-size:1rem;line-height:1.4;
+}
+.livre .bubble .livre-estado, .livre .livre-audio { font-weight:800;color:var(--rust) }
+.livre .livre-alternativa { display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-top:.5rem }
+.livre .livre-alternativa > * { font-size:1rem;padding:.5rem .25rem }
+.livre .livre-alternativa a { text-decoration:underline;text-underline-offset:.25em }
+.livre .choices { margin:1.25rem auto 0;max-width:69rem }
+.livre .choices .choice { min-width:0;max-width:22rem;line-height:1.4 }
+.livre .speaker button { font-size:1rem;padding:.5rem .25rem }
+.livre .controls, .livre-traducao { margin-top:1rem }
+.livre-turno form, .livre-turno details, .livre-turno .livre-dica {
+  max-width:36rem;margin-inline:auto;
+}
+.livre-turno .livre-dica { font-size:var(--base);margin-bottom:.25rem }
+.livre-turno details { margin-bottom:1rem }
+.livre-turno details:last-child { margin-top:1rem }
+.livre-turno summary {
+  cursor:pointer;color:var(--green);font-weight:800;line-height:1.5;
+  padding:.75rem;min-height:3rem;text-underline-offset:.25em;text-decoration:underline;
+}
+.livre-turno details[open] { padding-bottom:1rem;border-bottom:1px solid var(--line) }
+.livre-turno details > p[lang] { font-size:1.25rem;font-weight:800;color:var(--ink) }
+.livre-turno .livre-sentido { margin:.25rem 0 1rem }
+.livre-turno .main-action { min-width:min(100%,16rem) }
+.livre-anterior { text-align:left }
+.livre-anterior p + p { margin-top:.75rem }
+.livre-anterior strong { display:block;color:var(--rust);font-size:1rem }
+@media (min-width:46rem) {
+  .livre .choices .choice { flex:1;align-self:stretch }
+}
+@media (max-width:53.99rem) {
+  .livre .livre-alternativa { justify-content:center }
+  .livre .land { height:clamp(9rem,43vw,16rem) }
+}
+@media (min-width:54rem) {
+  .livre .scene .land { background-position-x:66% }
+  .livre .livre-inicio .bubble { padding-inline:clamp(1.5rem,2.5vw,2.5rem) }
+  .livre .bubble { width:48% }
+}
