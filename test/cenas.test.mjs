@@ -1,0 +1,380 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { cenas, habilidades } from '../public/cenas.js';
+import { avaliar } from '../public/avaliar.js';
+
+const etapas = ['abertura', 'virada', 'confirmacao'];
+const casos = {
+  cafe: [
+    ['Friday at ten works for me.', 'Eleven works for me.', 'See you Friday at eleven.'],
+    'Friday at ten.', 'At eleven.', 'Friday at ten or eleven.', 'Sexta às onze.'
+  ],
+  caminhada: [
+    ["I'm free on Saturday.", "Let's meet inside the station.", "We'll meet inside the station on Saturday."],
+    'Saturday outside the station.', 'Inside the station.', 'Saturday inside or outside the station.', 'Sábado dentro da estação.'
+  ],
+  'visita-museu': [
+    ['Sunday morning works for me.', 'Half past twelve is fine.', 'See you Sunday at 12:30.'],
+    'Sunday at twelve.', 'Sunday.', 'Sunday at twelve or half past twelve.', 'Domingo às doze e meia.'
+  ],
+  'video-chamada': [
+    ['Tuesday is great.', '7 p.m. works for me.', 'Call me Tuesday at seven in the evening.'],
+    'Tuesday at seven am.', 'Tuesday at seven.', 'Tuesday or Thursday at seven pm.', 'Terça às sete da noite.'
+  ],
+  'cha-padaria': [
+    ['Can I have black tea to take away?', 'A small cup is fine.', 'Three pounds for a small black tea.'],
+    'Three pounds for a large black tea.', 'Small black tea.', 'Small black tea for three or four pounds.', 'Chá preto pequeno por três libras.'
+  ],
+  'fruta-feira': [
+    ['Could I have two apples?', 'No, I asked for two apples.', "I'm paying for two apples."],
+    'Three apples.', 'Apples.', 'Two or three apples.', 'Duas maçãs.'
+  ],
+  sanduba: [
+    ["I'll take the chicken sandwich.", 'Could you leave the cheese out?', 'Chicken sandwich with no cheese.'],
+    'Chicken sandwich with cheese.', 'Chicken sandwich.', 'Chicken sandwich with or without cheese.', 'Sanduíche de frango sem queijo.'
+  ],
+  cachecol: [
+    ["I'd like the blue one.", 'The green one is fine.', 'Fifteen pounds for the green one.'],
+    'The blue scarf for fifteen pounds.', 'Green scarf.', 'The green or blue one for fifteen pounds.', 'Cachecol verde por quinze libras.'
+  ],
+  aeroporto: [
+    ['Could I have an aisle seat?', 'An aisle seat near the front works for me.', 'Yes, an aisle seat near the front.'],
+    'A window seat near the front.', 'An aisle seat.', 'An aisle or window seat near the front.', 'Assento de corredor perto da frente.'
+  ],
+  'trem-oxford': [
+    ['Can I buy a ticket to Oxford?', 'I heard platform four.', 'Platform four for the train to Oxford.'],
+    'Train to Oxford from platform three.', 'Platform four.', 'Oxford from platform four or five.', 'Oxford na plataforma quatro.'
+  ],
+  'onibus-centro': [
+    ['I need to go downtown.', "I'll catch the number eight.", "I'll take bus number eight to the city center."],
+    'Bus number six downtown.', 'Bus eight.', 'Bus number six or eight downtown.', 'Ônibus oito para o centro.'
+  ],
+  'metro-a-pe': [
+    ["I'm looking for another tube station.", 'The station is on King Street.', "I'll turn left onto King Street."],
+    'Turn right on King Street.', 'King Street.', 'Left or right at King Street.', 'Viro à esquerda na King Street.'
+  ],
+  hotel: [
+    ['The booking is under Ana Lima.', 'Three is fine.', "I'll pick up my key at three."],
+    'I will collect the key at two.', 'The key.', 'The key at two or three.', 'Vou pegar a chave às três.'
+  ],
+  'mesa-restaurante': [
+    ['We have a booking for two people.', 'Inside works for us.', 'A table inside for two people.'],
+    'A table for two outside.', 'A table inside.', 'A table for two or three inside.', 'Uma mesa para duas do lado de dentro.'
+  ],
+  'passeio-barco': [
+    ["I am booked on the ten o'clock tour.", "I'll go to pier three.", "Ten o'clock from pier three."],
+    'Ten from pier two.', 'Pier three.', 'Ten from pier two or three.', 'Dez horas no píer três.'
+  ],
+  biblioteca: [
+    ['The book is on hold for Ana Lima.', "I'll pick up the book upstairs.", 'Upstairs at the information desk.'],
+    'The returns desk upstairs.', 'Upstairs.', 'At the returns or information desk upstairs.', 'No balcão de informações lá em cima.'
+  ],
+  'troca-blusa': [
+    ['This blouse is too small.', "I'll take a medium one.", "I'll swap it for a medium."],
+    "I'm exchanging it for a large.", 'Exchange it.', 'Exchange it for a large or a medium.', 'Vou trocar pelo médio.'
+  ],
+  'bagagem-atrasada': [
+    ['My suitcase has not arrived.', 'Could you deliver it to my hotel?', 'Deliver the bag to my hotel tomorrow.'],
+    'Deliver it to my hotel today.', 'Tomorrow.', 'To my hotel tomorrow or Friday.', 'Entregue a mala no meu hotel amanhã.'
+  ],
+  'chave-quarto': [
+    ["My room key card isn't working.", 'I can wait here at reception.', 'I will wait at reception.'],
+    "I'll wait in my room.", "I'll wait.", 'At reception or upstairs.', 'Vou esperar na recepção.'
+  ],
+  'cobranca-cafe': [
+    ['You charged me twice for my coffee.', 'Could you refund one to my card?', 'Refund just one charge back to my card.'],
+    'Refund two charges to my card.', 'Refund one charge.', 'Refund one charge to my card or in cash.', 'Estorne uma cobrança no meu cartão.'
+  ],
+  cinema: [
+    ['The ending surprised me.', 'I liked the music.', 'Yes, I liked the music, and I’d watch it again.'],
+    "I'd watch it again because of the ending.", "I'd watch it again.", 'Maybe I would watch it again because of the music.', 'Eu veria de novo por causa da música.'
+  ],
+  'livro-clube': [
+    ['I enjoy reading crime novels.', 'I would like to try a travel guide.', "I'll read a travel guide to discover new places."],
+    'I would read a crime novel to discover new places.', "I'll read a travel book.", 'I would read a travel book or a crime book.', 'Vou ler um livro de viagens para descobrir lugares novos.'
+  ],
+  'viagem-de-trem': [
+    ['I have traveled by train before.', 'The scenery was beautiful.', "I'd take the train again because of the view."],
+    'I would take a bus again because of the view.', "I'd take the train again.", 'I might take the train again for the view.', 'Pegaria o trem de novo pela paisagem.'
+  ],
+  'cozinhar-juntas': [
+    ['I enjoy cooking soup.', "Let's cook carrot soup.", "We're making carrot soup because we ran out of tomatoes."],
+    "We're making tomato soup because we ran out of tomatoes.", "Let's make carrot soup.", "Let's make carrot or tomato soup.", 'Vamos fazer sopa de cenoura porque acabaram os tomates.'
+  ]
+};
+
+test('catálogo tem quatro situações inéditas e com versão por habilidade', () => {
+  assert.deepEqual(habilidades.map(habilidade => habilidade.id),
+    ['combinar', 'comprar', 'transporte', 'reservas', 'problemas', 'conversar']);
+  assert.equal(cenas.length, 24);
+  assert.deepEqual(cenas.map(cena => cena.id).sort(), Object.keys(casos).sort());
+  assert.equal(new Set(cenas.map(cena => `${cena.id}@${cena.versao}`)).size, 24);
+  assert.equal(new Set(cenas.map(cena => cena.abertura.en)).size, 24);
+  assert.deepEqual(cenas[0].tarefas, {
+    abertura: 'Diga se você pode encontrar Charles no horário que ele propôs.',
+    virada: 'Responda à nova proposta de horário.',
+    confirmacao: 'Confirme o dia e a hora do encontro.'
+  });
+  const grupos = ['Dia a dia', 'Viagens', 'Outras conversas'];
+  for (const habilidade of habilidades) {
+    assert.ok(grupos.includes(habilidade.grupo));
+    assert.ok(habilidade.titulo && habilidade.descritor && habilidade.fonte);
+    const itens = cenas.filter(cena => cena.habilidade === habilidade.id);
+    assert.deepEqual(itens.map(cena => cena.tipo), ['base', 'mudanca', 'transferencia', 'reserva']);
+    for (const cena of itens) {
+      assert.equal(cena.versao, 1);
+      assert.ok(['cafe', 'viagem', 'cinema', 'charles'].includes(cena.arte));
+      assert.ok(cena.titulo && cena.objetivo && cena.papel && cena.pista && cena.desfecho);
+      assert.equal(cena.descritor, habilidade.descritor);
+      assert.equal(cena.fonte, habilidade.fonte);
+      assert.ok(cena.escuta.pergunta && cena.escuta.opcoes[cena.escuta.correta]);
+      assert.equal(new Set(cena.escuta.opcoes).size, 3);
+      for (const etapa of [...etapas, 'exemplo']) {
+        assert.ok(cena[etapa].en && cena[etapa].pt);
+        assert.notEqual(cena[etapa].en, cena[etapa].pt);
+      }
+      assert.ok(etapas.every(etapa => cena.tarefas[etapa]));
+    }
+  }
+});
+
+for (const cena of cenas) {
+  const [[abertura, virada, confirmacao], contradicao, omissao, ambiguidade, portugues] = casos[cena.id];
+  for (const [etapa, resposta] of Object.entries({ abertura, virada, confirmacao })) {
+    test(`cena ${cena.id} ${etapa}`, () => {
+      const esperado = etapa === 'confirmacao' ? cena.desfecho : 'Certo. Vamos continuar.';
+      const resultado = avaliar(cena, etapa, resposta);
+      assert.equal(resultado.estado, 'avancar', resposta);
+      assert.equal(resultado.feedback, esperado);
+      assert.equal(resultado.estrategia, false);
+
+      assert.equal(avaliar(cena, etapa, `Not ${resposta.replace(/[.?!]+$/, '')}.`).estado, 'esclarecer');
+      assert.equal(avaliar(cena, etapa, 'Não entendi, pode repetir?').estado, 'esclarecer');
+      const alternativa = avaliar(cena, etapa, 'No, could I have another option?');
+      assert.equal(alternativa.estado, 'alternativa');
+      assert.equal(alternativa.estrategia, true);
+      assert.ok(alternativa.feedback.includes(cena.tarefas[etapa]));
+    });
+  }
+
+  test(`cena ${cena.id} dúvidas e retomada`, () => {
+    for (const resposta of [contradicao, omissao, ambiguidade, portugues, `${confirmacao} ${contradicao}`]) {
+      assert.equal(avaliar(cena, 'confirmacao', resposta).estado, 'esclarecer', resposta);
+    }
+    assert.equal(avaliar(cena, 'confirmacao', `${contradicao} Sorry, I mean ${confirmacao}`).estado, 'avancar');
+    assert.equal(avaliar(cena, 'confirmacao', `${confirmacao} Actually, ${contradicao}`).estado, 'esclarecer');
+    assert.equal(avaliar(cena, 'confirmacao', `${confirmacao} I mean`).estado, 'esclarecer');
+    const copia = avaliar(cena, 'abertura', cena.exemplo.en);
+    assert.equal(copia.estado, 'avancar');
+    assert.equal(copia.copia, true);
+    assert.equal(avaliar(cena, 'abertura', cena.exemplo.pt).estado, 'esclarecer');
+  });
+}
+
+const cena = id => cenas.find(item => item.id === id);
+
+test('avaliador aceita paráfrases naturais sem aceitar uma pergunta como confirmação', () => {
+  const aeroporto = cena('aeroporto');
+  for (const frase of ['Can I sit in the aisle instead?', 'Is there an aisle seat?', "I'd prefer an aisle seat.",
+    'No, could I have an aisle seat?', 'An aisle seat, please.', 'An aisle, please.']) {
+    assert.equal(avaliar(aeroporto, 'abertura', frase).estado, 'avancar', frase);
+  }
+  assert.equal(avaliar(aeroporto, 'confirmacao', "I'll take an aisle seat up front.").estado, 'avancar');
+  assert.equal(avaliar(aeroporto, 'confirmacao', 'An aisle seat near the front?').estado, 'esclarecer');
+  assert.equal(avaliar(cena('cafe'), 'confirmacao', 'See you on Friday at 11:00.').estado, 'avancar');
+  for (const pergunta of ['See you Friday at eleven?', 'Friday at eleven?!', 'Friday at eleven？']) {
+    assert.equal(avaliar(cena('cafe'), 'confirmacao', pergunta).estado, 'esclarecer');
+  }
+  assert.equal(avaliar(cena('troca-blusa'), 'abertura', "My blouse's too small.").estado, 'avancar');
+  assert.equal(avaliar(cena('sanduba'), 'virada', 'No cheese on the chicken sandwich, please.').estado, 'avancar');
+  const cafe = cena('cafe');
+  assert.equal(avaliar(cafe, 'confirmacao', 'Friday   at eleven.').estado, 'avancar');
+  assert.equal(avaliar(cafe, 'abertura', 'Friday at ten works for me?').estado, 'esclarecer');
+  const pedido = { ...cafe, criterios: { confirmacao: /could i have another coffee/ } };
+  assert.equal(avaliar(pedido, 'confirmacao', 'Could I have another coffee?').estado, 'esclarecer');
+  assert.equal(avaliar(cena('cinema'), 'confirmacao', "I wouldn't watch it again even though I liked the music.").estado, 'avancar');
+});
+
+test('avaliador preserva opções de opinião e formulações simples que mantêm o sentido', () => {
+  for (const [id, etapa, frase] of [
+    ['cinema', 'abertura', 'I guessed the ending.'],
+    ['livro-clube', 'abertura', 'I like biographies.'],
+    ['cozinhar-juntas', 'abertura', 'I like to cook pasta.'],
+    ['aeroporto', 'confirmacao', 'Aisle seat near front.'],
+    ['cha-padaria', 'confirmacao', 'Small black tea for £3.'],
+    ['cachecol', 'confirmacao', '£15 for the green scarf.']
+  ]) {
+    assert.equal(avaliar(cena(id), etapa, frase).estado, 'avancar', frase);
+  }
+});
+
+test('avaliador aceita concordância com oferta única e pede os dados ao fechar', () => {
+  const ofertasAbertura = ['cafe', 'caminhada', 'visita-museu', 'video-chamada', 'cachecol'];
+  const ofertasVirada = [...ofertasAbertura, 'cha-padaria', 'aeroporto', 'hotel', 'mesa-restaurante', 'biblioteca',
+    'troca-blusa', 'bagagem-atrasada', 'chave-quarto', 'cobranca-cafe', 'livro-clube', 'cozinhar-juntas'];
+  for (const item of cenas) {
+    for (const etapa of etapas) {
+      const ofertas = etapa === 'abertura' ? ofertasAbertura : etapa === 'virada' ? ofertasVirada : [];
+      const espera = ofertas.includes(item.id) ? 'avancar' : 'esclarecer';
+      assert.equal(avaliar(item, etapa, 'Yes, that works for me.').estado, espera, `${item.id} ${etapa}`);
+    }
+  }
+  const aeroporto = cena('aeroporto');
+  for (const frase of ['Yes, thank you.', 'Yes, that’s fine.', 'The front is fine.']) {
+    assert.equal(avaliar(aeroporto, 'virada', frase).estado, 'avancar', frase);
+    assert.equal(avaliar(aeroporto, 'confirmacao', frase).estado, 'esclarecer', frase);
+  }
+  for (const frase of ['Yes.', 'Yes, thanks!', 'Sure, see you then.', 'Friday at ten is perfect.']) {
+    assert.equal(avaliar(cena('cafe'), 'abertura', frase).estado, 'avancar', frase);
+  }
+  for (const frase of ['Yes.', 'Yes, thank you.']) {
+    assert.equal(avaliar(aeroporto, 'abertura', frase).estado, 'esclarecer', frase);
+    assert.equal(avaliar(cena('cha-padaria'), 'abertura', frase).estado, 'esclarecer', frase);
+  }
+  for (const frase of ['No, thank you.', 'No, that’s fine.', 'Yes, no.', 'Yes, I can’t do that.']) {
+    assert.equal(avaliar(aeroporto, 'virada', frase).estado, 'esclarecer', frase);
+  }
+  assert.equal(avaliar(cena('cafe'), 'virada', 'That works for me?').estado, 'esclarecer');
+  const fimComOferta = { ...cena('cafe'), oferta: ['confirmacao'] };
+  assert.equal(avaliar(fimComOferta, 'confirmacao', 'That works for me.').estado, 'esclarecer');
+});
+
+test('avaliador registra estratégia de escuta sem avançar por dúvida', () => {
+  const cafe = cena('cafe');
+  for (const frase of ['Could you say that again, please?', 'Please, could you speak more slowly?', 'I didn’t catch that.',
+    'Did you say eleven?', 'Do you mean Friday?', 'Can you speak slower?', 'Could you repeat the question?']) {
+    const resultado = avaliar(cafe, 'confirmacao', frase);
+    assert.deepEqual(resultado, {
+      estado: 'repetir', feedback: 'Ouça essa parte de novo. Depois, responda quando quiser.',
+      estrategia: true, copia: false
+    }, frase);
+  }
+  const repetir = avaliar(cena('aeroporto'), 'abertura', 'I don’t understand. Can you say that again?');
+  assert.equal(repetir.estado, 'repetir');
+  assert.equal(repetir.estrategia, true);
+  assert.equal(avaliar(cafe, 'confirmacao', 'Pode falar mais devagar?').estrategia, false);
+  assert.equal(avaliar(cafe, 'confirmacao', 'Yes. No.').estrategia, false);
+  assert.equal(avaliar(cafe, 'confirmacao', 'Could you say that again? Friday at eleven.').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'confirmacao', 'Just to confirm: Friday at eleven?').estrategia, true);
+  assert.equal(avaliar(cafe, 'confirmacao', 'Just to confirm: Friday at eleven?').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'confirmacao', 'Just to confirm: Friday at ten?').estrategia, false);
+  const confirmado = avaliar(cafe, 'confirmacao', 'Just to confirm, Friday at eleven.');
+  assert.equal(confirmado.estado, 'avancar');
+  assert.equal(confirmado.estrategia, true);
+});
+
+test('avaliador mantém pedidos de alternativa em aberto até resolver a etapa', () => {
+  const cafe = cena('cafe');
+  for (const frase of ['No, that doesn’t work for me. Do you have a different time?', 'Could we meet at twelve instead?',
+    'How about Saturday instead?', 'Is there a later time?', 'What else is available?', 'Any other days?']) {
+    const alternativa = avaliar(cafe, 'virada', frase);
+    assert.equal(alternativa.estado, 'alternativa', frase);
+    assert.equal(alternativa.estrategia, true);
+  }
+  for (const frase of ["I'd prefer a window seat.", 'Could I sit near the back instead?', 'No, I would prefer a seat near the back.']) {
+    assert.equal(avaliar(cena('aeroporto'), 'virada', frase).estado, 'alternativa');
+  }
+  assert.equal(avaliar(cafe, 'virada', 'No.').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'virada', 'Could we meet on sexta instead?').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'virada', 'Could we try a different time and a different day?').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'virada', 'Eleven works for me.').estado, 'avancar');
+});
+
+test('avaliador distingue cópia, palavras próprias e texto de outra etapa', () => {
+  const aeroporto = cena('aeroporto');
+  assert.equal(avaliar(aeroporto, 'abertura', '  Could I have an AISLE seat, please?  ').copia, true);
+  assert.equal(avaliar(aeroporto, 'abertura', 'Can I have an aisle seat?').copia, false);
+  const copiaComIntroducao = avaliar(cena('cafe'), 'abertura', 'Just to confirm, I can meet on Friday at ten.');
+  assert.equal(copiaComIntroducao.copia, true);
+  assert.equal(copiaComIntroducao.estado, 'avancar');
+  assert.equal(avaliar(aeroporto, 'abertura', 'Ｃｏｕｌｄ Ｉ have an aisle seat？').copia, true);
+  const respostaDeslocada = avaliar(aeroporto, 'confirmacao', aeroporto.exemplo.en);
+  assert.equal(respostaDeslocada.copia, true);
+  assert.equal(respostaDeslocada.estado, 'esclarecer');
+  assert.equal(avaliar(cena('cinema'), 'abertura', 'I DIDN’T expect that ending!').copia, true);
+});
+
+test('avaliador usa só a correção explícita e preserva o sentido dos números', () => {
+  const cafe = cena('cafe');
+  assert.equal(avaliar(cafe, 'confirmacao', 'Friday at ten. Sorry, Friday at eleven.').estado, 'avancar');
+  assert.equal(avaliar(cafe, 'confirmacao', 'Friday at ten. Friday at eleven.').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'confirmacao', 'I do not mean Friday at eleven.').estado, 'esclarecer');
+  assert.equal(avaliar(cena('cha-padaria'), 'confirmacao', 'Small black tea for 3:00 pounds.').estado, 'esclarecer');
+  assert.equal(avaliar(cena('fruta-feira'), 'confirmacao', '2:00 apples.').estado, 'esclarecer');
+});
+
+test('avaliador orienta resposta ausente, cena inválida e etapa inexistente', () => {
+  const cafe = cena('cafe');
+  for (const texto of ['', ' ', null, 11]) {
+    const resposta = avaliar(cafe, 'confirmacao', texto);
+    assert.deepEqual(resposta, {
+      estado: 'esclarecer', feedback: cafe.tarefas.confirmacao, estrategia: false, copia: false
+    });
+  }
+  assert.deepEqual(avaliar(undefined, 'abertura', 'Hi.'), {
+    estado: 'esclarecer', feedback: 'Diga em inglês o que você entendeu ou o que precisa.',
+    estrategia: false, copia: false
+  });
+  assert.equal(avaliar({}, 'abertura', 'Hi.').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'escuta', 'Friday at ten.').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'toString', 'Friday at ten.').estado, 'esclarecer');
+});
+
+test('catálogo cobra da escuta o período da compra ou o total de voos atrasados', () => {
+  for (const [id, en, pt, pergunta, correta, distratores] of [
+    ['cobranca-cafe', /card payments from this morning/, /pagamentos no cartão feitos hoje de manhã/,
+      'De que período o caixa pode conferir os pagamentos?', 'Hoje de manhã', ['Ontem à tarde', 'Ontem à noite']],
+    ['bagagem-atrasada', /two late flights today/, /dois voos atrasados hoje/,
+      'Quantos voos atrasaram hoje?', 'Dois', ['Um', 'Três']]
+  ]) {
+    const item = cena(id);
+    assert.match(item.abertura.en, en, id);
+    assert.match(item.abertura.pt, pt, id);
+    assert.equal(item.escuta.pergunta, pergunta);
+    assert.equal(item.escuta.opcoes[item.escuta.correta], correta);
+    assert.deepEqual(item.escuta.opcoes.filter(opcao => opcao !== correta).sort(), distratores.sort());
+  }
+});
+
+test('catálogo reserva para a escuta os dados que a aluna precisa descobrir', () => {
+  for (const [id, segredo] of [
+    ['cafe', /sexta|dez|10|manhã/i],
+    ['visita-museu', /domingo|meio.dia|manhã|hora da abertura/i],
+    ['video-chamada', /terça|sete|\b7\b/i],
+    ['mesa-restaurante', /sete|\b7\b|troca|dentro|fora/i],
+    ['metro-a-pe', /fechad|abre mais tarde/i],
+    ['chave-quarto', /recepção|reception/i],
+    ['bagagem-atrasada', /dois|duas|\b2\b/i],
+    ['cobranca-cafe', /manhã|tarde|noite|morning/i],
+    ['livro-clube', /policiais|detetive|detective/i],
+    ['passeio-barco', /dez|\b10\b|píer (?:três|3)/i]
+  ]) {
+    const { titulo, objetivo, tarefas } = cena(id);
+    assert.doesNotMatch(`${titulo} ${objetivo} ${tarefas.abertura}`, segredo, id);
+  }
+
+  for (const [id, etapa, segredo] of [
+    ['aeroporto', 'pista', /frente|front/i],
+    ['cachecol', 'pista', /verde|green/i],
+    ['cozinhar-juntas', 'pista', /tomate|tomato|cenoura|carrot/i],
+    ['caminhada', 'pista', /do lado de dentro|inside/i],
+    ['visita-museu', 'pista', /half past|e meia/i],
+    ['biblioteca', 'pista', /andar de cima|upstairs/i],
+    ['chave-quarto', 'virada', /recepção|reception/i],
+    ['chave-quarto', 'confirmacao', /recepção|reception/i],
+    ['bagagem-atrasada', 'virada', /hotel|amanhã/i],
+    ['sanduba', 'virada', /queijo|cheese/i]
+  ]) {
+    const item = cena(id);
+    assert.doesNotMatch(etapa === 'pista' ? item.pista : item.tarefas[etapa], segredo, `${id} ${etapa}`);
+  }
+});
+
+test('catálogo enquadra experiências e preferências como fatos do papel', () => {
+  assert.match(cena('cinema').tarefas.abertura, /Na cena, você acabou de ver o filme/);
+  assert.match(cena('cinema').tarefas.virada, /Na cena, você gostou da música/);
+  assert.match(cena('livro-clube').tarefas.abertura, /No seu papel, você gosta de ler/);
+  assert.match(cena('livro-clube').tarefas.confirmacao, /Na cena, você quer conhecer lugares novos/);
+  assert.match(cena('viagem-de-trem').tarefas.abertura, /Na cena, você já viajou de trem/);
+  assert.match(cena('viagem-de-trem').tarefas.virada, /Nessa viagem, você gostou da paisagem/);
+});
