@@ -1,0 +1,965 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { criarCiclo } from '../public/ciclo-pagina.js';
+import { inedita, registrar, resumir } from '../public/evolucao.js';
+import { guiada } from '../public/guiada.js';
+import { fonteWorker } from '../scripts/empacotar.mjs';
+import { abrirBancoLocal } from './support/sqlite-conta.mjs';
+
+const fonte = Buffer.from(fonteWorker({})).toString('base64');
+const { default: worker } = await import('data:text/javascript;base64,' + fonte);
+const origem = 'https://charles.example';
+const dona = 'dona-sintetica';
+const aluna = 'aluna-sintetica';
+const migracoes = fileURLToPath(new URL('../drizzle/', import.meta.url));
+const semServico = () => new Response(null, { status: 503 });
+const grande = { preferencias: { grande: true, boasVindas: true } };
+
+const cena = {
+  id: 'terminal', versao: 1, habilidade: 'transporte', tipo: 'base', titulo: 'No aeroporto',
+  objetivo: 'Peça um assento no corredor.', papel: 'Atendente', arte: 'viagem',
+  abertura: { en: 'I have a window seat.', pt: 'Tenho um assento na janela.' },
+  virada: { en: 'Would row six work?', pt: 'A fileira seis serve?' },
+  confirmacao: { en: 'Which seat will you take?', pt: 'Qual assento você vai levar?' },
+  escuta: { pergunta: 'Qual é o assento oferecido?', opcoes: ['Janela', 'Corredor'], correta: 0 },
+  tarefas: { abertura: 'Peça um assento.', virada: 'Aceite a oferta.', confirmacao: 'Confirme o assento.' },
+  pista: '“Aisle” quer dizer corredor.', exemplo: { en: 'An aisle seat, please.', pt: 'No corredor, por favor.' },
+  desfecho: 'Assento confirmado.'
+};
+
+function documentoGuiada() {
+  const doc = new EventTarget();
+  doc.defaultView = Object.assign(new EventTarget(), {
+    confirm: () => true,
+    MutationObserver: class { observe() {} disconnect() {} }
+  });
+  class No {
+    constructor(tag) {
+      this.ownerDocument = doc;
+      this.tag = tag;
+      this.filhos = [];
+      this.atributos = new Map();
+      this.textContent = this.value = '';
+      this.hidden = this.inert = false;
+    }
+    append(...filhos) {
+      for (const filho of filhos) {
+        const no = typeof filho === 'string' ? Object.assign(new No('#text'), { textContent: filho }) : filho;
+        no.remove();
+        no.pai = this;
+        this.filhos.push(no);
+      }
+    }
+    remove() {
+      if (!this.pai) return;
+      this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1);
+      this.pai = undefined;
+    }
+    replaceChildren(...filhos) {
+      for (const filho of [...this.filhos]) filho.remove();
+      this.append(...filhos);
+    }
+    *nos() {
+      yield this;
+      for (const filho of this.filhos) yield* filho.nos();
+    }
+    contains(no) { return [...this.nos()].includes(no); }
+    querySelector(seletor) {
+      return [...this.nos()].find(no => seletor.startsWith('.')
+        ? no.className?.split(' ').includes(seletor.slice(1)) : no.tag === seletor);
+    }
+    setAttribute(chave, valor) { this.atributos.set(chave, valor); }
+    getAttribute(chave) { return this.atributos.get(chave); }
+    focus() { doc.activeElement = this; }
+  }
+  doc.createElement = tag => new No(tag);
+  return doc;
+}
+
+function fixture(t, escondida = false, comGuiada = false) {
+  const { DB, sqlite } = abrirBancoLocal(migracoes);
+  t.after(() => sqlite.close());
+  const env = { DB, CHARLES_OWNER_ID: dona };
+  const chamadas = [], respostas = [], montadas = [], desmontadas = [], navegacoes = [];
+  const publicacoes = [];
+  let pessoa = dona, estado, sessao, observar, observarEstado, paradas = 0, vozes = 0, falas = 0;
+  const classes = new Set();
+  const audioPendente = Promise.withResolvers();
+  const documento = Object.assign(comGuiada ? documentoGuiada() : {}, {
+    documentElement: { classList: { toggle: (nome, ligada) => ligada ? classes.add(nome) : classes.delete(nome) } },
+    activeElement: null, hidden: escondida
+  });
+  const focalizavel = () => ({ focus() { documento.activeElement = this; } });
+  let atual;
+  const raiz = comGuiada ? documento.createElement('main') : {
+    ownerDocument: documento,
+    contains: no => Boolean(no && atual && [atual.titulo, atual.campo].includes(no)),
+    querySelector: () => atual?.titulo ?? null,
+    replaceChildren() { atual = undefined; }
+  };
+  function tela(nome) {
+    return (ctx, argumento, conta) => {
+      const montada = { nome, ctx, argumento, titulo: focalizavel(), campo: focalizavel(), dados: ctx.confirmados };
+      montadas.push(montada);
+      atual = montada;
+      montada.titulo.focus();
+      sessao = conta;
+      observar?.(montada);
+      return () => desmontadas.push(montada);
+    };
+  }
+  const fetch = async (url, opcoes) => {
+    assert.equal(url, '/api/conta');
+    const { method = 'GET', body, signal } = opcoes;
+    const headers = new Headers(opcoes.headers);
+    headers.set('origin', origem);
+    if (pessoa) headers.set('oai-authenticated-user-id', pessoa);
+    const pedido = new Request(origem + url, { method, body, headers, signal });
+    chamadas.push({ method, body, signal });
+    const efetuar = () => worker.fetch(pedido, env);
+    return respostas.length ? respostas.shift()(efetuar) : efetuar();
+  };
+  t.mock.method(globalThis, 'fetch', fetch);
+  const telas = Object.fromEntries(['inicio', 'ajuda', 'livre', 'frases', 'conta'].map(nome => [nome, tela(nome)]));
+  if (comGuiada) telas.cena = (ctx, id, conta) => {
+    assert.equal(id, cena.id);
+    atual = { nome: 'cena', ctx };
+    sessao = conta;
+    return guiada(ctx, cena);
+  };
+  const ciclo = criarCiclo({
+    raiz, telas,
+    servicos: comGuiada ? {
+      cenas: [cena], inedita, registrar, resumir,
+      avaliar: () => ({ estado: 'avancar', feedback: 'Resposta de teste.' })
+    } : { cenas: ['cena sintética'] },
+    exibir(novo) { estado = novo; publicacoes.push(novo); observarEstado?.(novo); },
+    aoNavegar: rota => navegacoes.push(rota),
+    audio: {
+      pararAudio() { paradas++; },
+      falar() { falas++; return audioPendente.promise; },
+      montarVoz(local, opcoes) {
+        vozes++;
+        return comGuiada ? Object.assign(() => {}, { pendente: () => false }) : opcoes;
+      }
+    }
+  });
+  t.after(() => sessao?.fechar());
+  return {
+    ciclo, chamadas, respostas, montadas, desmontadas, navegacoes, classes, documento, raiz,
+    audioPendente, sqlite, publicacoes, aoMontar(fn) { observar = fn; },
+    aoExibir(fn) { observarEstado = fn; }, trocar: usuario => { pessoa = usuario; },
+    get estado() { return estado; },
+    get atual() { return atual; },
+    get sessao() { return sessao; },
+    get paradas() { return paradas; },
+    get vozes() { return vozes; },
+    get falas() { return falas; }
+  };
+}
+
+function suspender(alvo, executar = false) {
+  const pronto = Promise.withResolvers();
+  const liberar = Promise.withResolvers();
+  alvo.respostas.push(async efetuar => {
+    const original = executar ? await efetuar() : undefined;
+    pronto.resolve();
+    return await liberar.promise ?? original ?? efetuar();
+  });
+  return { pronto: pronto.promise, liberar: liberar.resolve };
+}
+
+test('primeira leitura não monta antes do GET e permite recuperar a conta indisponível', async t => {
+  const f = fixture(t);
+  const espera = suspender(f);
+  const inicio = f.ciclo.iniciar();
+  await espera.pronto;
+  assert.equal(f.atual, undefined);
+  assert.equal(f.ciclo.ir('ajuda'), false);
+  espera.liberar(semServico());
+  await inicio;
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.estado.erro.repetivel, true);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.atual.nome, 'inicio');
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.documento.activeElement, f.atual.titulo);
+});
+
+test('503 nas boas-vindas mantém alerta fora da página e repete exatamente a operação pendente', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  const primeira = f.atual;
+  f.respostas.push(semServico);
+  assert.equal(await primeira.ctx.salvar(grande), false);
+  assert.deepEqual(primeira.ctx.dados, grande);
+  assert.deepEqual(primeira.ctx.confirmados, {});
+  assert.ok(!f.classes.has('large'));
+  assert.equal(f.estado.erro.repetivel, true);
+  assert.equal(f.ciclo.ir('ajuda'), true);
+  assert.equal(f.estado.erro.repetivel, true);
+  assert.equal(f.ciclo.ir('inicio'), true);
+  assert.deepEqual(f.atual.dados, {});
+  const pendente = f.atual;
+  assert.equal(await pendente.ctx.salvar(grande), false);
+  assert.equal(f.chamadas.length, 2);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.chamadas[1].body, f.chamadas[2].body);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 1);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.atual.nome, 'inicio');
+  assert.notEqual(f.atual, pendente);
+  assert.deepEqual(f.atual.dados, grande);
+  assert.ok(f.classes.has('large'));
+});
+
+test('413 descarta a fila e o contexto rejeitado, mostra o confirmado e desabilita o reenvio', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  assert.equal(await f.ciclo.ajustarLetra(true), true);
+  assert.equal(f.ciclo.ir('frases'), true);
+  const velha = f.atual;
+  velha.ctx.avisar('Mensagem da página');
+  f.respostas.push(() => new Response(null, { status: 413 }));
+  assert.equal(await velha.ctx.salvar({ tema: 'Excedeu o limite' }), false);
+  assert.equal(velha.ctx.signal.aborted, true);
+  assert.deepEqual(velha.ctx.dados, {});
+  assert.deepEqual(velha.ctx.confirmados, {});
+  assert.equal(velha.ctx.conta, undefined);
+  assert.notEqual(f.atual, velha);
+  assert.equal(f.atual.nome, 'frases');
+  assert.deepEqual(f.atual.dados, { preferencias: { grande: true } });
+  assert.equal(f.estado.aviso, '');
+  assert.match(f.estado.erro.mensagem, /tamanho permitido/);
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.equal(f.chamadas.length, 3);
+  assert.equal(f.ciclo.ir('ajuda'), true);
+  assert.equal(f.estado.erro, undefined);
+});
+
+test('a mesma guarda atende navegação e voltar, com foco e cancelamento por contexto', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  assert.equal(f.ciclo.ir('inexistente'), false);
+  assert.equal(f.ciclo.ir('constructor'), false);
+  assert.equal(f.ciclo.ir('inicio'), true);
+  assert.equal(f.montadas.length, 1);
+  assert.equal(f.navegacoes.length, 0);
+  assert.ok(f.ciclo.ir('livre', 'Tema em memória'));
+  const { ctx, campo } = f.atual;
+  assert.deepEqual(ctx.cenas, ['cena sintética']);
+  campo.valor = 'Rascunho';
+  campo.focus();
+  let aceita = false;
+  ctx.aoSair(() => aceita);
+  ctx.avisar('Mensagem ativa');
+  const som = ctx.falar({ en: 'Test' });
+  const filho = new AbortController();
+  const voz = ctx.montarVoz({}, { signal: filho.signal, conta: 'outra' });
+  const vozComContexto = ctx.montarVoz({}, {});
+  assert.equal(voz.conta, ctx.conta);
+  assert.equal(vozComContexto.signal, ctx.signal);
+  filho.abort();
+  assert.equal(voz.signal.aborted, true);
+  assert.equal(f.ciclo.ir('ajuda'), false);
+  assert.equal(f.ciclo.ir('inicio', undefined, false), false);
+  assert.equal(campo.valor, 'Rascunho');
+  assert.equal(f.documento.activeElement, campo);
+  assert.equal(ctx.signal.aborted, false);
+  const antes = f.paradas;
+  aceita = true;
+  assert.equal(f.ciclo.ir('inicio', undefined, false), true);
+  assert.equal(ctx.signal.aborted, true);
+  assert.equal(f.desmontadas.at(-1).ctx, ctx);
+  assert.ok(f.paradas > antes);
+  assert.equal(f.documento.activeElement, f.atual.titulo);
+  assert.equal(f.navegacoes.length, 1);
+  assert.equal(f.estado.aviso, '');
+  f.audioPendente.resolve(true);
+  assert.equal(await som, false);
+  assert.equal(await ctx.falar({ en: 'Test' }), false);
+  assert.equal(f.falas, 1);
+  assert.equal(ctx.ir('frases'), false);
+  assert.equal(ctx.montarVoz({}, {}), undefined);
+  assert.equal(f.vozes, 2);
+  ctx.pararAudio();
+  assert.equal(f.paradas, antes + 1);
+  ctx.avisar('Mensagem atrasada');
+  assert.equal(f.estado.aviso, '');
+  ctx.sessaoExpirada();
+  assert.equal(f.estado.expirada, false);
+  assert.equal(await ctx.salvar({ tema: 'Ação atrasada' }), false);
+  assert.equal(f.chamadas.length, 1);
+});
+
+test('ACK compõe a fila, avisa só a tela atual e preserva texto, foco e Desfazer', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const velha = f.atual;
+  let antiga = 0;
+  velha.ctx.aoConfirmarDados(() => { antiga++; });
+  const espera = suspender(f, true);
+  const tema = velha.ctx.salvar({ tema: 'Tema guardado' });
+  await espera.pronto;
+  f.ciclo.ir('frases');
+  const atual = f.atual;
+  let viu = 0;
+  atual.campo.valor = 'Desfazer';
+  atual.campo.focus();
+  atual.ctx.aoConfirmarDados(() => {
+    viu++;
+    assert.equal(atual.ctx.confirmados.tema, 'Tema guardado');
+    return Promise.reject(new Error('Falha do callback'));
+  });
+  const frase = atual.ctx.guardar({ en: 'How about tomorrow?', pt: 'Que tal amanhã?', origem: 'cena' });
+  assert.deepEqual(atual.ctx.confirmados, {});
+  assert.equal(atual.ctx.dados.frases[0].en, 'How about tomorrow?');
+  espera.liberar();
+  assert.deepEqual(await Promise.all([tema, frase]), [true, true]);
+  assert.equal(viu, 2);
+  assert.equal(antiga, 0);
+  assert.equal(f.atual, atual);
+  assert.equal(f.documento.activeElement, atual.campo);
+  assert.equal(atual.campo.valor, 'Desfazer');
+  assert.equal(atual.ctx.confirmados.frases[0].en, 'How about tomorrow?');
+  assert.equal(await f.ciclo.ajustarLetra(true), true);
+  assert.equal(atual.ctx.confirmados.tema, 'Tema guardado');
+  assert.ok(f.classes.has('large'));
+});
+
+test('volta à aba confirma ACK perdido e preserva contexto, rascunho e foco da mesma conta', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('livre');
+  const { ctx, campo } = f.atual;
+  f.respostas.push(async executar => {
+    assert.equal((await executar()).status, 200);
+    return semServico();
+  });
+  assert.equal(await ctx.salvar({ tema: 'Guardado' }), false);
+  const corpo = f.chamadas[1].body;
+  campo.valor = 'Meu rascunho';
+  campo.focus();
+  const antes = f.paradas;
+  const som = ctx.falar({ en: 'Test' });
+  f.ciclo.visibilidade(true);
+  assert.ok(f.paradas > antes);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.ciclo.ir('inicio'), false);
+  f.documento.activeElement = null;
+  const espera = suspender(f);
+  const volta = f.ciclo.visibilidade(false);
+  await espera.pronto;
+  assert.equal(f.estado.liberada, false);
+  assert.deepEqual(ctx.dados, {});
+  assert.deepEqual(ctx.confirmados, {});
+  assert.equal(await ctx.salvar({ tema: 'Não disponível' }), false);
+  f.audioPendente.resolve(true);
+  assert.equal(await som, false);
+  espera.liberar();
+  assert.equal(await volta, true);
+  assert.equal(f.chamadas[3].body, corpo);
+  assert.equal(f.estado.erro, undefined);
+  assert.ok(f.estado.liberada);
+  assert.equal(f.atual.ctx, ctx);
+  assert.equal(ctx.confirmados.tema, 'Guardado');
+  assert.equal(f.documento.activeElement, campo);
+  assert.equal(campo.valor, 'Meu rascunho');
+});
+
+test('uma consulta anterior não libera a página depois de voltar a ocultá-la', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.visibilidade(true);
+  const espera = suspender(f);
+  const volta = f.ciclo.visibilidade(false);
+  await espera.pronto;
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.repetir(), false);
+  espera.liberar();
+  assert.equal(await volta, false);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.estado.liberada, true);
+});
+
+test('falha de consulta mantém guardada a opção de reenviar uma escrita pendente', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.respostas.push(semServico);
+  assert.equal(await f.atual.ctx.salvar({ tema: 'Por confirmar' }), false);
+  f.ciclo.visibilidade(true);
+  f.respostas.push(semServico);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.match(f.estado.erro.mensagem, /conferir a conta/);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.deepEqual(f.chamadas.map(x => x.method), ['GET', 'PUT', 'GET', 'GET', 'PUT']);
+  assert.equal(f.chamadas[1].body, f.chamadas[4].body);
+  assert.equal(f.atual.ctx.confirmados.tema, 'Por confirmar');
+  assert.equal(f.estado.erro, undefined);
+});
+
+test('a troca de conta elimina contexto, preferências, alerta e recuperação do titular anterior', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  assert.equal(await f.atual.ctx.salvar(grande), true);
+  f.ciclo.ir('livre');
+  const { ctx, campo } = f.atual;
+  campo.valor = 'Rascunho privado';
+  ctx.aoConfirmarDados(() => assert.fail('Callback da conta anterior'));
+  ctx.avisar('Preferência privada');
+  f.respostas.push(semServico);
+  assert.equal(await ctx.salvar({ ...ctx.dados, tema: 'Tema privado' }), false);
+  f.ciclo.visibilidade(true);
+  f.trocar(aluna);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(f.atual, undefined);
+  assert.equal(f.estado.expirada, true);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.estado.aviso, '');
+  assert.equal(f.estado.rota.nome, 'inicio');
+  assert.ok(!f.classes.has('large'));
+  assert.equal(ctx.signal.aborted, true);
+  assert.equal(await ctx.salvar({ tema: 'Ação antiga' }), false);
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.deepEqual(f.chamadas.map(x => x.method), ['GET', 'PUT', 'PUT', 'GET']);
+});
+
+test('Conta só remonta a prévia depois de confirmar a gravação recuperada e conferir a conta', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const velha = f.atual;
+  f.respostas.push(semServico);
+  assert.equal(await velha.ctx.salvar({ legado: { ignorado: true } }), false);
+  f.respostas.push(efetuar => efetuar());
+  const espera = suspender(f);
+  const retry = f.ciclo.repetir();
+  await espera.pronto;
+  assert.equal(f.atual, velha);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.estado.recuperando, true);
+  const numero = f.chamadas.length;
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.equal(f.chamadas.length, numero);
+  espera.liberar();
+  assert.equal(await retry, true);
+  assert.notEqual(f.atual, velha);
+  assert.equal(velha.ctx.signal.aborted, true);
+  assert.equal(f.atual.dados.legado.ignorado, true);
+  assert.equal(f.estado.recuperando, false);
+});
+
+test('DELETE desmonta no início, oferece recuperação e volta à conta após o ACK', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  assert.equal(await f.atual.ctx.salvar(grande), true);
+  f.ciclo.ir('conta');
+  const velha = f.atual;
+  const espera = suspender(f);
+  const excluir = f.sessao.apagar();
+  await espera.pronto;
+  assert.equal(velha.ctx.signal.aborted, true);
+  assert.equal(f.atual, undefined);
+  assert.equal(f.estado.liberada, false);
+  assert.ok(!f.classes.has('large'));
+  espera.liberar(semServico());
+  assert.equal(await excluir, false);
+  assert.equal(f.estado.erro.repetivel, true);
+  assert.match(f.estado.erro.mensagem, /exclusão/);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.chamadas[2].body, f.chamadas[3].body);
+  assert.equal(f.atual.nome, 'conta');
+  assert.deepEqual(f.atual.dados, {});
+  assert.equal(f.estado.aviso, 'Dados apagados da conta.');
+});
+
+test('409 aborta contexto, descarta callbacks e remonta os dados confirmados de outra aba', { timeout: 2000 }, async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('frases');
+  const velha = f.atual;
+  let aviso = 0;
+  velha.ctx.aoConfirmarDados(() => { aviso++; });
+  const corpo = {
+    conta: velha.ctx.conta, revisao: 0, operacao: crypto.randomUUID(), dados: { tema: 'Mudança em outra aba' }
+  };
+  const externa = await fetch('/api/conta', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+  assert.equal(externa.status, 200);
+  const remonte = Promise.withResolvers();
+  f.aoMontar(remonte.resolve);
+  assert.equal(await velha.ctx.salvar({ tema: 'Rascunho local' }), false);
+  assert.equal(aviso, 0);
+  assert.equal(velha.ctx.signal.aborted, true);
+  assert.equal((await remonte.promise).dados.tema, 'Mudança em outra aba');
+  assert.equal(f.estado.erro.repetivel, false);
+});
+
+
+test('a recuperação global repete a consulta de Conta sem refazer nenhuma escrita', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  f.respostas.push(semServico);
+  assert.equal(await f.sessao.conferir(), false);
+  assert.match(f.estado.erro.mensagem, /conferir a conta/);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.estado.erro, undefined);
+  assert.deepEqual(f.chamadas.map(x => x.method), ['GET', 'GET', 'GET']);
+});
+
+test('perder acesso ao voltar cancela um salvamento em andamento com resposta atrasada', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  const { ctx } = f.atual;
+  const espera = suspender(f, true);
+  const gravacao = ctx.salvar({ tema: 'Resposta da conta anterior' });
+  await espera.pronto;
+  f.ciclo.visibilidade(true);
+  f.trocar(undefined);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(await gravacao, false);
+  espera.liberar();
+  assert.ok(ctx.signal.aborted);
+  assert.equal(f.atual, undefined);
+  assert.equal(f.estado.expirada, true);
+});
+
+test('401 inicial preserva o estado de sessão encerrada', async t => {
+  const f = fixture(t);
+  f.trocar(undefined);
+  await f.ciclo.iniciar();
+  assert.equal(f.atual, undefined);
+  assert.equal(f.estado.expirada, true);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(f.chamadas.length, 1);
+});
+
+
+test('geração encerrada só deixa o contexto ler dados públicos', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  const { ctx } = f.atual;
+  f.sessao.fechar();
+  assert.equal(ctx.avisar('Mensagem atrasada'), undefined);
+  assert.equal(f.estado.aviso, '');
+  ctx.sessaoExpirada();
+  assert.equal(f.estado.expirada, false);
+});
+
+test('confirmação normal de boas-vindas não troca a página em uso e ACK posterior preserva Meu plano', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  assert.equal(f.publicacoes.length, 1);
+  const espera = suspender(f, true);
+  const salvar = f.atual.ctx.salvar(grande);
+  await espera.pronto;
+  f.ciclo.ir('ajuda');
+  const ajuda = f.atual;
+  espera.liberar();
+  assert.equal(await salvar, true);
+  assert.equal(f.atual, ajuda);
+  f.ciclo.ir('inicio');
+  const plano = f.atual;
+  assert.equal(plano.dados.preferencias.boasVindas, true);
+  assert.equal(await plano.ctx.salvar({ ...grande, tema: 'Guardado' }), true);
+  assert.equal(f.atual, plano);
+});
+
+test('ACK agendado é descartado se a pessoa sair antes da notificação do componente', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('frases');
+  let notificacoes = 0;
+  f.atual.ctx.aoConfirmarDados(() => { notificacoes++; });
+  f.aoExibir(() => {
+    f.aoExibir(undefined);
+    f.ciclo.ir('ajuda');
+  });
+  assert.equal(await f.atual.ctx.salvar({ tema: 'Guardado' }), true);
+  assert.equal(f.atual.nome, 'ajuda');
+  assert.equal(notificacoes, 0);
+});
+
+test('expiração anunciada pelo módulo de voz fecha a sessão e cancela escrita em andamento', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  const { ctx } = f.atual;
+  const espera = suspender(f, true);
+  const salvar = ctx.salvar({ tema: 'Guardado' });
+  await espera.pronto;
+  ctx.sessaoExpirada();
+  const { signal } = f.chamadas.at(-1);
+  espera.liberar();
+  assert.equal(signal.aborted, true);
+  assert.equal(await salvar, false);
+  assert.equal(f.estado.expirada, true);
+});
+
+test('Conta permanece montada em um ACK normal', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const tela = f.atual;
+  assert.equal(await tela.ctx.salvar({ tema: 'Guardado' }), true);
+  assert.equal(f.atual, tela);
+  assert.equal(f.chamadas.length, 2);
+});
+
+test('o início em aba oculta espera uma conferência visível', async t => {
+  const f = fixture(t, true);
+  await f.ciclo.iniciar();
+  assert.equal(f.atual, undefined);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.chamadas.length, 2);
+  assert.equal(f.atual.nome, 'inicio');
+});
+
+test('o retorno à aba antes da abertura requer uma consulta nova assim que a sessão chega', async t => {
+  const f = fixture(t);
+  const espera = suspender(f);
+  const iniciar = f.ciclo.iniciar();
+  await espera.pronto;
+  f.ciclo.visibilidade(true);
+  try {
+    assert.equal(await f.ciclo.visibilidade(false), false);
+  } finally {
+    espera.liberar();
+  }
+  await iniciar;
+  assert.equal(f.chamadas.length, 2);
+  assert.equal(f.atual.nome, 'inicio');
+});
+
+test('o aviso com erro repetível rejeita um segundo toque durante reenvio e nenhum toque em aba oculta', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.respostas.push(semServico);
+  assert.equal(await f.atual.ctx.salvar({ tema: 'A confirmar' }), false);
+  f.ciclo.visibilidade(true);
+  const publicacoes = f.publicacoes.length;
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.equal(f.publicacoes.length, publicacoes);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  const espera = suspender(f, true);
+  const retry = f.ciclo.repetir();
+  await espera.pronto;
+  try {
+    assert.equal(await Promise.race([f.ciclo.repetir(), setImmediate('Em andamento')]), false);
+  } finally {
+    espera.liberar();
+  }
+  assert.equal(await retry, true);
+});
+
+
+test('repetir um salvamento da conversa limpa ambos os avisos e preserva rascunho e foco', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('livre');
+  const conversa = f.atual;
+  conversa.campo.valor = 'Minha resposta ainda em edição';
+  conversa.campo.focus();
+  f.respostas.push(semServico);
+  assert.equal(await conversa.ctx.guardar({ en: 'Thank you.', pt: 'Obrigada.', origem: 'cena' }), false);
+  conversa.ctx.avisar('A frase ainda não foi guardada.');
+  assert.equal(f.estado.aviso, 'A frase ainda não foi guardada.');
+  assert.equal(f.estado.erro.repetivel, true);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.estado.aviso, '');
+  assert.equal(f.atual, conversa);
+  assert.equal(conversa.campo.valor, 'Minha resposta ainda em edição');
+  assert.equal(f.documento.activeElement, conversa.campo);
+  assert.equal(conversa.ctx.confirmados.frases.length, 1);
+});
+
+async function abrirCena(t) {
+  const f = fixture(t, false, true);
+  await f.ciclo.iniciar();
+  const pendentes = {
+    [cena.id]: { etapa: 'confirmacao', versao: 1, quando: 10, modo: 'escrita' },
+    hotel: { etapa: 'virada', versao: 1, quando: 20 }
+  };
+  assert.equal(await f.atual.ctx.salvar({ pendentes }), true);
+  assert.equal(f.ciclo.ir('cena', cena.id), true);
+  function botao(texto) {
+    const controle = [...f.raiz.nos()].find(no => no.tag === 'button' && no.textContent === texto);
+    assert.ok(controle, `O botão ${texto} deve estar na cena.`);
+    return controle;
+  }
+  const ouvir = botao('Ouvir').onclick();
+  f.audioPendente.resolve(true);
+  await ouvir;
+  return Object.assign(f, {
+    ctx: f.atual.ctx, pendentes, botao,
+    concluir() {
+      botao('Escrever').onclick();
+      f.raiz.querySelector('textarea').value = 'The aisle seat, please.';
+      botao('Responder').onclick();
+    },
+    async falharAoConcluir(gravou) {
+      const falhou = Promise.withResolvers();
+      f.aoExibir(estado => { if (estado.erro?.repetivel) falhou.resolve(); });
+      f.respostas.push(async efetuar => {
+        if (gravou) assert.equal((await efetuar()).status, 200);
+        return semServico();
+      });
+      this.concluir();
+      await falhou.promise;
+      await setImmediate();
+      assert.equal(this.ctx.confirmados.progresso, undefined);
+      assert.equal(this.ctx.dados.progresso.length, 1);
+    }
+  });
+}
+
+for (const gravou of [false, true]) {
+  test(`Tentar salvar recupera o resultado ${gravou ? 'gravado sem ACK' : 'barrado pelo 503'}`, async t => {
+    const f = await abrirCena(t);
+    await f.falharAoConcluir(gravou);
+    const chamada = f.chamadas.at(-1);
+    const antes = f.chamadas.length;
+    assert.equal(await f.botao('Tentar salvar').onclick(), true);
+    assert.equal(f.chamadas.length, antes + 1);
+    assert.equal(f.chamadas.at(-1).body, chamada.body);
+    assert.equal(f.ctx.confirmados.progresso.length, 1);
+    assert.equal(f.ctx.confirmados.progresso[0].id, cena.id);
+    assert.deepEqual(f.ctx.confirmados.pendentes, { hotel: f.pendentes.hotel });
+    assert.equal(f.raiz.querySelector('h1').textContent, cena.desfecho);
+    assert.equal(f.documento.activeElement, f.raiz.querySelector('h1'));
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 2);
+  });
+}
+
+test('Tentar salvar aguarda o retry global em andamento com o mesmo corpo e uma única gravação', async t => {
+  const f = await abrirCena(t);
+  await f.falharAoConcluir();
+  const chamada = f.chamadas.at(-1);
+  const antes = f.chamadas.length;
+  const espera = suspender(f, true);
+  const global = f.ciclo.repetir();
+  await espera.pronto;
+  const cartao = f.botao('Tentar salvar').onclick();
+  try {
+    assert.equal(await Promise.race([cartao, setImmediate('aguardando')]), 'aguardando');
+    assert.equal(f.ctx.confirmados.progresso, undefined);
+    assert.equal(f.chamadas.length, antes + 1);
+  } finally {
+    espera.liberar();
+  }
+  assert.deepEqual(await Promise.all([global, cartao]), [true, true]);
+  assert.equal(f.chamadas.at(-1).body, chamada.body);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 2);
+});
+
+test('Tentar salvar não confirma nem reenvia outra operação que ficou na fila antes do resultado', async t => {
+  const f = await abrirCena(t);
+  f.respostas.push(semServico);
+  assert.equal(await f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }), false);
+  const antes = f.chamadas.length;
+  f.concluir();
+  await setImmediate();
+  assert.equal(await f.botao('Tentar salvar').onclick(), false);
+  assert.equal(f.chamadas.length, antes);
+  assert.equal(f.ctx.confirmados.progresso, undefined);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.ctx.confirmados.frases.length, 1);
+  assert.equal(f.ctx.confirmados.progresso, undefined);
+  assert.equal(await f.botao('Tentar salvar').onclick(), true);
+  assert.equal(f.ctx.confirmados.frases.length, 1);
+  assert.equal(f.ctx.confirmados.progresso.length, 1);
+});
+
+test('Pausar após 503 aguarda o ACK do mesmo passo antes de voltar ao plano', async t => {
+  const f = await abrirCena(t);
+  let agora = Date.now();
+  t.mock.method(Date, 'now', () => agora);
+  f.respostas.push(semServico);
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'cena');
+  assert.equal(f.ctx.confirmados.pendentes[cena.id].quando, 10);
+  const primeira = f.chamadas.at(-1).body;
+  agora += 50;
+  await f.botao('Pausar').onclick();
+  assert.equal(f.chamadas.at(-1).body, primeira);
+  assert.deepEqual(JSON.parse(f.sessao.exportar()).pendentes, JSON.parse(primeira).dados.pendentes);
+  assert.equal(f.estado.rota.nome, 'inicio');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 2);
+});
+
+test('Pausar recupera uma nova pausa do mesmo passo, mesmo com a confirmação anterior disponível', async t => {
+  const f = await abrirCena(t);
+  let agora = Date.now();
+  t.mock.method(Date, 'now', () => agora);
+  await f.botao('Pausar').onclick();
+  const primeira = f.atual.ctx.confirmados.pendentes[cena.id].quando;
+  f.ciclo.ir('cena', cena.id);
+  agora += 50;
+  f.respostas.push(semServico);
+  await f.botao('Pausar').onclick();
+  const corpo = f.chamadas.at(-1).body;
+  const segundo = f.atual.ctx.dados.pendentes[cena.id].quando;
+  assert.notEqual(segundo, primeira);
+  agora += 50;
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'inicio');
+  assert.equal(f.atual.ctx.confirmados.pendentes[cena.id].quando, segundo);
+  assert.equal(f.chamadas.at(-1).body, corpo);
+});
+
+test('Pausar mantém a conversa aberta após ACK com o carimbo do passo anterior', async t => {
+  const f = await abrirCena(t);
+  let agora = Date.now();
+  t.mock.method(Date, 'now', () => agora);
+  await f.botao('Pausar').onclick();
+  const anterior = f.atual.ctx.confirmados.pendentes[cena.id];
+  f.ciclo.ir('cena', cena.id);
+  agora += 50;
+  f.respostas.push(semServico);
+  await f.botao('Pausar').onclick();
+  f.respostas.push(async efetuar => {
+    const novo = await (await efetuar()).json();
+    novo.dados.pendentes[cena.id] = anterior;
+    return Response.json(novo);
+  });
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'cena');
+  assert.equal(f.atual.ctx.confirmados.pendentes[cena.id].quando, anterior.quando);
+});
+
+test('Tentar salvar exige o resultado no ACK antes de confirmar', async t => {
+  const f = await abrirCena(t);
+  await f.falharAoConcluir();
+  f.respostas.push(async efetuar => {
+    const novo = await (await efetuar()).json();
+    novo.dados.progresso = [];
+    return Response.json(novo);
+  });
+  assert.equal(await f.botao('Tentar salvar').onclick(), false);
+  assert.deepEqual(f.ctx.confirmados.progresso, []);
+  assert.ok(f.botao('Tentar salvar'));
+});
+
+test('Uma confirmação tardia da cena não responde a uma chamada de um contexto desmontado', async t => {
+  const f = await abrirCena(t);
+  await f.falharAoConcluir();
+  const dados = f.ctx.dados;
+  const espera = suspender(f, true);
+  const cartao = f.ctx.salvar(dados);
+  await espera.pronto;
+  try {
+    assert.equal(f.ciclo.ir('ajuda'), true);
+    assert.equal(f.ciclo.ir('cena', cena.id), true);
+  } finally {
+    espera.liberar();
+  }
+  assert.equal(await cartao, false);
+  assert.equal(f.ctx.signal.aborted, true);
+  assert.equal(f.atual.ctx.confirmados.progresso.length, 1);
+});
+
+for (const status of [409, 413, 403]) {
+  test(`Tentar salvar não confirma o resultado após ${status} no reenvio`, async t => {
+    const f = await abrirCena(t);
+    await f.falharAoConcluir();
+    if (status === 403) f.trocar(aluna);
+    else f.respostas.push(() => new Response(null, { status }));
+    const antiga = f.botao('Tentar salvar');
+    await antiga.onclick();
+    assert.equal(f.ctx.signal.aborted, true);
+    const chamadas = f.chamadas.length;
+    assert.equal(await f.ctx.salvar({}), false);
+    await antiga.onclick();
+    assert.equal(f.chamadas.length, chamadas);
+    assert.equal(f.estado.expirada, status === 403);
+    const linha = f.sqlite.prepare('SELECT dados FROM charles_contas').get();
+    assert.equal(JSON.parse(linha.dados).progresso, undefined);
+  });
+}
+
+test('Uma cena desmontada e a prática livre não começam o reenvio da cena pendente', async t => {
+  const f = await abrirCena(t);
+  await f.falharAoConcluir();
+  const dados = f.ctx.dados;
+  const chamadas = f.chamadas.length;
+  f.ciclo.ir('livre', cena.id);
+  assert.equal(await f.atual.ctx.salvar(dados), false);
+  f.ciclo.ir('cena', cena.id);
+  assert.equal(await f.ctx.salvar(dados), false);
+  assert.equal(f.chamadas.length, chamadas);
+  assert.equal(f.atual.ctx.confirmados.progresso, undefined);
+});
+
+test('Pausar não usa uma frase pendente como confirmação de um passo já gravado', async t => {
+  const f = await abrirCena(t);
+  await f.botao('Pausar').onclick();
+  f.ciclo.ir('cena', cena.id);
+  f.respostas.push(semServico);
+  assert.equal(await f.atual.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }), false);
+  const chamadas = f.chamadas.length;
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'cena');
+  assert.equal(f.chamadas.length, chamadas);
+  assert.equal(f.atual.ctx.confirmados.frases, undefined);
+});
+
+test('Tentar salvar considera o progresso da própria cena quando confere o resultado', async t => {
+  const f = await abrirCena(t);
+  await f.falharAoConcluir();
+  f.respostas.push(async efetuar => {
+    const novo = await (await efetuar()).json();
+    novo.dados.progresso.push({ ...novo.dados.progresso[0], id: 'hotel' });
+    return Response.json(novo);
+  });
+  assert.equal(await f.botao('Tentar salvar').onclick(), true);
+  assert.deepEqual(f.ctx.confirmados.progresso.map(item => item.id), [cena.id, 'hotel']);
+  assert.equal(f.raiz.querySelector('h1').textContent, cena.desfecho);
+});
+
+test('Um cartão desmontado no DELETE não pode reenviar nem confirmar a exclusão', async t => {
+  const f = await abrirCena(t);
+  await f.falharAoConcluir();
+  const dados = f.ctx.dados;
+  const botao = f.botao('Tentar salvar');
+  f.respostas.push(efetuar => efetuar(), semServico);
+  assert.equal(await f.sessao.apagar(), false);
+  assert.equal(f.chamadas.at(-1).method, 'DELETE');
+  assert.equal(f.ctx.signal.aborted, true);
+  const chamadas = f.chamadas.length;
+  assert.equal(await f.ctx.salvar(dados), false);
+  await botao.onclick();
+  assert.equal(f.chamadas.length, chamadas);
+  assert.match(f.estado.erro.mensagem, /exclusão/);
+});
+
+test('A cena recupera um resultado pendente mesmo sem ter gravado uma pausa anterior', async t => {
+  const f = fixture(t, false, true);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('cena', cena.id);
+  const { ctx } = f.atual;
+  const dados = registrar(ctx.dados, cena, {
+    quando: Date.now(), escuta: 'pendente', modo: 'escrita', resolveu: true, apoio: false, copia: false
+  });
+  f.respostas.push(semServico);
+  assert.equal(await ctx.salvar(dados), false);
+  assert.equal(await ctx.salvar(dados), true);
+  assert.equal(ctx.confirmados.progresso.length, 1);
+});
+
+test('Tentar salvar não confunde o resultado com uma pausa diferente da mesma cena', async t => {
+  const f = await abrirCena(t);
+  f.respostas.push(semServico);
+  await f.botao('Pausar').onclick();
+  const chamadas = f.chamadas.length;
+  f.concluir();
+  await setImmediate();
+  assert.equal(f.chamadas.length, chamadas);
+  assert.equal(await f.botao('Tentar salvar').onclick(), false);
+  assert.equal(f.ctx.confirmados.progresso, undefined);
+  assert.equal(f.chamadas.length, chamadas);
+});

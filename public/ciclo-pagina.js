@@ -1,0 +1,218 @@
+import { abrirSessao } from './sessao.js';
+
+const falhaConsulta = 'Não foi possível conferir a conta. Tente de novo.';
+
+function gravacaoDaCena(dados, id) {
+  const { quando, ...passo } = dados.pendentes?.[id] ?? {};
+  const resultados = (dados.progresso ?? []).filter(item => item.id === id);
+  // O servidor ordena os campos do JSON. O passo pode ser pedido de novo em outro instante.
+  const campos = item => Object.entries(item).sort(([a], [b]) => a.localeCompare(b));
+  return { quando, conteudo: JSON.stringify([campos(passo), resultados.map(campos)]) };
+}
+
+export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) {
+  const documento = raiz.ownerDocument;
+  let sessao, pagina, foco, erro, erroConsulta, aviso = '', avisoSessao = '';
+  let rota = { nome: 'inicio' };
+  let montavel = false, verificada = false, expirada = false, oculta = documento.hidden;
+  let mudou = false, remontar = false, reenvio, consulta = 0;
+
+  const liberada = () => verificada && montavel;
+  const confirmados = () => JSON.parse(sessao.exportar());
+  const publicar = () => exibir({
+    liberada: liberada(), expirada, erro: erroConsulta ?? erro, aviso: aviso || avisoSessao,
+    recuperando: Boolean(reenvio), rota
+  });
+  const letra = grande => documento.documentElement.classList.toggle('large', Boolean(grande));
+  const avisar = texto => { aviso = texto; publicar(); };
+
+  function desmontar() {
+    const anterior = pagina;
+    pagina = foco = undefined;
+    aviso = '';
+    anterior?.vida.abort();
+    anterior?.desmontar?.();
+    audio.pararAudio();
+    raiz.replaceChildren();
+  }
+
+  function montar() {
+    desmontar();
+    const atual = { vida: new AbortController(), boasVindas: confirmados().preferencias?.boasVindas };
+    pagina = atual;
+    const { signal } = atual.vida;
+    const geracao = sessao.geracao;
+    const vigente = () => pagina === atual && sessao.geracao === geracao;
+    const disponivel = () => vigente() && liberada();
+    const salvar = async dados => disponivel() && sessao.salvar(dados, geracao);
+    const ctx = {
+      ...servicos, raiz, signal,
+      async salvar(dados) {
+        if (rota.nome !== 'cena' || !erro?.repetivel) return salvar(dados);
+        if (!disponivel()) return false;
+        const id = rota.argumento;
+        const pendente = gravacaoDaCena(sessao.dados, id);
+        const anterior = gravacaoDaCena(confirmados(), id);
+        if (gravacaoDaCena(dados, id).conteudo !== pendente.conteudo ||
+            (pendente.conteudo === anterior.conteudo && pendente.quando === anterior.quando)) return false;
+        await (reenvio ?? repetir());
+        if (!disponivel()) return false;
+        const confirmado = gravacaoDaCena(confirmados(), id);
+        return confirmado.conteudo === pendente.conteudo && confirmado.quando === pendente.quando;
+      },
+      get conta() { return disponivel() ? sessao.conta : undefined; },
+      get dados() { return disponivel() ? sessao.dados : {}; },
+      get confirmados() { return disponivel() ? confirmados() : {}; },
+      ir: (nome, argumento) => disponivel() && ir(nome, argumento),
+      aoSair: fn => { atual.sair = fn; },
+      aoConfirmarDados: fn => { atual.confirmar = fn; },
+      avisar: texto => { if (disponivel()) avisar(texto); },
+      sessaoExpirada: () => { if (vigente()) expirar(); },
+      falar: async (...args) => disponivel() && await audio.falar(...args) && disponivel(),
+      pararAudio: () => { if (vigente()) audio.pararAudio(); },
+      montarVoz: (local, opcoes) => vigente() ? audio.montarVoz(local, {
+        ...opcoes, conta: sessao.conta, signal: opcoes.signal ? AbortSignal.any([signal, opcoes.signal]) : signal
+      }) : undefined,
+      guardar({ en, pt, origem }) {
+        const dados = ctx.dados;
+        const frase = { id: crypto.randomUUID(), en, pt, origem };
+        return salvar({ ...dados, frases: [...(dados.frases ?? []), frase] });
+      },
+      ajustarLetra(grande) {
+        const dados = ctx.dados;
+        return salvar({ ...dados, preferencias: { ...dados.preferencias, grande } });
+      }
+    };
+    atual.ctx = ctx;
+    letra(confirmados().preferencias?.grande);
+    publicar();
+    atual.desmontar = telas[rota.nome](ctx, rota.argumento, sessao);
+  }
+
+  function atualizar() {
+    if (!liberada()) return publicar();
+    const confirmouBoasVindas = rota.nome === 'inicio' && !pagina?.boasVindas &&
+      confirmados().preferencias?.boasVindas;
+    if (!pagina || remontar || confirmouBoasVindas) {
+      mudou = remontar = false;
+      return montar();
+    }
+    if (mudou) {
+      mudou = false;
+      letra(confirmados().preferencias?.grande);
+      const atual = pagina;
+      // Uma notificação do componente não faz parte da gravação.
+      Promise.resolve().then(() => {
+        if (pagina === atual && liberada()) return atual.confirmar?.();
+      }).catch(() => {});
+    }
+    publicar();
+    if (foco && raiz.contains(foco)) foco.focus({ preventScroll: true });
+    foco = undefined;
+  }
+
+  function ir(nome, argumento, registrar = true) {
+    if (!liberada() || !Object.hasOwn(telas, nome) || pagina?.sair?.() === false) return false;
+    if (rota.nome === nome && rota.argumento === argumento) return true;
+    rota = { nome, argumento };
+    avisoSessao = '';
+    if (!erro?.repetivel) erro = undefined;
+    if (registrar) aoNavegar(rota);
+    montar();
+    return true;
+  }
+
+  function invalidar() {
+    montavel = false;
+    erro = erroConsulta = undefined;
+    avisoSessao = '';
+    remontar = false;
+    desmontar();
+    letra(false);
+    publicar();
+  }
+
+  function expirar() {
+    expirada = true;
+    verificada = false;
+    sessao?.fechar();
+    rota = { nome: 'inicio' };
+    invalidar();
+  }
+
+  function aoMudar(motivo) {
+    montavel = true;
+    if (!motivo && erro?.repetivel) { aviso = ''; remontar ||= rota.nome === 'conta'; }
+    if (reenvio && rota.nome === 'conta' && (remontar || motivo === 'apagada')) verificada = false;
+    if (motivo === 'apagada') avisoSessao = 'Dados apagados da conta.';
+    mudou = true;
+    if (motivo !== 'recarregada') erro = undefined;
+    if (sessao) atualizar();
+  }
+
+  async function iniciar() {
+    const numero = consulta;
+    sessao = await abrirSessao({
+      aoMudar, aoInvalidar: invalidar, aoExpirar: expirar,
+      aoErro(mensagem, repetivel) {
+        const falha = { mensagem, repetivel };
+        if (mensagem === falhaConsulta) erroConsulta = falha;
+        else erro = falha;
+        publicar();
+      }
+    });
+    if (oculta || expirada) return;
+    if (numero !== consulta) return conferir();
+    verificada = montavel;
+    atualizar();
+  }
+
+  async function conferir() {
+    if (!sessao || oculta || expirada) return false;
+    const numero = ++consulta;
+    const ok = await sessao.conferir();
+    if (numero !== consulta || expirada || !ok) return false;
+    verificada = true;
+    erroConsulta = undefined;
+    atualizar();
+    return true;
+  }
+
+  async function repetir() {
+    if (reenvio || oculta || !(erroConsulta ?? erro)?.repetivel) return false;
+    reenvio = Promise.resolve().then(recuperar);
+    publicar();
+    return reenvio;
+  }
+
+  async function recuperar() {
+    try {
+      if ((!verificada || erroConsulta) && !await conferir()) return false;
+      if (!erro?.repetivel) return true;
+      const ok = await sessao.repetir();
+      if (rota.nome === 'conta' && (ok || !verificada)) {
+        const conferiu = await conferir();
+        return ok && conferiu;
+      }
+      return ok;
+    } finally {
+      reenvio = undefined;
+      publicar();
+    }
+  }
+
+  function visibilidade(escondida) {
+    oculta = escondida;
+    if (!oculta) return conferir();
+    consulta++;
+    verificada = false;
+    if (raiz.contains(documento.activeElement)) foco = documento.activeElement;
+    audio.pararAudio();
+    publicar();
+  }
+
+  return {
+    iniciar, ir, repetir, visibilidade, ajustarLetra: grande => pagina?.ctx.ajustarLetra(grande),
+    limparAviso: () => avisar('')
+  };
+}
