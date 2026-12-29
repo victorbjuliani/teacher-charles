@@ -163,7 +163,7 @@ const coordenada = new RegExp(/(?:\s*,\s*|\s+)\b(?:and|e|or|ou)\s+/.source +
   '(?=' + perguntaNoTema.source.slice(1) + ')', 'g');
 const adjuntoTemporal = /\0[^.!?;]*\b(?:before|after|when|while|until|today|tomorrow|antes|depois|quando|enquanto|ate|hoje|amanha)\b/;
 const pronomesEn = 'i|you|he|she|it|we|they|there';
-const predicadoNoAdjunto = `(?:(?:check (?:in|out)|arrive|leave|run|book|reserve)\\b|${nomeEn} (?=(?:${determinantesEn})\\b))`;
+const predicadoNoAdjunto = `(?:(?:check (?:in|out)|arrive|leave|run|book|reserve|have|catch)\\b|${nomeEn} (?=(?:${determinantesEn})\\b))`;
 const continuaAdjunto = new RegExp(`^(?:quando (?!(?:${sujeitoPt})?(?:${modaisPt})\\b)|` +
   `(?!(?:is|are) (?:${determinantesEn})\\b)(?:${auxiliares}) (?!(?:${pronomesEn})\\b|${sujeitoEn} (?:(?:${adverbiosEn}) )*${predicadoNoAdjunto}))`);
 

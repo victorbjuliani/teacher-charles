@@ -546,9 +546,12 @@ test('a oração temporal permite uma segunda pergunta completa com ou sem vírg
   for (const [abertura, conector, pergunta, esperada] of [
     ['How do I say “good morning” before breakfast', 'and', 'can Alex check in', 'reservas'],
     ['How do I say “good morning” after lunch', 'or', 'do the hotel rooms have a balcony', 'reservas'],
+    ['How do I say “good morning” after lunch', 'or', 'do the hotel rooms have balconies', 'reservas'],
     ['How do I say “good morning” after lunch', 'and', 'does your sister have a hotel reservation', 'reservas'],
     ['How do I say “good morning” before boarding', 'and', 'may my friends catch the next train', 'transporte'],
+    ['How do I say “good morning” before boarding', 'and', 'can Alex catch buses', 'transporte'],
     ['How do I say “good morning” before breakfast', 'and', 'can Alex still check in', 'reservas'],
+    ['How do I say “good morning” before I leave', 'and', 'can Alex select the hotel online', 'reservas'],
     ['How do I say “good morning” before breakfast', 'and', 'is the new hotel at the beach', 'reservas'],
     ['How do I say “good morning” before breakfast', 'and', 'are the hotel rooms at the beach', 'reservas'],
     ['How do I say “good morning” before I leave', 'and', 'can the guests check out at the hotel', 'reservas'],
