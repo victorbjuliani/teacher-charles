@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { before, test } from 'node:test';
 import { criarPreview } from '../scripts/preview.mjs';
@@ -11,6 +13,7 @@ import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 const origem = 'https://charles.example';
 const dona = 'pessoa-local-1';
 const aluna = 'pessoa-local-2';
+const raiz = new URL('..', import.meta.url);
 const pastaSql = fileURLToPath(new URL('../dist/.openai/drizzle/', import.meta.url));
 let worker;
 
@@ -19,7 +22,7 @@ function uuid(n) {
 }
 
 before(async () => {
-  execFileSync('bash', ['scripts/build.sh'], { cwd: new URL('..', import.meta.url) });
+  execFileSync('bash', ['scripts/build.sh'], { cwd: raiz });
   ({ default: worker } = await import('../dist/server/index.js'));
 });
 
@@ -65,16 +68,17 @@ async function status(resposta, esperado) {
 
 const tentativa = {
   id: 'assento-janela', versao: 1, quando: 1798484400000, escuta: 'primeira',
-  modo: 'texto', resolveu: true, apoio: false, estrategia: true, copia: false, inedita: true
+  modo: 'escrita', resolveu: true, apoio: false, estrategia: true, copia: false, inedita: true
 };
 const dadosExemplo = {
-  preferencias: { grande: true, interesse: 'Viagem', ajuda: 'dica', boasVindas: true, voz: 'normal' },
-  progresso: [tentativa, { id: 'outra-cena', versao: 'v1' }],
+  preferencias: { grande: true, interesse: 'transporte', ajuda: 'mais', boasVindas: true, voz: 'normal' },
+  progresso: [tentativa, { id: 'outra-cena' }],
   pendentes: {
     'assento-janela': {
-      etapa: 'imprevisto', quando: 1798484400000, escuta: 'primeira', modo: 'escuta',
+      versao: 1, etapa: 'virada', quando: 1798484400000, escuta: 'primeira', modo: 'fala',
       apoio: false, estrategia: true, copia: false, ouviu: 1, texto: false, acertou: true, inedita: false
-    }
+    },
+    'pendencia-legada': { etapa: 'abertura' }
   },
   frases: [{ id: 'frase-janela', en: 'Is a window seat available?', pt: 'Tem assento na janela?', origem: 'aeroporto' }],
   legado: {
@@ -86,16 +90,62 @@ const dadosExemplo = {
 
 test('empacota Worker ESM e preserva o manifesto de D1 e a migração', () => {
   const arquivo = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const manifestoFonte = JSON.parse(arquivo('../.openai/hosting.json'));
   const manifest = JSON.parse(arquivo('../dist/.openai/hosting.json'));
-  assert.deepEqual(manifest, JSON.parse(arquivo('../.openai/hosting.json')));
+  assert.deepEqual(manifest, manifestoFonte);
   assert.equal(manifest.d1, 'DB');
+  const remoto = spawnSync('git', ['config', '--local', '--get', 'remote.origin.url'], {
+    cwd: raiz, encoding: 'utf8'
+  });
+  assert.ifError(remoto.error);
+  assert.ok([0, 1].includes(remoto.status), 'Não foi possível ler o remoto Git.');
+  const remotoPublico = /^(?:https?:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)victorbjuliani\/teacher-charles(?:\.git)?\/?$/i;
+  if (process.env.GITHUB_REPOSITORY === 'victorbjuliani/teacher-charles' || remotoPublico.test(remoto.stdout.trim())) {
+    assert.deepEqual(manifestoFonte, { d1: 'DB' });
+    assert.deepEqual(manifest, { d1: 'DB' });
+  }
   const diario = JSON.parse(arquivo('../dist/.openai/drizzle/meta/_journal.json'));
+  assert.deepEqual(diario, JSON.parse(arquivo('../drizzle/meta/_journal.json')));
+  assert.equal(diario.dialect, 'sqlite');
   for (const entrada of diario.entries) {
     const caminho = '/drizzle/' + entrada.tag + '.sql';
     assert.equal(arquivo('..' + caminho), arquivo('../dist/.openai' + caminho));
   }
   assert.equal(diario.entries[0].tag, '0000_contas');
   assert.equal(typeof worker.fetch, 'function');
+});
+
+test('rebuild remove migração antiga que só existe no artefato', t => {
+  const nome = '9999_removida.sql';
+  const antigo = join(pastaSql, nome);
+  writeFileSync(antigo, 'CREATE TABLE removida (id INTEGER);', { flag: 'wx' });
+  t.after(() => rmSync(antigo, { force: true }));
+  execFileSync('bash', ['scripts/build.sh'], { cwd: raiz });
+  assert.equal(readdirSync(pastaSql).includes(nome), false);
+  const { sqlite } = abrirBancoLocal(pastaSql);
+  t.after(() => sqlite.close());
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM charles_contas').get().total, 0);
+  rmSync(pastaSql, { recursive: true });
+  execFileSync('bash', ['scripts/build.sh'], { cwd: raiz });
+  assert.ok(readdirSync(pastaSql).includes('0000_contas.sql'));
+});
+
+test('SQLite local lê apenas as migrações listadas e segue a ordem do journal', t => {
+  const diretorio = mkdtempSync(join(tmpdir(), 'charles-migracoes-'));
+  t.after(() => rmSync(diretorio, { recursive: true, force: true }));
+  mkdirSync(join(diretorio, 'meta'));
+  const caminhoJournal = join(diretorio, 'meta', '_journal.json');
+  const journal = { dialect: 'sqlite', entries: [{ tag: '0002_cria' }, { tag: '0001_insere' }] };
+  writeFileSync(caminhoJournal, JSON.stringify(journal));
+  writeFileSync(join(diretorio, '0002_cria.sql'), 'CREATE TABLE exemplo (id INTEGER);');
+  writeFileSync(join(diretorio, '0001_insere.sql'), 'INSERT INTO exemplo VALUES (7);');
+  writeFileSync(join(diretorio, '0003_fora.sql'), 'INSERT INTO exemplo VALUES (8);');
+  const { sqlite } = abrirBancoLocal(diretorio);
+  t.after(() => sqlite.close());
+  assert.deepEqual(sqlite.prepare('SELECT id FROM exemplo ORDER BY id').all().map(linha => linha.id), [7]);
+
+  writeFileSync(caminhoJournal, JSON.stringify({ ...journal, dialect: 'postgresql' }));
+  assert.throws(() => abrirBancoLocal(diretorio), /SQLite/);
 });
 
 test('exige identidade do Sites em conta, prática e qualquer outra rota API', async t => {
@@ -183,6 +233,40 @@ test('valida envelope, UTF-8 e tamanho declarado ou lido do JSON', async t => {
   assert.equal((await ler(env, dona)).dados.tema.length, 400);
 });
 
+test('limita o JSON canônico em UTF-8 e permite reenviar a gravação no limite', async t => {
+  const { env, sqlite } = fixture(t);
+  const inicial = await ler(env, dona);
+  const trecho = 'á'.repeat(400);
+  const dados = {
+    frases: Array.from({ length: 80 }, () => ({ en: trecho, pt: trecho })),
+    progresso: Array.from({ length: 48 }, () => ({ quando: 1e15 })),
+    tema: ''
+  };
+  const entrada = { conta: inicial.conta, revisao: inicial.revisao, operacao: uuid(24), dados };
+  const limite = 128 * 1024;
+  const bytesComMaiorRevisao = () => Buffer.byteLength(JSON.stringify({
+    ...entrada, revisao: Number.MAX_SAFE_INTEGER - 1
+  }));
+  dados.tema = 'x'.repeat(limite - bytesComMaiorRevisao());
+  assert.equal(bytesComMaiorRevisao(), limite);
+
+  for (const excesso of [1, 32]) {
+    const acima = { ...entrada, dados: { ...dados, tema: dados.tema + 'x'.repeat(excesso) } };
+    const compacto = JSON.stringify(acima).replaceAll('1000000000000000', '1e15');
+    assert.ok(Buffer.byteLength(compacto) < limite);
+    await status(await escrever(env, dona, acima, { body: compacto }), 413);
+  }
+  assert.deepEqual(await ler(env, dona), inicial);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM charles_operacoes').get().total, 0);
+
+  assert.equal((await escrever(env, dona, entrada)).status, 200);
+  const salvo = await ler(env, dona);
+  assert.deepEqual(salvo.dados, dados);
+  assert.equal((await escrever(env, dona, {
+    conta: salvo.conta, revisao: salvo.revisao, dados: salvo.dados, operacao: uuid(25)
+  })).status, 200);
+});
+
 test('rejeita chaves fora do esquema, formatos e limites internos', async t => {
   const { env } = fixture(t);
   const { conta } = await ler(env, dona);
@@ -217,6 +301,49 @@ test('rejeita chaves fora do esquema, formatos e limites internos', async t => {
   const gravacao = await escrever(env, dona, { conta, dados: maximos, revisao: 0, operacao: uuid(2) });
   assert.equal(gravacao.status, 200);
   assert.deepEqual((await gravacao.json()).dados, maximos);
+});
+
+test('valida versões, etapas e categorias nos dados da conta', async t => {
+  const { env } = fixture(t);
+  const inicial = await ler(env, dona);
+  const entrada = { conta: inicial.conta, revisao: inicial.revisao, operacao: uuid(26) };
+  const versoesInvalidas = ['v1', -1, 0, 0.5, Number.MAX_SAFE_INTEGER + 1, true, null];
+  const invalidos = [
+    ['progresso.versao', versoesInvalidas, versao => ({ progresso: [{ versao }] })],
+    ['progresso.escuta', ['outra'], escuta => ({ progresso: [{ escuta }] })],
+    ['progresso.modo', ['texto'], modo => ({ progresso: [{ modo }] })],
+    ['pendentes.versao', versoesInvalidas, versao => ({ pendentes: { cena: { versao } } })],
+    ['pendentes.etapa', ['imprevisto'], etapa => ({ pendentes: { cena: { etapa } } })],
+    ['pendentes.escuta', ['outra'], escuta => ({ pendentes: { cena: { escuta } } })],
+    ['pendentes.modo', ['escuta'], modo => ({ pendentes: { cena: { modo } } })],
+    ['preferencias.ajuda', ['dica'], ajuda => ({ preferencias: { ajuda } })],
+    ['preferencias.interesse', ['Viagem'], interesse => ({ preferencias: { interesse } })]
+  ];
+  for (const [campo, valores, criarDados] of invalidos) {
+    for (const valor of valores) {
+      const resposta = await escrever(env, dona, { ...entrada, dados: criarDados(valor) });
+      assert.equal(resposta.status, 400, `${campo} = ${JSON.stringify(valor)}`);
+    }
+  }
+  assert.deepEqual(await ler(env, dona), inicial);
+
+  const escutas = ['primeira', 'repetida', 'texto', 'praticar', 'falha', 'pendente'];
+  const modos = ['fala', 'editada', 'escrita', 'ensaio'];
+  const etapas = ['abertura', 'virada', 'confirmacao'];
+  const ajudas = ['normal', 'mais', 'menos'];
+  const interesses = ['combinar', 'comprar', 'transporte', 'reservas', 'problemas', 'conversar'];
+  for (const [i, escuta] of escutas.entries()) {
+    const modo = modos[i % modos.length];
+    const versao = i === 0 ? Number.MAX_SAFE_INTEGER : 2;
+    const dados = {
+      progresso: [{ escuta, modo, versao }, {}],
+      pendentes: { cena: { etapa: etapas[i % etapas.length], escuta, modo, versao }, legada: {} },
+      preferencias: { interesse: interesses[i], ajuda: ajudas[i % ajudas.length] }
+    };
+    const resposta = await escrever(env, dona, { ...entrada, revisao: i, operacao: uuid(30 + i), dados });
+    assert.equal(resposta.status, 200);
+    assert.deepEqual((await resposta.json()).dados, dados);
+  }
 });
 
 test('isola snapshots, autorização do legado e troca de identidade', async t => {
@@ -392,9 +519,9 @@ test('preview usa loopback, ignora identidade enviada e mantém conta após reco
   assert.deepEqual(await pratica.json(), { ativo: false });
 });
 
-test('comando de preview inicia o build local sem configurar provedores', { timeout: 7000 }, async t => {
-  const processo = spawn(process.execPath, ['scripts/preview.mjs', '0'], {
-    cwd: new URL('..', import.meta.url),
+async function iniciarPreview(t, argumentos) {
+  const processo = spawn(process.execPath, ['scripts/preview.mjs', ...argumentos], {
+    cwd: raiz,
     env: { PATH: process.env.PATH, ANTHROPIC_API_KEY: 'valor-sintetico' },
     stdio: ['ignore', 'pipe', 'ignore']
   });
@@ -403,7 +530,7 @@ test('comando de preview inicia o build local sem configurar provedores', { time
     if (processo.exitCode === null && processo.signalCode === null) processo.kill();
     await saida;
   });
-  const url = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     let log = '';
     processo.stdout.setEncoding('utf8');
     processo.stdout.on('data', trecho => {
@@ -414,6 +541,15 @@ test('comando de preview inicia o build local sem configurar provedores', { time
     processo.once('error', reject);
     processo.once('exit', codigo => reject(new Error('Preview encerrou com código ' + codigo)));
   });
+}
+
+test('comando de preview usa a porta padrão sem argumento', { timeout: 7000 }, async t => {
+  assert.equal(await iniciarPreview(t, []), 'http://127.0.0.1:4173');
+});
+
+test('comando de preview escolhe porta livre com 0 e inicia sem provedores', { timeout: 7000 }, async t => {
+  const url = await iniciarPreview(t, ['0']);
+  assert.notEqual(new URL(url).port, '4173');
   const entrar = await fetch(url + '/__preview/conta/aluna', { redirect: 'manual' });
   const cookie = entrar.headers.get('set-cookie').split(';')[0];
   const pratica = await fetch(url + '/api/pratica', { headers: { cookie } });

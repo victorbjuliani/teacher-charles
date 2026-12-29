@@ -12,15 +12,19 @@ const listaConta = (limite, validar) => valor => Array.isArray(valor) &&
   valor.length <= limite && valor.every(validar);
 
 const idConta = textoConta(120);
-const categoriaConta = textoConta(48);
 const trechoConta = textoConta(400);
+const categoriaConta = (...valores) => valor => valores.includes(valor);
+const versaoConta = valor => Number.isSafeInteger(valor) && valor > 0;
+const escutaConta = categoriaConta('primeira', 'repetida', 'texto', 'praticar', 'falha', 'pendente');
+const modoConta = categoriaConta('fala', 'editada', 'escrita', 'ensaio');
 const evidenciaConta = camposConta({
-  id: idConta, versao: valor => inteiroConta(valor) || idConta(valor), quando: inteiroConta,
-  escuta: categoriaConta, modo: categoriaConta, resolveu: booleanoConta, apoio: booleanoConta,
+  id: idConta, versao: versaoConta, quando: inteiroConta,
+  escuta: escutaConta, modo: modoConta, resolveu: booleanoConta, apoio: booleanoConta,
   estrategia: booleanoConta, copia: booleanoConta, inedita: booleanoConta
 });
 const pendenciaConta = camposConta({
-  etapa: categoriaConta, quando: inteiroConta, escuta: categoriaConta, modo: categoriaConta,
+  versao: versaoConta, etapa: categoriaConta('abertura', 'virada', 'confirmacao'),
+  quando: inteiroConta, escuta: escutaConta, modo: modoConta,
   apoio: booleanoConta, estrategia: booleanoConta, copia: booleanoConta, ouviu: inteiroConta,
   texto: booleanoConta, acertou: booleanoConta, inedita: booleanoConta
 });
@@ -28,7 +32,8 @@ const chavePendenciaConta = /^(?!(?:constructor|prototype)$)[a-z0-9][a-z0-9_.:-]
 
 const dadosConta = camposConta({
   preferencias: camposConta({
-    grande: booleanoConta, interesse: idConta, ajuda: idConta,
+    grande: booleanoConta, ajuda: categoriaConta('normal', 'mais', 'menos'),
+    interesse: categoriaConta('combinar', 'comprar', 'transporte', 'reservas', 'problemas', 'conversar'),
     boasVindas: booleanoConta, voz: idConta
   }),
   progresso: listaConta(512, evidenciaConta),
@@ -152,6 +157,10 @@ async function apiConta(request, env, id) {
   }
   const dados = gravacao ? jsonCanonicoConta(corpo.dados) : '{}';
   const operacao = corpo.operacao.toLowerCase();
+  // Reserve espaço para reenviar o snapshot mesmo quando a revisão ganhar dígitos.
+  const envelope = JSON.stringify({ conta, revisao: Number.MAX_SAFE_INTEGER - 1, operacao, dados: null });
+  const tamanho = new TextEncoder().encode(dados).byteLength + envelope.length - 'null'.length;
+  if (tamanho > limiteConta) return erroApi(413, 'Os dados excedem o tamanho permitido.');
   const linha = await gravarConta(env.DB, conta, corpo.revisao, dados, operacao, metodo);
 
   if (!linha || linha.revisao !== corpo.revisao + 1 || linha.operacao !== operacao ||

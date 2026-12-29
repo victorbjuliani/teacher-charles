@@ -1,12 +1,13 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export function abrirBancoLocal(diretorio) {
+  const diario = JSON.parse(readFileSync(join(diretorio, 'meta', '_journal.json'), 'utf8'));
+  if (diario.dialect !== 'sqlite') throw new Error('As migrações da prévia precisam usar SQLite.');
+  const migracoes = diario.entries.map(({ tag }) => readFileSync(join(diretorio, tag + '.sql'), 'utf8'));
   const sqlite = new DatabaseSync(':memory:');
-  for (const nome of readdirSync(diretorio).sort().filter(nome => nome.endsWith('.sql'))) {
-    sqlite.exec(readFileSync(join(diretorio, nome), 'utf8'));
-  }
+  for (const sql of migracoes) sqlite.exec(sql);
 
   function preparar(sql, parametros = []) {
     const stmt = sqlite.prepare(sql);
