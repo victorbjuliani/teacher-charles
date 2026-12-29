@@ -1,4 +1,5 @@
 import { orientacoesGuiadas } from './apoio.js';
+import { montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
 import { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } from './guiada-evidencia.js';
 
 const notasEscuta = {
@@ -26,6 +27,7 @@ export function guiada(ctx, cena) {
   let estado = iniciarGuiada(dadosConfirmados, cena, { cenas, inedita });
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
   let acertou, nota, erroAudio, prosseguir, confirmado, salvando, pausando;
+  let observacaoOral, retornoOral;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -101,6 +103,8 @@ export function guiada(ctx, cena) {
   }
   async function reproduzir(controle, parte, lento = false) {
     if (tocador?.botao === controle) return parar();
+    if (retornoOral?.bloquearEscuta?.('o Charles')) return;
+    retornoOral?.parar?.();
     if (gravador?.pendente()) return ctx.avisar('Conclua ou descarte a gravação para ouvir o Charles.');
     parar(false);
     const token = Symbol();
@@ -218,7 +222,9 @@ export function guiada(ctx, cena) {
     const atual = vez = Symbol();
     gravador = ctx.montarVoz(voz, {
       conta: ctx.conta, signal: vida.signal,
-      aoConfirmar: (texto, modo) => { if (vez === atual) responder(etapa, 'responder', { texto, modo }); },
+      aoConfirmar: (texto, modo, pronuncia) => {
+        if (vez === atual) responder(etapa, 'responder', { texto, modo }, pronuncia);
+      },
       aoEscrever: () => { if (vez === atual) escrever(); },
       aoEnsaio: () => {
         if (vez !== atual) return;
@@ -237,7 +243,7 @@ export function guiada(ctx, cena) {
     opcoes.hidden = editor.hidden = false;
     campo.focus();
   }
-  function responder(etapa, tipo, campos) {
+  function responder(etapa, tipo, campos, pronuncia) {
     if (gravador?.pendente()) return;
     let quando = Date.now();
     const progresso = ctx.dados.progresso;
@@ -245,6 +251,8 @@ export function guiada(ctx, cena) {
     if (!aplicar(tipo, { etapa, quando, ...campos })) return;
     parar(false);
     if (estado.etapa !== etapa || estado.encerrada) {
+      const nova = validarRetornoOral(campos?.texto, campos?.modo, pronuncia);
+      observacaoOral = preferirRetornoOral(observacaoOral, nova);
       pararVoz();
       campo.value = '';
       if (estado.encerrada) {
@@ -351,6 +359,9 @@ export function guiada(ctx, cena) {
       criar('p', dia === null ? 'Sem revisão agendada.' : `Rever em ${data.format(dia)}.`));
     if (resultado.estrategia) cartao.append(criar('p', 'Você pediu esclarecimento ou conferiu uma informação.'));
     cartao.append(criar('p', resumo.orientacao.replace(/^(Você praticou em voz alta|A conversa ficou sem confirmação)\. /, '')));
+    if (observacaoOral && !(estado.copia && observacaoOral.tipo === 'clara')) {
+      retornoOral = montarRetornoOral(ctx, cartao, observacaoOral, parar);
+    }
     exemplo(cartao);
     cartao.append(acoes(botao('Voltar ao meu plano', () => ctx.ir('inicio'), 'principal'),
       botao('Minhas frases', () => ctx.ir('frases'))));
@@ -365,6 +376,8 @@ export function guiada(ctx, cena) {
   function desmontar() {
     if (vida.signal.aborted) return;
     vida.abort();
+    retornoOral?.remover();
+    observacaoOral = retornoOral = null;
     parar(false);
     pararVoz();
     if (campo) campo.value = '';

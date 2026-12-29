@@ -1,3 +1,4 @@
+import { avisoClareza } from './retorno-oral.js';
 import { lerLegado, aplicarLegado } from './legado.js';
 
 const objeto = valor => valor !== null && typeof valor === 'object' && !Array.isArray(valor);
@@ -267,6 +268,7 @@ export function montarConta(container, sessao, avisar) {
   const privacidade = elemento(tela, 'section', '', 'papel');
   elemento(privacidade, 'h2', 'Áudio e conversas');
   elemento(privacidade, 'p', 'O ensaio de voz fica neste aparelho. Quando você pede uma transcrição, a OpenAI recebe o trecho de áudio. Na prática livre, a Anthropic recebe o texto confirmado e o contexto da rodada.');
+  elemento(privacidade, 'p', avisoClareza);
   elemento(privacidade, 'p', 'Você decide a cada envio. Pode cancelar e continuar com as atividades guiadas. Áudios, transcrições e conversas completas ficam fora do histórico da conta.');
 
   if (sessao.podeReverLegado) {

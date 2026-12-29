@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import { livre } from '../public/pratica.js';
 import { enviar, fixture, idDona, modeloCharles, simularProvedor } from './servicos-fixture.mjs';
 
-class Elemento {
+class Elemento extends EventTarget {
   constructor(doc, tag) {
+    super();
     this.ownerDocument = doc;
     this.tag = tag;
     this.filhos = [];
@@ -46,7 +47,13 @@ class Elemento {
   focus() { this.ownerDocument.activeElement = this; }
   setAttribute(chave, valor) { this.atributos.set(chave, valor); }
   getAttribute(chave) { return this.atributos.get(chave); }
-  clicar() { if (!this.disabled) return this.onclick(); }
+  clicar() {
+    if (this.disabled) return;
+    const evento = new Event('click', { cancelable: true });
+    const retorno = this.onclick?.(evento);
+    if (this.tag === 'summary' && !evento.defaultPrevented) this.pai.open = !this.pai.open;
+    return retorno;
+  }
 }
 
 const aviso = {
@@ -63,7 +70,8 @@ const json = (dados, status) => Response.json(dados, { status });
 
 function montar({
   avisos = [aviso], respostas = [], contas = [], inicial, preAbortado, contaDados, worker, conta = opaca,
-  sugerirHabilidade = () => undefined, sugerirResumo = ({ contexto }) => contexto, gravadorSemPendencia = false
+  sugerirHabilidade = () => undefined, sugerirResumo = ({ contexto }) => contexto, gravadorSemPendencia = false,
+  falar = async () => true
 } = {}) {
   const requisicoes = [];
   const confirmacoes = [];
@@ -71,16 +79,16 @@ function montar({
   const navegacoes = [];
   const recomendacoes = [];
   const estados = {
-    expirou: 0, parou: 0, desmontouVoz: 0, salvar: [], guardar: [], fala: [], voz: [], sugestoes: [], resumos: []
+    expirou: 0, parou: 0, desmontouVoz: 0, salvar: [], guardar: [], fala: [], voz: [], locaisVoz: [], sugestoes: [], resumos: []
   };
   const habilidades = [{ id: 'reservas', titulo: 'Fazer uma reserva', descritor: hotel },
     { id: 'transporte', titulo: 'Usar transporte', descritor: 'Quero confirmar a plataforma.' }];
   const cenas = [{ id: 'hotel', habilidade: 'reservas' }, { id: 'trem', habilidade: 'transporte' }];
   const dados = { preferencias: { interesse: 'reservas' }, ...contaDados };
   const fila = { GET: avisos, POST: respostas, conta: contas };
-  const doc = { createElement: tag => new Elemento(doc, tag) };
+  const doc = Object.assign(new EventTarget(), { createElement: tag => new Elemento(doc, tag) });
   const raiz = doc.createElement('main');
-  doc.defaultView = {
+  doc.defaultView = Object.assign(new EventTarget(), {
     crypto: { randomUUID },
     confirm: aviso => { confirmacoes.push(aviso); return confirm.shift() ?? true; },
     fetch: async (url, opcoes) => {
@@ -93,7 +101,7 @@ function montar({
       if (item instanceof Promise || item instanceof Response || typeof item.json === 'function') return item;
       return json(item);
     }
-  };
+  });
   const ctrl = new AbortController();
   if (preAbortado) ctrl.abort();
   let aoSair;
@@ -101,7 +109,7 @@ function montar({
     raiz, conta, signal: ctrl.signal, habilidades, cenas, dados,
     salvar: async dados => { estados.salvar.push(dados); return true; },
     guardar: async frase => { estados.guardar.push(frase); return true; },
-    falar: async (...args) => { estados.fala.push(args); return true; },
+    falar: (...args) => { estados.fala.push(args); return falar(...args); },
     recomendar: (_, cenas) => { recomendacoes.push(cenas); return { cena: cenas[0] }; },
     sugerirHabilidade: argumentos => {
       estados.sugestoes.push(argumentos);
@@ -112,8 +120,9 @@ function montar({
       return sugerirResumo(argumentos);
     },
     pararAudio: () => { estados.parou++; },
-    montarVoz: (_, opcoes) => {
+    montarVoz: (local, opcoes) => {
       estados.voz.push(opcoes);
+      estados.locaisVoz.push(local);
       const desmontar = () => { estados.desmontouVoz++; estados.vozPendente = false; };
       if (!gravadorSemPendencia) desmontar.pendente = () => estados.vozPendente === true;
       return desmontar;
@@ -138,7 +147,7 @@ function montar({
   };
   const campo = () => procurar(no => no.tag === 'textarea');
   const post = () => requisicoes.filter(({ metodo }) => metodo === 'POST');
-  const status = () => procurar(no => no.getAttribute('role') === 'status')?.textContent;
+  const status = () => raiz.filhos[0]?.filhos.find(no => no.getAttribute('role') === 'status')?.textContent;
   return { raiz, doc, ctrl, ctx, sair, confirm, confirmacoes, consultarSaida: () => aoSair(), estados, navegar: navegacoes,
     recomendacoes, requisicoes, botao, clicar, campo, post, status, procurar, fila };
 }
@@ -1023,4 +1032,253 @@ test('usar uma frase do caderno descarta o atalho explícito anterior', async ()
   tela.clicar('Praticar com os áudios');
   assert.deepEqual(tela.estados.sugestoes, [{ tema: frase, rascunho: '', ultimaResposta: '', atalho: undefined }]);
   assert.deepEqual(tela.navegar, [['catalogo', undefined]]);
+});
+
+const falaSexta = 'I would like breakfast at eight.';
+const dicaCaf = { tipo: 'dica', trecho: 'breakfast', dica: 'Dê mais força à primeira sílaba de breakfast.' };
+const dicaOito = { tipo: 'dica', trecho: 'eight', dica: 'Faça soar o t no fim de eight.' };
+
+async function responderComAudio(tela, texto, pronuncia, modo = 'fala') {
+  tela.estados.voz.at(-1).aoConfirmar(texto, modo, pronuncia);
+  return tela.clicar('Enviar resposta');
+}
+
+async function completarRespostas(tela, quantidade = 5) {
+  for (let i = 0; i < quantidade; i++) await responder(tela, 'One more detail.');
+}
+
+test('retorno oral livre só aparece no fim de uma rodada aceita e não entra no próximo contexto', async () => {
+  const tela = await pronta({ inicial: hotel });
+  assert.equal(tela.estados.voz.at(-1).aceitarAnalise, false);
+  assert.match(tela.raiz.textContent, /Se a opção estiver disponível, você pode enviar o áudio.*clareza/);
+  tela.estados.voz.at(-1).aoConfirmar('Um quarto com breakfast', 'fala', dicaCaf);
+  await tela.clicar('Começar a conversa');
+  assert.equal(tela.estados.voz.at(-1).aceitarAnalise, true);
+  await responderComAudio(tela, 'Friday, please', { tipo: 'clara' });
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  await completarRespostas(tela, 3);
+  assert.ok(!tela.botao('Ouvir trecho'));
+  await responderComAudio(tela, falaSexta, dicaOito);
+  assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
+  const trechoMostrado = tela.procurar(no => no.tag === 'p' && no.textContent === 'breakfast');
+  assert.ok(trechoMostrado);
+  assert.equal(trechoMostrado.lang, 'en');
+  assert.match(tela.raiz.textContent, /Dê mais força à primeira sílaba de breakfast/);
+  assert.doesNotMatch(tela.raiz.textContent, /Faça soar|Deu para entender/);
+  assert.deepEqual(JSON.parse(tela.post().at(-1).body).historico.at(-1), { papel: 'aluna', texto: falaSexta });
+  assert.ok(tela.post().every(({ body }) => !body.includes('trecho') && !body.includes(dicaCaf.dica)));
+  assert.deepEqual(tela.estados.salvar, []);
+  assert.deepEqual(tela.estados.guardar, []);
+
+  assert.ok(tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho'));
+  await tela.clicar('Confirmar resumo e continuar');
+  assert.ok(!tela.botao('Ouvir trecho'));
+  assert.deepEqual(JSON.parse(tela.post().at(-1).body).historico, []);
+  await completarRespostas(tela, 6);
+  assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('retorno oral livre espera aceitação do professor mesmo quando o sexto envio falha e é repetido', async () => {
+  const tela = await comecar({ respostas: [...Array(6).fill(professor), json({ erro: 'Tente de novo' }, 502), professor] });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  assert.equal(tela.status(), 'Tente de novo');
+  assert.ok(!tela.botao('Ouvir trecho'));
+  await tela.clicar('Enviar resposta');
+  assert.ok(tela.botao('Ouvir trecho'));
+});
+
+test('retorno oral livre descarta uma transcrição editada, substituída, regravada ou de tema', async t => {
+  const casos = {
+    'editada no gravador': tela => tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'editada', dicaCaf),
+    'editada no campo e restaurada': tela => {
+      tela.campo().value = 'I would like breakfast at nine.';
+      tela.campo().oninput();
+      tela.campo().value = falaSexta;
+      tela.campo().oninput();
+    },
+    'substituída no campo antes do envio': tela => { tela.campo().value = 'Breakfast at nine.'; },
+    'substituída por nova gravação sem análise': tela => tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'fala'),
+    'regravação cancelada': tela => {
+      const gravador = tela.estados.locaisVoz.at(-1);
+      gravador.dispatchEvent(new Event('click'));
+    }
+  };
+  for (const [nome, alterar] of Object.entries(casos)) await t.test(nome, async () => {
+    const tela = await pronta({ inicial: hotel });
+    tela.estados.voz.at(-1).aoConfirmar('Breakfast', 'fala', { ...dicaCaf, trecho: 'Breakfast' });
+    await tela.clicar('Começar a conversa');
+    await completarRespostas(tela);
+    tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'fala', dicaCaf);
+    alterar(tela);
+    await tela.clicar('Enviar resposta');
+    assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
+    assert.ok(!tela.botao('Ouvir trecho'));
+    assert.doesNotMatch(tela.raiz.textContent, /Clareza da fala/);
+  });
+});
+
+test('retorno oral livre usa o áudio local e perde a dica quando muda de assunto', async () => {
+  const tela = await comecar();
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  await tela.clicar('Ouvir trecho');
+  assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, false]);
+  await tela.clicar('Ouvir trecho devagar');
+  assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, true]);
+  const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
+  resumo.clicar();
+  const ensaio = tela.estados.voz.at(-1);
+  assert.equal(ensaio.somenteEnsaio, true);
+  assert.equal(ensaio.aoConfirmar, undefined);
+  assert.equal(ensaio.aoEscrever, undefined);
+  tela.estados.vozPendente = true;
+  await tela.clicar('Ouvir');
+  assert.match(tela.raiz.textContent, /Descarte a gravação ou feche o ensaio para ouvir o Charles/);
+  assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, true]);
+  await setImmediate();
+  tela.estados.vozPendente = false;
+  ensaio.aoVoltarAoInicio?.();
+  assert.doesNotMatch(tela.raiz.textContent, /Descarte a gravação/);
+  await tela.clicar('Ouvir');
+  assert.deepEqual(tela.estados.fala.at(-1), [{ en: professor.ingles, pt: professor.traducao }, false]);
+  tela.estados.vozPendente = true;
+  tela.clicar('Mudar de assunto');
+  assert.equal(tela.estados.vozPendente, false);
+  assert.ok(!tela.botao('Ouvir trecho'));
+  assert.equal(tela.campo().value, '');
+  tela.ctrl.abort();
+  assert.equal(tela.raiz.textContent, '');
+});
+
+test('retorno oral livre não recupera a transcrição da resposta ao confirmar um resumo idêntico', async () => {
+  const tela = await comecar({ sugerirResumo: () => falaSexta });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  assert.ok(tela.botao('Ouvir trecho'));
+  assert.equal(tela.campo().value, falaSexta);
+  await tela.clicar('Confirmar resumo e continuar');
+  await completarRespostas(tela, 6);
+  assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('retorno oral livre mantém o aviso visível, mas descarta o áudio anterior ao revogar os envios', async () => {
+  const tela = await comecar();
+  await completarRespostas(tela);
+  const anterior = tela.estados.voz.at(-1);
+  anterior.aoConfirmar(falaSexta, 'fala', dicaCaf);
+  tela.clicar('Bloquear novos envios');
+  await tela.clicar('Ler aviso e tentar reconectar');
+  anterior.aoConfirmar(falaSexta, 'fala', dicaCaf);
+  assert.equal(tela.campo().value, falaSexta);
+  await tela.clicar('Enviar resposta');
+  assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar áudio', async () => {
+  const sons = [];
+  const tela = await comecar({ falar: () => {
+    const som = Promise.withResolvers();
+    sons.push(som);
+    return som.promise;
+  } });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  const primeiraEscuta = tela.clicar('Ouvir trecho');
+  const falaCharles = tela.clicar('Ouvir');
+  sons[0].resolve(false);
+  sons[1].resolve(true);
+  await Promise.all([primeiraEscuta, falaCharles]);
+  assert.ok(tela.botao('Ouvir trecho'));
+  assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
+
+  const segundaEscuta = tela.clicar('Ouvir trecho devagar');
+  tela.clicar('Parar áudio');
+  sons[2].resolve(false);
+  await segundaEscuta;
+  assert.ok(tela.botao('Ouvir trecho devagar'));
+  assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
+});
+
+test('retorno oral livre para o ensaio ao bloquear envios ou tentar continuar a conversa', async () => {
+  const tela = await comecar({
+    respostas: [...Array(7).fill(professor), json({ erro: 'Tente novamente' }, 502)]
+  });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
+  resumo.clicar();
+  tela.estados.vozPendente = true;
+  tela.clicar('Bloquear novos envios');
+  assert.equal(tela.estados.vozPendente, false);
+  assert.equal(resumo.pai.open, false);
+  await tela.clicar('Ler aviso e tentar reconectar');
+  resumo.clicar();
+  tela.estados.vozPendente = true;
+  const local = tela.estados.locaisVoz.at(-1);
+  const paradas = tela.estados.parou;
+  local.dispatchEvent(new Event('click'));
+  assert.equal(tela.estados.parou, paradas);
+  await tela.clicar('Confirmar resumo e continuar');
+  assert.equal(tela.estados.vozPendente, false);
+  assert.equal(resumo.pai.open, false);
+  assert.ok(tela.botao('Ouvir trecho'));
+  assert.equal(tela.status(), 'Tente novamente');
+});
+
+test('retorno oral livre ignora uma aceitação que chega depois da troca de tema', async () => {
+  const respostaAtrasada = Promise.withResolvers();
+  const tela = await comecar({ respostas: [...Array(6).fill(professor), respostaAtrasada.promise] });
+  await completarRespostas(tela);
+  const envio = responderComAudio(tela, falaSexta, dicaCaf);
+  tela.clicar('Mudar de assunto');
+  respostaAtrasada.resolve(json(professor));
+  await envio;
+  assert.ok(!tela.botao('Ouvir trecho'));
+  tela.estados.voz.at(-1).aoConfirmar(hotel, 'fala');
+  await tela.clicar('Começar a conversa');
+  await completarRespostas(tela, 6);
+  assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('retorno oral livre não guarda a observação de um envio recusado que foi substituído', async () => {
+  const tela = await comecar({ respostas: [...Array(6).fill(professor), json({ erro: 'Tente novamente' }, 502)] });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  assert.equal(tela.status(), 'Tente novamente');
+  tela.campo().value = 'I would like coffee.';
+  tela.campo().oninput();
+  await tela.clicar('Enviar resposta');
+  assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
+  assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('retorno oral livre descarta a dica de uma resposta incompleta substituída por texto', async () => {
+  const incompleta = json({ ingles: professor.ingles });
+  const tela = await comecar({ respostas: [...Array(6).fill(professor), incompleta] });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  assert.equal(tela.status(), 'A resposta não chegou. Você pode tentar o mesmo envio de novo.');
+  assert.ok(!tela.botao('Confirmar resumo e continuar'));
+
+  tela.campo().value = 'I would like coffee.';
+  tela.campo().oninput();
+  await tela.clicar('Enviar resposta');
+  assert.ok(tela.botao('Confirmar resumo e continuar'));
+  assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('sair da prática livre desmonta o gravador de ensaio pendente e fecha a seção', async () => {
+  const tela = await comecar();
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
+  resumo.clicar();
+  tela.estados.vozPendente = true;
+
+  tela.ctrl.abort();
+
+  assert.equal(tela.raiz.textContent, '');
+  assert.equal(tela.estados.vozPendente, false);
+  assert.equal(resumo.pai.open, false);
 });

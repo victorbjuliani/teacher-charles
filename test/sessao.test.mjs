@@ -564,6 +564,7 @@ test('não consulta legado de aluna e ao sair da tela remove todos os controles'
   const sessao = await abrir();
   const tela = montar(t, sessao, new Map([['charles.assunto', 'Assunto sintético']]));
   assert.equal(Boolean(tela.achar('Revisar registros')), false);
+  assert.ok(tela.todos().some(no => /Se a opção estiver disponível.*conferir a clareza da fala/.test(no.textContent)));
   assert.equal(Boolean(tela.achar('Ignorar importação')), false);
   assert.deepEqual(tela.registro, []);
   tela.remover();

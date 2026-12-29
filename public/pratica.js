@@ -1,3 +1,5 @@
+import { avisoClareza, montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
+
 const limiteTema = 400;
 const limiteFala = 600;
 const respostasPorRodada = 6;
@@ -21,6 +23,7 @@ export function livre(ctx, temaInicial = '') {
   let atalho, falhou, resumoConfirmado;
   let fase = 'tema';
   let captura, escuta, versaoLida;
+  let transcricao, observacaoOral, retornoOral;
 
   function criar(tag, texto = '', classe = '') {
     return Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
@@ -48,6 +51,8 @@ export function livre(ctx, temaInicial = '') {
   const editor = criar('section', '', 'papel');
   const avisoTexto = criar('div');
   const voz = criar('div');
+  // Um novo uso do gravador invalida a transcrição anterior, mesmo se o campo ficar intacto.
+  voz.addEventListener('click', () => { transcricao = null; }, { capture: true, signal: vida.signal });
   const estado = criar('p');
   estado.setAttribute('role', 'status');
   const acoes = criar('div', '', 'acoes');
@@ -71,7 +76,7 @@ export function livre(ctx, temaInicial = '') {
         dados.append(criar('dt', rotulo), criar('dd', aviso[chave]));
       }
       const termos = detalhes('Privacidade e versão do aviso', dados, criar('p',
-        'A voz do Charles é gerada no aparelho. A gravação só sai dele se você escolher transcrever.'));
+        'A voz do Charles é gerada no aparelho. A gravação só sai dele se você escolher transcrever.'), criar('p', avisoClareza));
       termos.open = versaoLida !== aviso.versaoAviso;
       const contexto = resumoConfirmado ? 'o resumo da rodada anterior' : 'o tema';
       const partes = { tema: 'o tema', resposta: `${contexto}, esta resposta e as falas desta rodada`,
@@ -98,9 +103,12 @@ export function livre(ctx, temaInicial = '') {
     gravador = ctx.montarVoz(voz, {
       conta, signal: sinal, copiarTexto: true, avisoTexto: 'Confira e coloque a transcrição no campo. Você decide quando enviá-la ao Charles.',
       rotulo: fase === 'tema' ? 'Dizer meu tema' : 'Gravar minha resposta',
-      aoConfirmar(texto) {
+      aceitarAnalise: fase === 'resposta',
+      aoConfirmar(texto, modo, pronuncia) {
         if (sinal.aborted) return;
         preencher(texto);
+        const observacao = fase === 'resposta' ? validarRetornoOral(texto, modo, pronuncia) : null;
+        if (observacao) transcricao = { texto, observacao };
         if (!textoValido(texto, campo.maxLength)) mensagem(`Encurte o texto para até ${campo.maxLength} caracteres.`);
       },
       aoEscrever: () => { if (!sinal.aborted) campo.focus(); },
@@ -116,6 +124,8 @@ export function livre(ctx, temaInicial = '') {
     ctx.pararAudio();
   }
   function bloquear() {
+    transcricao = null;
+    retornoOral?.ocultar?.();
     cancelarPedido();
     aviso = null;
     pararVoz();
@@ -125,6 +135,8 @@ export function livre(ctx, temaInicial = '') {
   }
 
   function limparDialogo() {
+    limparRetornoOral();
+    transcricao = null;
     cancelarPedido();
     pararVoz();
     pararEscuta();
@@ -132,6 +144,10 @@ export function livre(ctx, temaInicial = '') {
     operacao = fala = resumoConfirmado = null;
     atalho = undefined;
     entrada = campo.value = '';
+  }
+  function limparRetornoOral() {
+    retornoOral?.remover();
+    retornoOral = observacaoOral = null;
   }
   function desmontar() {
     if (vida.signal.aborted) return;
@@ -210,6 +226,7 @@ export function livre(ctx, temaInicial = '') {
       operacao = { body, versao, id: janela.crypto.randomUUID() };
     }
     if (operacao.recebida) return mensagem('Esse envio já foi recebido. Edite o texto ou comece outro tema.');
+    retornoOral?.ocultar?.();
     pararVoz();
     pararEscuta();
     return executar(async (prazo, sinal) => {
@@ -242,7 +259,14 @@ export function livre(ctx, temaInicial = '') {
       if (!camposFala.every(chave => textoValido(dados?.[chave], limiteFala))) throw new Error('Resposta incompleta');
       operacao = null;
       falhou = false;
-      if (fase === 'resumo') resumoConfirmado = texto;
+      if (fase === 'resumo') {
+        resumoConfirmado = texto;
+        limparRetornoOral();
+      }
+      if (transcricao?.texto === texto) {
+        observacaoOral = preferirRetornoOral(observacaoOral, transcricao.observacao);
+      }
+      transcricao = null;
       historico = turnos;
       fala = dados;
       versaoLida = versao;
@@ -293,6 +317,7 @@ export function livre(ctx, temaInicial = '') {
   }
   function preencher(texto, id) {
     if (pedido) return;
+    transcricao = null;
     if (fase === 'tema') atalho = id ? { texto, id } : undefined;
     campo.value = texto;
     destaque();
@@ -315,6 +340,8 @@ export function livre(ctx, temaInicial = '') {
     cartao = criar('h2', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles');
     cartao.tabIndex = -1;
     const ouvir = lento => async () => {
+      if (retornoOral?.bloquearEscuta?.('o Charles')) return;
+      retornoOral?.parar?.();
       mensagem('');
       const atual = escuta = Symbol();
       if (!await ctx.falar(frase, lento) && escuta === atual) {
@@ -322,8 +349,10 @@ export function livre(ctx, temaInicial = '') {
       }
     };
     const controles = criar('div', '', 'acoes');
-    controles.append(botao('Ouvir', ouvir(false), 'apoio'), botao('Devagar', ouvir(true)), botao('Parar áudio', pararEscuta),
-      botao('Guardar frase', no => guardarFrase(no, frase)));
+    controles.append(botao('Ouvir', ouvir(false), 'apoio'), botao('Devagar', ouvir(true)), botao('Parar áudio', () => {
+      retornoOral?.parar?.();
+      pararEscuta();
+    }), botao('Guardar frase', no => guardarFrase(no, frase)));
     conversa.replaceChildren(cartao, ingles(frase.en), controles, detalhes('Traduzir', criar('p', frase.pt)), criar('p', fala.dica),
       detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo))));
   }
@@ -336,6 +365,7 @@ export function livre(ctx, temaInicial = '') {
     const [secao, rotulo, acao] = rotulos[fase];
     campo = criar('textarea');
     campo.oninput = () => {
+      transcricao = null;
       if (fase === 'tema') atalho = undefined;
       destaque();
     };
@@ -350,7 +380,9 @@ export function livre(ctx, temaInicial = '') {
     enviar = botao(acao, enviarTexto, 'principal');
     editor.replaceChildren(criar('h2', secao), criar('p', fase === 'resumo'
       ? 'Revise o objetivo, o combinado e o que falta resolver. Você pode consultar as falas. O diálogo será descartado ao sair.'
-      : 'Você pode falar ou escrever em português ou inglês.'), legenda, avisoTexto, enviar, voz);
+      : 'Você pode falar ou escrever em português ou inglês.'));
+    if (fase === 'resumo' && observacaoOral) retornoOral = montarRetornoOral(ctx, editor, observacaoOral, pararEscuta);
+    editor.append(legenda, avisoTexto, enviar, voz);
     if (fase === 'tema') editor.append(escolhas());
     if (fase === 'resumo') editor.append(detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
       papel === 'charles' ? ingles(`Charles: ${texto}`) : criar('p', `Você: ${texto}`))));
