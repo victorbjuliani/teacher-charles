@@ -1,0 +1,427 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
+import { test } from 'node:test';
+import { recomendar } from '../public/evolucao.js';
+import { ajustes, catalogo, inicio } from '../public/plano-ui.js';
+
+class No extends EventTarget {
+  constructor(tag, documento, parent = null) {
+    super();
+    this.tagName = tag;
+    this.ownerDocument = documento;
+    this.parent = parent;
+    this.children = [];
+    this.attributes = new Map();
+    this.className = '';
+    this.texto = '';
+  }
+
+  get textContent() { return this.texto + this.children.map(filho => filho.textContent).join(''); }
+  set textContent(texto) { this.texto = texto; this.replaceChildren(); }
+  get isConnected() { return this === this.ownerDocument.documentElement || Boolean(this.parent?.isConnected); }
+  append(...filhos) {
+    for (const filho of filhos) filho.parent = this;
+    this.children.push(...filhos);
+  }
+  insertBefore(filho, referencia) {
+    filho.remove();
+    filho.parent = this;
+    this.children.splice(this.children.indexOf(referencia), 0, filho);
+  }
+  replaceChildren(...filhos) {
+    for (const filho of [...this.children]) filho.remove();
+    this.append(...filhos);
+  }
+  remove() {
+    if (!this.parent) return;
+    this.parent.children.splice(this.parent.children.indexOf(this), 1);
+    this.parent = null;
+  }
+  setAttribute(nome, valor) { this.attributes.set(nome, valor); }
+  removeAttribute(nome) { this.attributes.delete(nome); }
+  getAttribute(nome) { return this.attributes.get(nome); }
+  focus() { this.ownerDocument.activeElement = this; }
+  click() {
+    if (!this.disabled) this.dispatchEvent(new Event('click'));
+  }
+}
+
+const habilidades = [
+  ['combinar', 'Combinar horários', 'Dia a dia'],
+  ['comprar', 'Pedir e comprar', 'Dia a dia'],
+  ['transporte', 'Usar transporte', 'Viagens'],
+  ['reservas', 'Fazer uma reserva', 'Viagens'],
+  ['problemas', 'Resolver um problema', 'Outras conversas'],
+  ['conversar', 'Conversar por prazer', 'Outras conversas']
+].map(([id, titulo, grupo]) => ({ id, titulo, grupo, descritor: 'Escolha o que quer praticar.' }));
+
+const cenas = [
+  { id: 'cafe', habilidade: 'combinar', titulo: 'Vamos tomar um café?', arte: 'cafe', tipo: 'base', versao: 1 },
+  { id: 'parque', habilidade: 'combinar', titulo: 'Caminhada no parque', arte: 'charles', tipo: 'mudanca', versao: 1 },
+  { id: 'trem', habilidade: 'transporte', titulo: 'Uma passagem de trem', arte: 'viagem', tipo: 'base', versao: 1 }
+].map(cena => ({
+  ...cena, exemplo: { en: 'Private example marker', pt: 'Marcador de exemplo' },
+  escuta: { opcoes: ['Marcador de opção correta'], correta: 0 }
+}));
+
+function fixture(dadosIniciais = {}, opcoes = {}) {
+  const documento = { createElement: tag => new No(tag, documento) };
+  const raiz = documento.createElement('main');
+  const classes = new Set(dadosIniciais.preferencias?.grande ? ['large'] : []);
+  documento.documentElement = documento.createElement('html');
+  documento.documentElement.append(raiz);
+  documento.documentElement.classList = {
+    toggle: (classe, ativa) => ativa ? classes.add(classe) : classes.delete(classe),
+    contains: classe => classes.has(classe)
+  };
+
+  const chamadas = { navegacao: [], gravacoes: [], recomendacoes: [], audio: [], parar: 0 };
+  const controle = new AbortController();
+  let dados = dadosIniciais;
+  let podeSair = () => true;
+  const ctx = {
+    raiz, habilidades, cenas, signal: controle.signal,
+    get dados() { return dados; },
+    recomendar(...args) {
+      chamadas.recomendacoes.push(args);
+      return (opcoes.recomendar ?? recomendar)(...args);
+    },
+    aoSair: fn => { podeSair = fn; },
+    ir(...args) {
+      if (podeSair()) chamadas.navegacao.push(args);
+    },
+    async salvar(atualizado) {
+      chamadas.gravacoes.push(atualizado);
+      const ok = await (opcoes.salvar?.() ?? true);
+      if (ok) dados = atualizado;
+      return ok;
+    },
+    falar(...args) {
+      chamadas.audio.push(args);
+      return opcoes.falar?.() ?? Promise.resolve(true);
+    },
+    pararAudio() { chamadas.parar++; }
+  };
+
+  function* nos(no = raiz) {
+    yield no;
+    for (const filho of no.children) yield* nos(filho);
+  }
+  return {
+    ctx, documento, chamadas, controle, classes,
+    importar: novos => { dados = novos; },
+    buscar: (tag, texto) => [...nos()].find(no => no.tagName === tag && no.textContent === texto),
+    todos: tag => [...nos()].filter(no => no.tagName === tag),
+    campo: nome => [...nos()].find(no => no.tagName === 'select' && no.name === nome),
+    get texto() { return raiz.textContent; }
+  };
+}
+
+function conferirTitulo(tela, texto) {
+  const titulo = tela.buscar('h1', texto);
+  assert.ok(titulo, 'a página tem um título');
+  assert.equal(titulo.tabIndex, -1);
+  assert.equal(tela.documento.activeElement, titulo);
+  assert.equal(tela.todos('h1').length, 1);
+}
+
+function mudar(campo, valor) {
+  campo.value = valor;
+  campo.dispatchEvent(new Event('change'));
+}
+
+test('início usa a recomendação injetada com dados da sessão e abre sua cena', () => {
+  const dados = { preferencias: { boasVindas: true, interesse: 'transporte' } };
+  const tela = fixture(dados);
+  const sair = inicio(tela.ctx);
+  conferirTitulo(tela, 'Uma passagem de trem');
+  assert.deepEqual(tela.chamadas.recomendacoes, [[dados, cenas]]);
+  assert.match(tela.texto, /Pratique uma habilidade que você escolheu/);
+  assert.ok(tela.todos('div').some(no => no.className === 'cena viagem'));
+  assert.equal(tela.buscar('button', 'Começar a conversa').type, 'button');
+  tela.buscar('button', 'Começar a conversa').click();
+  tela.buscar('button', 'Ajustar som e letra').click();
+  tela.buscar('strong', 'Meu progresso').parent.parent.click();
+  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'trem'], ['ajustes'], ['progresso']]);
+  sair();
+  assert.equal(tela.ctx.raiz.children.length, 0);
+});
+
+test('retoma só o que o recomendador confirmou e preserva pendências ao trocar de cena', () => {
+  const dados = {
+    preferencias: { boasVindas: true },
+    pendentes: { cafe: { etapa: 'virada', quando: 1, versao: 1 } }
+  };
+  const tela = fixture(dados);
+  const sair = inicio(tela.ctx);
+  conferirTitulo(tela, 'Vamos tomar um café?');
+  assert.match(tela.texto, /Volte à mudança que apareceu na conversa/);
+  tela.buscar('button', 'Retomar a conversa').click();
+  tela.buscar('button', 'Escolher outra conversa').click();
+  sair();
+  const sairCatalogo = catalogo(tela.ctx, 'transporte');
+  tela.buscar('button', 'Uma passagem de trem').click();
+  sairCatalogo();
+  inicio(tela.ctx);
+  assert.ok(tela.buscar('button', 'Retomar a conversa'));
+  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'cafe'], ['catalogo'], ['cena', 'trem']]);
+  assert.deepEqual(tela.ctx.dados, dados);
+  assert.deepEqual(tela.chamadas.gravacoes, []);
+});
+
+test('início aceita recomendação sem cena e mantém as alternativas', () => {
+  const tela = fixture({ preferencias: { boasVindas: true } }, {
+    recomendar: () => ({ cena: null, motivo: 'Nenhuma conversa disponível agora.', retomar: false })
+  });
+  inicio(tela.ctx);
+  conferirTitulo(tela, 'Meu plano');
+  assert.match(tela.texto, /Nenhuma conversa disponível agora/);
+  assert.equal(tela.todos('button').some(no => no.className === 'principal'), false);
+  assert.ok(tela.todos('div').some(no => no.className === 'cena charles'));
+  tela.buscar('button', 'Escolher outra conversa').click();
+  assert.deepEqual(tela.chamadas.navegacao, [['catalogo']]);
+});
+
+test('início coloca um título e um motivo longos inteiros no papel', () => {
+  const titulo = 'Uma conversa sobre o que fazer quando o horário do trem muda';
+  const motivo = 'Você pode praticar como pedir uma alternativa e depois confirmar o novo horário da viagem. '.repeat(6).trim();
+  const tela = fixture({ preferencias: { boasVindas: true } }, {
+    recomendar: () => ({ cena: { ...cenas[2], titulo }, motivo, retomar: false })
+  });
+  inicio(tela.ctx);
+  conferirTitulo(tela, titulo);
+  assert.equal(tela.buscar('p', motivo)?.parent.className, 'papel');
+});
+
+test('catálogo agrupa seis habilidades por área e mostra somente títulos da habilidade escolhida', () => {
+  const tela = fixture();
+  const sair = catalogo(tela.ctx, '<Rota desconhecida>');
+  conferirTitulo(tela, 'O que você quer fazer?');
+  assert.deepEqual(tela.todos('h2').map(no => no.textContent), ['Dia a dia', 'Viagens', 'Outras conversas']);
+  assert.deepEqual(tela.todos('section').slice(1).map(no => no.children[1].children.map(li => li.textContent)),
+    [['Combinar horários', 'Pedir e comprar'], ['Usar transporte', 'Fazer uma reserva'],
+      ['Resolver um problema', 'Conversar por prazer']]);
+  assert.match(tela.texto, /Escolha uma habilidade para ver as conversas/);
+  tela.buscar('button', 'Combinar horários').click();
+  tela.buscar('button', 'Voltar').click();
+  sair();
+  const sairAreas = catalogo(tela.ctx);
+  conferirTitulo(tela, 'O que você quer fazer?');
+  sairAreas();
+  catalogo(tela.ctx, 'combinar');
+  conferirTitulo(tela, 'Combinar horários');
+  assert.match(tela.texto, /Escolha o que quer praticar/);
+  assert.deepEqual(tela.todos('button').map(no => no.textContent),
+    ['Vamos tomar um café?', 'Caminhada no parque', 'Voltar']);
+  assert.doesNotMatch(tela.texto, /exemplo|marker|correta/);
+  tela.buscar('button', 'Caminhada no parque').click();
+  tela.buscar('button', 'Voltar').click();
+  assert.deepEqual(tela.chamadas.navegacao,
+    [['catalogo', 'combinar'], ['inicio'], ['cena', 'parque'], ['catalogo']]);
+});
+
+test('primeira visita permite seguir sem som nem interesse e monta o plano só após confirmação', async () => {
+  const gravacao = Promise.withResolvers();
+  const tela = fixture({}, { salvar: () => gravacao.promise });
+  const sair = inicio(tela.ctx);
+  conferirTitulo(tela, 'Boas-vindas!');
+  const salvar = tela.buscar('button', 'Ir para meu plano');
+  const letra = tela.campo('grande');
+  assert.ok(letra.parent.textContent.startsWith('Tamanho da letra'));
+  assert.equal(tela.campo('interesse').value, '');
+  assert.equal(tela.campo('ajuda').value, 'normal');
+  mudar(letra, 'grande');
+  assert.ok(tela.classes.has('large'));
+  assert.deepEqual(tela.chamadas.gravacoes, []);
+  salvar.focus();
+  salvar.click();
+  salvar.click();
+  assert.equal(tela.documento.activeElement, salvar);
+  assert.equal(salvar.getAttribute('aria-disabled'), 'true');
+  assert.equal(tela.todos('fieldset')[0].disabled, true);
+  assert.equal(tela.buscar('button', 'Ajuda').disabled, true);
+  tela.ctx.ir('frases');
+  assert.deepEqual(tela.chamadas.navegacao, []);
+  assert.deepEqual(tela.chamadas.audio, []);
+  assert.deepEqual(tela.chamadas.gravacoes, [{ preferencias: { grande: true, ajuda: 'normal', boasVindas: true } }]);
+  gravacao.resolve(true);
+  await setImmediate();
+  assert.deepEqual(tela.chamadas.navegacao, [['inicio']]);
+  sair();
+  assert.ok(tela.classes.has('large'));
+  inicio(tela.ctx);
+  conferirTitulo(tela, 'Vamos tomar um café?');
+});
+
+test('preferências importadas sem boas-vindas passam pela primeira visita', () => {
+  const tela = fixture({ preferencias: { grande: true, interesse: 'reservas', boasVindas: false } });
+  inicio(tela.ctx);
+  conferirTitulo(tela, 'Boas-vindas!');
+  assert.equal(tela.campo('grande').value, 'grande');
+  assert.equal(tela.campo('interesse').value, 'reservas');
+  assert.deepEqual(tela.chamadas.recomendacoes, []);
+  assert.deepEqual(tela.chamadas.gravacoes, []);
+});
+
+test('ajustes carregam preferências, removem interesse antigo e preservam outros dados', async () => {
+  const inicial = {
+    preferencias: { boasVindas: true, grande: true, ajuda: 'mais', interesse: 'reservas', voz: 'sintetica' },
+    pendentes: { cafe: { etapa: 'abertura', quando: 1 } },
+    legado: { importado: true }
+  };
+  const tela = fixture(inicial);
+  const sair = ajustes(tela.ctx);
+  conferirTitulo(tela, 'Ajustes');
+  assert.equal(tela.campo('grande').value, 'grande');
+  assert.equal(tela.campo('ajuda').value, 'mais');
+  assert.equal(tela.campo('interesse').value, 'reservas');
+  mudar(tela.campo('grande'), 'normal');
+  mudar(tela.campo('ajuda'), 'menos');
+  mudar(tela.campo('interesse'), '');
+  assert.equal(tela.classes.has('large'), false);
+  const importado = { ...inicial, frases: [{ id: 'exemplo', en: 'Thanks.', pt: 'Obrigada.', origem: 'cafe' }] };
+  tela.importar(importado);
+  tela.buscar('button', 'Salvar e voltar ao plano').click();
+  await setImmediate();
+  assert.deepEqual(tela.chamadas.gravacoes, [{
+    ...importado, preferencias: { boasVindas: true, grande: false, ajuda: 'menos', voz: 'sintetica' }
+  }]);
+  sair();
+  assert.equal(tela.classes.has('large'), false);
+});
+
+for (const modo of ['recusado', 'rejeitado']) {
+  test(`salvamento ${modo} preserva o rascunho e permite ajuda e nova confirmação`, async () => {
+    const gravacao = Promise.withResolvers();
+    let primeira = true;
+    const tela = fixture({}, {
+      salvar: () => {
+        if (!primeira) return true;
+        primeira = false;
+        return gravacao.promise;
+      }
+    });
+    inicio(tela.ctx);
+    const salvar = tela.buscar('button', 'Ir para meu plano');
+    mudar(tela.campo('ajuda'), 'mais');
+    mudar(tela.campo('interesse'), 'transporte');
+    salvar.focus();
+    salvar.click();
+    if (modo === 'recusado') gravacao.resolve(false);
+    else gravacao.reject(new Error('Falha simulada'));
+    await setImmediate();
+    assert.equal(tela.documento.activeElement, salvar);
+    assert.match(tela.texto, /Não foi possível salvar suas escolhas/);
+    assert.ok(tela.todos('p').some(no => no.getAttribute('role') === 'status' && no.textContent.includes('salvar')));
+    assert.equal(tela.campo('interesse').value, 'transporte');
+    assert.equal(tela.campo('ajuda').value, 'mais');
+    assert.equal(tela.todos('fieldset')[0].disabled, false);
+    assert.equal(salvar.getAttribute('aria-disabled'), undefined);
+    assert.deepEqual(tela.chamadas.navegacao, []);
+    tela.buscar('button', 'Ajuda').click();
+    salvar.click();
+    await setImmediate();
+    assert.equal(tela.ctx.dados.preferencias.interesse, 'transporte');
+    assert.deepEqual(tela.chamadas.navegacao, [['ajuda'], ['inicio']]);
+  });
+}
+
+test('desmontar sem confirmação descarta a letra provisória e encerra o áudio', async () => {
+  const audio = Promise.withResolvers();
+  const tela = fixture({}, { falar: () => audio.promise });
+  const sair = inicio(tela.ctx);
+  mudar(tela.campo('grande'), 'grande');
+  tela.buscar('button', 'Testar o som').click();
+  assert.equal(tela.classes.has('large'), true);
+  tela.ctx.ir('frases');
+  assert.deepEqual(tela.chamadas.navegacao, [['frases']]);
+  const papelAnterior = tela.ctx.raiz.children[0];
+  sair();
+  assert.equal(tela.chamadas.parar, 1);
+  assert.equal(tela.ctx.raiz.children.length, 0);
+  assert.equal(tela.classes.has('large'), false);
+  audio.resolve(false);
+  await setImmediate();
+  assert.doesNotMatch(papelAnterior.textContent, /som não tocou/);
+  assert.deepEqual(tela.chamadas.gravacoes, []);
+});
+
+test('resposta de gravação é ignorada quando a tela foi removida', async () => {
+  const gravacao = Promise.withResolvers();
+  const tela = fixture({}, { salvar: () => gravacao.promise });
+  const sair = inicio(tela.ctx);
+  tela.buscar('button', 'Ir para meu plano').click();
+  sair();
+  gravacao.resolve(true);
+  await setImmediate();
+  assert.deepEqual(tela.chamadas.navegacao, []);
+});
+
+test('resposta de gravação é ignorada quando a sessão já foi encerrada', async () => {
+  const gravacao = Promise.withResolvers();
+  const tela = fixture({}, { salvar: () => gravacao.promise });
+  inicio(tela.ctx);
+  tela.buscar('button', 'Ir para meu plano').click();
+  tela.controle.abort();
+  gravacao.resolve(true);
+  await setImmediate();
+  assert.deepEqual(tela.chamadas.navegacao, []);
+});
+
+test('som usa o arquivo local e ignora retorno interrompido ao iniciar novo teste', async () => {
+  const pendentes = [Promise.withResolvers(), Promise.withResolvers()];
+  const tela = fixture({}, { falar: () => pendentes[tela.chamadas.audio.length - 1].promise });
+  const sair = ajustes(tela.ctx);
+  const ouvir = tela.buscar('button', 'Testar o som');
+  ouvir.focus();
+  ouvir.click();
+  assert.equal(ouvir.textContent, 'Parar o som');
+  ouvir.click();
+  assert.equal(ouvir.textContent, 'Testar o som');
+  assert.equal(tela.chamadas.parar, 1);
+  ouvir.click();
+  pendentes[0].resolve(false);
+  await setImmediate();
+  assert.equal(ouvir.textContent, 'Parar o som');
+  assert.doesNotMatch(tela.texto, /som não tocou/);
+  pendentes[1].resolve(true);
+  await setImmediate();
+  assert.match(tela.texto, /O teste terminou/);
+  assert.equal(ouvir.textContent, 'Testar o som');
+  assert.equal(tela.documento.activeElement, ouvir);
+  assert.deepEqual(tela.chamadas.audio, Array(2).fill([{ en: '', pt: '' }, false, '/audio/3.mp3']));
+  sair();
+  assert.equal(tela.chamadas.parar, 1);
+});
+
+for (const modo of ['indisponível', 'com erro']) {
+  test(`som ${modo} informa a falha e continua opcional`, async () => {
+    const tela = fixture({}, { falar: async () => {
+      if (modo === 'com erro') throw new Error('Falha simulada');
+      return false;
+    } });
+    inicio(tela.ctx);
+    tela.buscar('button', 'Testar o som').click();
+    await setImmediate();
+    assert.ok(tela.buscar('button', 'Testar o som'));
+    assert.match(tela.texto, /O som não tocou/);
+    assert.ok(tela.todos('p').some(no => no.getAttribute('role') === 'status' && no.textContent.includes('som')));
+    tela.buscar('button', 'Ir para meu plano').click();
+    await setImmediate();
+    assert.deepEqual(tela.chamadas.navegacao, [['inicio']]);
+  });
+}
+
+test('tema restringe os alvos e o layout novo à classe de escopo', () => {
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /interface\.css|plano-ui\.js|charles-app/);
+  for (const [, seletor] of css.matchAll(/([^{}]+)\{[^{}]+\}/g)) {
+    assert.match(seletor.trim(), /^(body)?\.charles-app\b/);
+  }
+  assert.match(css, /:is\(button, a, select, summary\)\s*{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
+  assert.match(css, /\.principal\s*{[^}]*min-height:\s*56px;/);
+  assert.match(css, /\.dupla\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+  assert.match(css, /@media\s*\(min-width: 48em\)\s*{\s*\.charles-app \.dupla\s*{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+});

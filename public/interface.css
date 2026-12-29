@@ -1,0 +1,231 @@
+body.charles-app {
+  background: var(--paper, #fcf8ef);
+  color: var(--ink, #123237);
+  font: 560 1.125rem/1.5 Nunito, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.charles-app :is(h1, h2, h3) {
+  font-family: Fraunces, Georgia, serif;
+  line-height: 1.12;
+}
+
+.charles-app :is(button, a, select, summary) {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.charles-app :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--rust, #923616);
+  outline-offset: 3px;
+}
+
+.charles-app .principal {
+  min-height: 56px;
+  background: var(--green, #005b50);
+  color: white;
+  box-shadow: 0 3px var(--deep, #123d37);
+}
+
+.charles-app .apoio {
+  background: var(--mint, #d5eee6);
+  color: var(--ink, #123237);
+}
+
+.charles-app .simples {
+  background: transparent;
+  color: var(--green, #005b50);
+}
+
+.charles-app [aria-disabled="true"] {
+  opacity: .65;
+  cursor: default;
+}
+
+.charles-app .acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+
+.charles-app .papel {
+  padding: clamp(1rem, 4vw, 2rem);
+  background: var(--milk, #fffdf8);
+  border: 1px solid var(--line, #dfd7cb);
+  border-radius: 1.35rem;
+  box-shadow: 0 3px 0 #76522312, 0 10px 24px #69522d0d;
+}
+
+.charles-app .dupla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.charles-app .erro {
+  color: var(--red, #a32120);
+}
+
+.charles-app .cena {
+  position: relative;
+  min-height: clamp(11rem, 54vw, 19rem);
+  overflow: hidden;
+  background: #eedeca center 35% / cover no-repeat;
+}
+
+.charles-app .cena.charles { background-image: url(img/charles.webp); }
+.charles-app .cena.cinema { background-image: url(img/cinema.webp); background-position: 85% center; }
+
+.charles-app :is(.cena.cafe, .cena.viagem)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -100%;
+  background: url(img/cafe-e-aeroporto.webp) 88% top / cover no-repeat;
+}
+.charles-app .cena.viagem::before {
+  inset: -100% 0 0;
+  background-position-y: bottom;
+}
+
+.charles-app .plano-pagina {
+  --plano-borda: clamp(.875rem, 4vw, 2rem);
+  width: min(100%, 76rem);
+  margin-inline: auto;
+  padding-bottom: 2rem;
+}
+
+.charles-app .plano-pagina h1 {
+  font-size: clamp(1.75em, 1.4em + 2vw, 2.6em);
+}
+
+.charles-app .plano-destaque > .papel,
+.charles-app .plano-config > .papel {
+  position: relative;
+  margin: -1rem var(--plano-borda) 0;
+}
+.charles-app .plano-destaque > .papel { text-align: center; }
+.charles-app .plano-pagina h1 + p { margin-top: .6rem; }
+.charles-app .plano-config .apoio { margin-top: .85rem; }
+
+.charles-app .plano-destaque .acoes {
+  display: grid;
+  margin-top: 1rem;
+}
+
+.charles-app .plano-inicio .plano-atalhos {
+  margin-top: 1.25rem;
+  padding: 1rem var(--plano-borda) 0;
+  text-align: center;
+  background:
+    repeating-linear-gradient(90deg, #b4591c22 0 5px, transparent 5px 10px) top / 100% 6px no-repeat,
+    repeating-linear-gradient(0deg, #b4591c22 0 3px, transparent 3px 6px) top / 100% 6px no-repeat;
+}
+
+.charles-app .plano-progresso {
+  justify-content: flex-start;
+  width: min(100%, 32rem);
+  margin: 0 auto .625rem;
+  padding: .7em;
+  text-align: start;
+  background: var(--milk, #fffdf8);
+  border: 1px solid var(--line, #dfd7cb);
+  box-shadow: 0 3px 0 #76522312;
+}
+.charles-app .plano-progresso strong {
+  display: block;
+  margin-bottom: .2rem;
+  color: var(--ink, #123237);
+  font: 730 1.2em/1.2 Fraunces, Georgia, serif;
+}
+.charles-app .plano-progresso span { font-weight: 560; }
+.charles-app .plano-atalhos > .simples { display: flex; margin-inline: auto; }
+
+.charles-app :is(.plano-progresso, .plano-grupo h2)::before {
+  content: "";
+  flex: none;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  background: url(img/objetos.webp) no-repeat 100% 0 / 200% 200%;
+  filter: drop-shadow(0 3px 2px #60370924);
+}
+.charles-app .plano-progresso::before { background-position: 100% 100%; width: 3.5rem; }
+.charles-app .plano-grupo:nth-child(2) h2::before { background-position: 0 100%; }
+.charles-app .plano-grupo:nth-child(3) h2::before { background-position: 0 0; }
+
+.charles-app .plano-catalogo {
+  padding: 1.75rem var(--plano-borda) 2rem;
+}
+
+.charles-app .plano-grupos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .85rem;
+}
+.charles-app .plano-grupos,
+.charles-app .plano-catalogo > .plano-lista { margin-top: 1.25rem; }
+.charles-app .plano-grupo { padding: .85rem; }
+.charles-app .plano-grupo h2 { display: flex; align-items: center; gap: .65rem; }
+.charles-app .plano-lista { list-style: none; padding: 0; }
+.charles-app .plano-lista li + li { border-top: 1px solid var(--line, #dfd7cb); }
+
+.charles-app .plano-escolha {
+  justify-content: space-between;
+  width: 100%;
+  text-align: start;
+}
+.charles-app .plano-escolha::after {
+  content: "";
+  width: .35em;
+  height: .35em;
+  flex: none;
+  border: solid currentColor;
+  border-width: .12em .12em 0 0;
+  transform: rotate(45deg);
+}
+
+.charles-app .plano-catalogo > .simples { margin-top: .85rem; }
+.charles-app .plano-estado:not(:empty) { margin-top: .65rem; }
+
+.charles-app .plano-campos {
+  display: grid;
+  gap: .8rem;
+  min-inline-size: 0;
+  margin: 1rem 0;
+  border: 0;
+  padding: 0;
+}
+.charles-app .plano-campos label { display: grid; gap: .35rem; font-weight: 800; }
+.charles-app .plano-campos select {
+  width: 100%;
+  padding: .45em .65em;
+  border: 1px solid var(--green, #005b50);
+  border-radius: .65rem;
+  background-color: var(--milk, #fffdf8);
+  color: var(--ink, #123237);
+  font: inherit;
+}
+
+@media (min-width: 48em) {
+  .charles-app .dupla { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  .charles-app :is(.plano-inicio, .plano-config) { padding: 1rem var(--plano-borda) 2rem; }
+  .charles-app .plano-destaque > .cena {
+    grid-area: 1 / 1 / 2 / 3;
+    align-self: stretch;
+    min-height: 25rem;
+    border-radius: 1.5rem;
+  }
+  .charles-app .plano-destaque > .papel {
+    grid-area: 1 / 1;
+    margin: 1.5rem;
+    text-align: start;
+  }
+  .charles-app .plano-destaque > .cena::before { background-position-x: 64%; }
+  .charles-app .plano-destaque .acoes { justify-items: start; }
+  .charles-app .plano-config { align-items: stretch; gap: 1rem; }
+  .charles-app .plano-config > .cena { border-radius: 1.35rem; }
+  .charles-app .plano-config > .papel { margin: 0; }
+}
+@media (hover: hover) {
+  .charles-app :is(.plano-escolha, .plano-progresso):hover { background: var(--mint, #d5eee6); }
+}
