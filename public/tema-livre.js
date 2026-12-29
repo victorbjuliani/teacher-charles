@@ -191,7 +191,6 @@ function citar({ papel, texto }) {
   const autor = papel === 'charles' ? 'Charles' : 'Você';
   return `${autor}: “${texto}”`;
 }
-
 function repeteOpcao(resposta, pergunta) {
   if (!ofereceEscolha.some(expressao => expressao.test(pergunta))) return false;
   const semCortesia = resposta.replace(/[.!?]+$/, '').replace(/[, ]+(?:please|por favor)$/, '');
@@ -215,8 +214,9 @@ function separarFala(papel, partes) {
   });
   return unidades;
 }
-const destinoDaInstrucao = new RegExp(`^to (?:(?:${determinantesEn})(?: (?!para\\b)${nomeEn})+|(?:hotel )?reception|home(?: base)?)$|` +
-  /^para (?:(?:(?:[oa]s?|uma?|uns|umas|seu|sua) )?(?:recepcao|balcao|armarios|portaria|gavetas|quarto|sala|hotel|recepcionista)(?: (?:de|d[oa]s?) [a-z-]+)?|casa|ca|la)$/.source);
+const posicaoDoDestino = /(?: (?:at|in) (?:the )?(?:[a-z]+ )?(?:hotel|lobby)| on (?:the )?[a-z0-9-]+ floor| no [a-z]+ andar)*/.source;
+const destinoDaInstrucao = new RegExp(`^(?:to (?:(?:${determinantesEn})(?: (?!para\\b)${nomeEn})+|(?:hotel )?reception|home(?: base)?)|` +
+  /para (?:(?:(?:[oa]s?|uma?|uns|umas|seu|sua) )?(?:recepcao|balcao|armarios|portaria|gavetas|quarto|sala|hotel|recepcionista)(?: (?:[a-z]+al|(?:de|d[oa]s?) [a-z-]+))?|casa|ca|la)/.source + `)${posicaoDoDestino}$`);
 const nomeDoObjeto = texto => texto.trim().replace(/^(?:id|identification)$/, 'identificacao').replace(/^deposit$/, 'deposito');
 function repeteObrigacao([, verbo, complemento], [, instrucao, restante]) {
   const objeto = restante.replace(/(?:,?\s+(?:please|por favor|when you have a (?:moment|minute)|quando (?:voce )?tiver um (?:momento|minuto)))+(?=[.!?]*$)/, '');

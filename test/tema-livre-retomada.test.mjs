@@ -867,3 +867,50 @@ test('uma finalidade antes ou depois do destino preserva a obrigação independe
     assert.ok(compacto.includes(obrigacao) || compacto.includes('Confira as mudanças.'), compacto);
   }
 });
+
+for (const [destino, portugues] of [
+  ['to the front desk at the hotel', false],
+  ['to the front desk on the second floor', false],
+  ['to the desk in the main lobby', false],
+  ['to reception at hotel', false],
+  ['to hotel reception on 2nd floor at the hotel', false],
+  ['to the desk on the twenty-first floor', false],
+  ['para a recepção principal', true],
+  ['para a portaria central no segundo andar', true]
+]) {
+  test('o resumo conserva o destino qualificado ' + destino, () => {
+    const instrucao = (portugues ? 'Traga a chave ' : 'Bring your passport ') + destino + '.';
+    const reforco = portugues ? 'Obrigada por explicar por que não posso esquecer a chave.'
+      : 'Thanks for reminding me why I cannot forget my passport.';
+    const resumo = resumir([charles(acordo + ' ' + instrucao), aluna(reforco), charles(perda)],
+      contextoComTamanho(190));
+    assert.ok(resumo.includes(instrucao + '”\nCharles: “' + perda), resumo);
+    assert.ok(!resumo.includes(reforco), resumo);
+    assert.ok(!resumo.includes('Confira as mudanças.'), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+  });
+}
+
+test('uma finalidade ou condição além da posição do destino preserva a obrigação independente', () => {
+  const ingles = 'Thanks for reminding me why I cannot forget my passport.';
+  const portugues = 'Obrigada por explicar por que não posso esquecer a chave.';
+  for (const [instrucao, obrigacao] of [
+    ['Bring your passport to the front desk on the second floor for early check-in.', ingles],
+    ['Bring your passport to the front desk at the hotel to get a guest pass.', ingles],
+    ['Bring your passport to the front desk at the hotel if asked.', ingles],
+    ['Bring your passport to the front desk on request.', ingles],
+    ['Bring your passport to the front desk at the manager’s request.', ingles],
+    ['Traga a chave para a recepção principal no segundo andar para liberar o quarto.', portugues],
+    ['Traga a chave para a recepção principal no sábado.', portugues],
+    ['Traga a chave para a recepção principal se pedirem.', portugues]
+  ]) {
+    const resumo = resumir([charles(acordo + ' ' + instrucao), aluna(obrigacao), charles(perda)],
+      contextoComTamanho(100));
+    assert.ok(resumo.includes(instrucao), resumo);
+    assert.ok(resumo.includes(obrigacao), resumo);
+    assert.ok(!resumo.includes('Confira as mudanças.'), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+  }
+});
