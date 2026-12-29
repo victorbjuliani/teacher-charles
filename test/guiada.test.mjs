@@ -1408,9 +1408,14 @@ test('retorno oral guiado reserva uma dica concreta para o resultado confirmado'
   aceite.resolve(true);
   await setImmediate();
   assert.equal(tela.marcado.textContent, cena.desfecho);
-  assert.ok(tela.no('h2', 'Clareza da fala'));
+  const titulo = tela.no('h2', 'Clareza da fala');
+  const regiao = titulo.parent;
+  assert.equal(regiao.tagName, 'section');
+  assert.ok(titulo.id);
+  assert.equal(regiao.getAttribute('aria-labelledby'), titulo.id);
   assert.equal(tela.no('p', dicaFrente.trecho).lang, 'en');
-  assert.match(tela.visivel, /Dê mais força à palavra front/);
+  assert.ok(regiao.contains(tela.no('p', dicaFrente.dica)));
+  assert.ok(!regiao.contains(tela.no('button', 'Voltar ao meu plano')));
   assert.doesNotMatch(tela.visivel, /Deu para entender|Em aisle, o s é mudo/);
   assert.equal(tela.ctx.confirmados.progresso[0].modo, 'fala');
   assert.equal(tela.ctx.confirmados.progresso[0].escuta, 'primeira');
@@ -1466,6 +1471,14 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   const tela = fixture();
   await virar(tela);
   await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  const normalBotao = tela.no('button', 'Ouvir trecho');
+  const lentoBotao = tela.no('button', 'Ouvir devagar');
+  const grupo = normalBotao.parent;
+  assert.equal(grupo.getAttribute('role'), 'group');
+  assert.equal(grupo.getAttribute('aria-label'), 'Escuta do trecho');
+  assert.deepEqual(grupo.children, [normalBotao, lentoBotao]);
+  assert.ok(!tela.no('p', 'A gravação fica neste aparelho e não é enviada.'));
+  assert.ok(!tela.no('button', 'Gravar meu ensaio'));
   tela.alternar('Ver exemplo de resposta');
   const exemplo = tela.clique('Ouvir exemplo');
   const audioExemplo = tela.audios.at(-1);
@@ -1475,7 +1488,7 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   await exemplo;
   assert.deepEqual(tela.avisos, []);
   const audioNormal = tela.audios.at(-1);
-  const devagar = tela.clique('Ouvir trecho devagar');
+  const devagar = tela.clique('Ouvir devagar');
   assert.deepEqual(tela.audios.at(-1).args, [{ en: 'aisle seat' }, true]);
   audioNormal.resolve(false);
   await normal;
@@ -1485,6 +1498,7 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   assert.match(tela.visivel, /O áudio do trecho não tocou/);
   assert.match(tela.visivel, /Em aisle, o s é mudo/);
   tela.alternar('Ensaiar no aparelho');
+  assert.ok(tela.no('p', 'A gravação fica neste aparelho e não é enviada.'));
   const ensaio = tela.vozes.at(-1);
   assert.equal(ensaio.opcoes.somenteEnsaio, true);
   assert.equal(ensaio.opcoes.aoConfirmar, undefined);
@@ -1559,17 +1573,17 @@ test('retorno oral guiado para no mesmo botão, na ocultação e na saída, sem 
   await normal;
   assert.doesNotMatch(tela.visivel, /não tocou/);
 
-  const lento = tela.clique('Ouvir trecho devagar');
+  const lento = tela.clique('Ouvir devagar');
   tela.doc.hidden = false;
   tela.doc.dispatchEvent(new Event('visibilitychange'));
   assert.ok(tela.no('button', 'Parar trecho'));
   tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
-  assert.ok(tela.no('button', 'Ouvir trecho devagar'));
+  assert.ok(tela.no('button', 'Ouvir devagar'));
   tela.audios.at(-1).resolve(false);
   await lento;
   assert.doesNotMatch(tela.visivel, /não tocou/);
 
-  const pendente = tela.clique('Ouvir trecho devagar');
+  const pendente = tela.clique('Ouvir devagar');
   const paradas = tela.parado;
   tela.desmontar();
   assert.equal(tela.parado, paradas + 1);

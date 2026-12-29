@@ -18,25 +18,30 @@ export function preferirRetornoOral(atual, nova) {
   return atual?.tipo === 'dica' ? atual : nova ?? atual;
 }
 
-export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
+export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tagTitulo = 'h2') {
   const doc = destino.ownerDocument;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
-  const painel = criar('section');
-  painel.append(criar('h2', 'Clareza da fala'));
+  const painel = criar('section', '', 'retorno-oral');
+  const titulo = criar(tagTitulo, 'Clareza da fala', 'retorno-oral__titulo');
+  titulo.id = 'clareza-da-fala';
+  painel.setAttribute('aria-labelledby', titulo.id);
+  painel.append(titulo);
   destino.append(painel);
 
   if (observacao.tipo === 'clara') {
-    painel.append(criar('p', 'Deu para entender sua resposta.'));
+    painel.append(criar('p', 'Deu para entender sua resposta.', 'retorno-oral__dica'));
     return { remover: () => painel.remove() };
   }
 
   const vida = new AbortController();
   const { trecho, dica } = observacao;
-  const mensagem = criar('p', '', 'erro');
+  const mensagem = criar('p', '', 'erro retorno-oral__aviso');
   mensagem.setAttribute('role', 'status');
-  const acoes = criar('div', '', 'acoes');
-  const detalhes = criar('details');
+  const acoes = criar('div', '', 'retorno-oral__ritmos');
+  acoes.setAttribute('role', 'group');
+  acoes.setAttribute('aria-label', 'Escuta do trecho');
+  const detalhes = criar('details', '', 'retorno-oral__ensaio');
   const resumo = criar('summary', 'Ensaiar no aparelho');
   const local = criar('div');
   let gravador, reproducao, avisoEnsaio;
@@ -113,9 +118,15 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
     });
   };
 
-  acoes.append(botaoOuvir('Ouvir trecho', false), botaoOuvir('Ouvir trecho devagar', true));
-  detalhes.append(resumo, criar('p', 'Se quiser, grave para se ouvir. O ensaio fica neste aparelho.'), local);
-  painel.append(Object.assign(criar('p', trecho), { lang: 'en' }), criar('p', dica), acoes, mensagem, detalhes);
+  const expressao = Object.assign(criar('p', trecho, 'retorno-oral__trecho'), { lang: 'en' });
+  const orientacao = criar('div', '', 'retorno-oral__orientacao');
+  orientacao.append(expressao, criar('p', dica, 'retorno-oral__dica'));
+  acoes.append(botaoOuvir('Ouvir trecho', false), botaoOuvir('Ouvir devagar', true));
+  const escuta = criar('div', '', 'retorno-oral__escuta');
+  escuta.append(orientacao, acoes);
+  const avisoLocal = criar('p', 'A gravação fica neste aparelho e não é enviada.', 'retorno-oral__privacidade');
+  detalhes.append(resumo, avisoLocal, local);
+  painel.append(escuta, mensagem, detalhes);
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
   doc.defaultView.addEventListener('pagehide', ocultar, { signal: vida.signal });
   return { parar, bloquearEscuta, ocultar, remover };
