@@ -18,7 +18,9 @@
   border-radius: .75rem;
   font: inherit;
 }
-.guiada:has(.voz-ativa) .guiada-cena > .cena { display: none; }
+.guiada:has(.voz-ativa) .guiada-cena { display: block; }
+.guiada:has(.voz-ativa) .guiada-cena > .cena,
+.guiada:has(.voz-parar) .guiada-cena > .papel > :not(.guiada-titulo, h1, .guiada-pausar) { display: none; }
 @container charles (min-width: 48rem) {
   .guiada .guiada-cena { padding: 1rem; }
   .guiada-cena > .cena {

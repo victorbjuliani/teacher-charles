@@ -256,8 +256,11 @@ test('a prática livre liga o espaçamento ao editor, às ações e às alternat
   const botao = texto => f.buscar(no => no.tag === 'button' && no.textContent === texto);
   const editor = f.campo().pai.pai;
   assert.match(editor.className, /\bpratica-editor\b/);
-  assert.equal(botao('Começar a conversa').pai, editor);
-  assert.equal(botao('Dizer meu tema').pai.className, 'voz');
+  const envio = botao('Começar a conversa').pai;
+  const gravador = botao('Dizer meu tema').pai;
+  assert.equal(envio.pai, editor);
+  assert.equal(gravador.className, 'voz');
+  assert.ok(editor.filhos.indexOf(gravador.pai) < editor.filhos.indexOf(envio));
   f.editar(pedido);
   await f.clicar('Começar a conversa');
   const alternativas = botao('Guardar tema na conta').pai;
@@ -266,13 +269,13 @@ test('a prática livre liga o espaçamento ao editor, às ações e às alternat
   assert.match(alternativas.className, /\bpratica-alternativas\b/);
   assert.match(alternativas.className, /\bacoes\b/);
   const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
-  assert.match(css, /\.pratica-editor > :is\(label, details\),\s*\.charles-app \.pratica-editor \.voz,\s*\.charles-app \.pratica-alternativas\s*\{[^}]*margin-block-start:\s*\.65rem/);
+  assert.match(css, /\.pratica-editor > :is\(label, details\),\s*\.charles-app \.pratica-editor \.voz,\s*\.charles-app \.pratica-envio,\s*\.charles-app \.pratica-alternativas\s*\{[^}]*margin-block-start:\s*\.65rem/);
   assert.match(css, /\.pratica-editor > label\s*\{[^}]*display:\s*block[^}]*font-weight:\s*800/);
   assert.match(css, /\.pratica-editor > label > textarea\s*\{[^}]*margin-block-start:\s*\.25rem[^}]*border:[^}]*border-radius:/);
   assert.match(css, /\.pratica-alternativas > p\s*\{[^}]*flex-basis:\s*100%/);
-  assert.match(css, /\.pratica > div:has\(> h2\) > p\s*\{[^}]*margin-block:\s*\.75rem/);
+  assert.match(css, /\.pratica-orador \+ p\s*\{[^}]*margin:/);
   assert.match(css, /\.pratica textarea\s*\{[^}]*max-block-size:\s*50svh/);
-  assert.match(css, /\.guiada-turno:has\(> div > div:not\(\[hidden\]\) > label > textarea\) \.voz \.principal:not\(\.voz-parar\)/);
+  assert.match(css, /\.guiada-turno:has\(\.guiada-escrita:not\(\[hidden\]\)\) \.voz:not\(\.voz-ativa\) \.principal/);
 
 });
 
@@ -284,14 +287,14 @@ test('a ação principal alterna entre gravar e enviar no tema e na resposta', a
     const gravar = f.buscar(no => no.tag === 'button' && no.textContent === gravacao);
     f.editar('');
     assert.equal(enviar.className, 'apoio');
-    assert.equal(gravar.pai.pai.className, '');
+    assert.equal(gravar.pai.pai.className, 'pratica-captura');
     f.editar(pedido);
     assert.equal(enviar.className, 'principal');
-    assert.equal(gravar.pai.pai.className, 'pratica-voz-secundaria');
+    assert.equal(gravar.pai.pai.className, 'pratica-captura pratica-voz-secundaria');
   }
   conferir('Começar a conversa', 'Dizer meu tema');
   await f.clicar('Começar a conversa');
   conferir('Enviar resposta', 'Gravar minha resposta');
   const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
-  assert.match(css, /\.pratica-voz-secundaria \.principal:not\(\.voz-parar\),[^{]+\{[^}]*background:\s*var\(--mint\)[^}]*box-shadow:\s*none/);
+  assert.match(css, /\.pratica-voz-secundaria \.voz:not\(\.voz-ativa\) \.principal,[^{]+\{[^}]*background:\s*var\(--mint\)[^}]*box-shadow:\s*none/);
 });

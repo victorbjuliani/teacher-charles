@@ -797,7 +797,7 @@ test('ajuda orienta ações, oferece ajustes e privacidade e desmonta', () => {
   const pagina = ambiente();
   pagina.montar(ajuda);
   assert.equal(pagina.doc.activeElement, pagina.encontrar('h1', 'Ajuda'));
-  assert.match(pagina.texto, /Ouvir.*Devagar.*Grave.*Escrever.*pista.*exemplo.*Guardar frase/);
+  assert.match(pagina.texto, /Ouvir.*Devagar.*ouvir no aparelho.*transcrição.*Escrever.*pista.*exemplo.*Guardar frase/);
   assert.match(pagina.texto, /Se a opção estiver disponível.*conferir a clareza da fala/);
   const ajustar = pagina.encontrar('button', 'Ajustar som e letra');
   ajustar.focus();

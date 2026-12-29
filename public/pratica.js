@@ -54,7 +54,10 @@ export function livre(ctx, temaInicial = '') {
   const envio = criar('div', '', 'pratica-envio');
   const voz = criar('div');
   // Um novo uso do gravador invalida a transcrição anterior, mesmo se o campo ficar intacto.
-  voz.addEventListener('click', () => { transcricao = null; }, { capture: true, signal: vida.signal });
+  voz.addEventListener('click', () => {
+    transcricao = null;
+    if (escuta) pararEscuta();
+  }, { capture: true, signal: vida.signal });
   const estado = criar('p');
   estado.setAttribute('role', 'status');
   const acoes = criar('div', '', 'acoes');
@@ -79,7 +82,7 @@ export function livre(ctx, temaInicial = '') {
         dados.append(criar('dt', rotulo), criar('dd', aviso[chave]));
       }
       const termos = detalhes('Privacidade e versão do aviso', dados);
-      if (fase === 'resposta') termos.append(criar('p', avisoClareza));
+      if (fase === 'resposta') termos.append(criar('p', 'A voz do Charles é gerada no aparelho.'), criar('p', avisoClareza));
       termos.open = versaoLida !== aviso.versaoAviso;
       const contexto = resumoConfirmado ? 'o resumo da rodada anterior' : 'o tema';
       const partes = { tema: 'o tema', resposta: `${contexto}, esta resposta e as falas desta rodada`,
@@ -90,7 +93,7 @@ export function livre(ctx, temaInicial = '') {
   function destaque() {
     const escrito = Boolean(campo.value.trim()) || fase === 'resumo';
     enviar.className = escrito && aviso ? 'principal' : 'apoio';
-    voz.className = escrito ? 'pratica-voz-secundaria' : '';
+    voz.className = escrito ? 'pratica-captura pratica-voz-secundaria' : 'pratica-captura';
   }
   function pararVoz() {
     captura?.abort();
@@ -347,13 +350,14 @@ export function livre(ctx, temaInicial = '') {
     cartao.tabIndex = -1;
     const ouvir = lento => async controle => {
       if (escuta?.controle === controle) return pararEscuta();
+      if (gravador?.pendente?.()) return mensagem('Conclua ou descarte a gravação para ouvir o Charles.');
       if (retornoOral?.bloquearEscuta?.('o Charles')) return;
       retornoOral?.parar?.();
-      pararEscuta();
+      if (escuta) pararEscuta();
       mensagem('');
       const atual = escuta = { controle, rotulo: controle.textContent };
       controle.textContent = 'Parar áudio';
-      const tocou = await ctx.falar(frase, lento);
+      const tocou = await ctx.falar(frase, lento).catch(() => false);
       if (escuta !== atual) return;
       controle.textContent = atual.rotulo;
       escuta = null;
@@ -394,8 +398,8 @@ export function livre(ctx, temaInicial = '') {
     enviar = botao(acao, enviarTexto, 'principal');
     editor.replaceChildren();
     if (fase === 'tema') editor.append(criar('p', 'Você pode falar ou escrever em português ou inglês.'));
-    if (fase === 'resposta') editor.append(criar('h2', 'Sua vez'), criar('p', fala.dica));
-    if (fase === 'resumo') editor.append(criar('p', 'Revise o combinado e o que falta resolver. O diálogo será descartado ao sair.'));
+    if (fase === 'resposta') editor.append(criar('h2', 'Sua vez'), criar('p', fala.dica), criar('p', 'Responda em português ou inglês.'));
+    if (fase === 'resumo') editor.append(criar('p', 'Revise o objetivo, o combinado e o que falta resolver. O diálogo será descartado ao sair.'));
     envio.replaceChildren(avisoTexto, enviar);
     editor.append(legenda, voz, envio);
     if (fase === 'tema') editor.append(escolhas());

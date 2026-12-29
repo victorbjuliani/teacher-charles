@@ -230,8 +230,9 @@ test('o aviso emitido pela página aparece no cabeçalho até confirmar a mesma 
   assert.equal(await ctx.guardar({ en: 'Thank you.', pt: 'Obrigada.', origem: 'cena' }), false);
   const mensagem = 'A frase ainda não foi guardada.';
   ctx.avisar(mensagem);
-  const aviso = f.elementos['aviso-sessao'];
-  assert.equal(aviso.textContent, mensagem, 'O cabeçalho deve publicar o aviso da página');
+  const aviso = f.elementos['erro-sessao'];
+  assert.equal(aviso.textContent, mensagem, 'O cabeçalho deve publicar a falha específica');
+  assert.equal(f.elementos['aviso-sessao'].textContent, '');
   assert.equal(f.elementos.repetir.hidden, false);
   assert.equal(ctx.confirmados.frases, undefined);
 
@@ -427,7 +428,7 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
   assert.match(css, /\.mast:has\(#menu\[open\]\)\s*{\s*z-index: 3;/);
   assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
-  assert.match(css, /@media \(max-width: 51rem\)\s*{[^}]*\.navegacao\s*{[^}]*display: contents/);
+  assert.match(css, /@media \(max-width: 51rem\)\s*{[\s\S]*\.navegacao\s*{[^}]*display: contents/);
   assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
 
   assert.match(css, /\.avisos\s*{[^}]*position:\s*sticky[^}]*overflow:\s*auto/);

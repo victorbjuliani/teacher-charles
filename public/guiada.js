@@ -27,7 +27,7 @@ export function guiada(ctx, cena) {
   const orientacoes = orientacoesGuiadas(dadosConfirmados, cena, cenas);
   let estado = iniciarGuiada(dadosConfirmados, cena, { cenas, inedita });
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
-  let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, escreverResposta, fraseGuardada;
+  let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, objetivo, escreverResposta, fraseGuardada;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
   let passoComAviso;
@@ -202,16 +202,17 @@ export function guiada(ctx, cena) {
     });
   }
   function atualizarEscuta() {
-    ouvir.className = !podeInteragir && !estado.podeResponderEscuta && !estado.gabaritoVisto
-      ? 'principal guiada-ouvir' : 'apoio guiada-ouvir';
-    if (!escolha) { resposta.hidden = !podeInteragir; return; }
-    escolha.hidden = !estado.podeResponderEscuta;
-    acertou.textContent = tocador ? '' : ({
-      true: 'Isso mesmo. Agora é sua vez.',
-      false: 'Ainda não. Ouça ou leia de novo para tentar outra vez.'
-    }[estado.acertou] ?? '');
-    prosseguir.hidden = estado.acertou === true || estado.gabaritoVisto;
-    resposta.hidden = !prosseguir.hidden;
+    if (escolha) {
+      escolha.hidden = !estado.podeResponderEscuta;
+      acertou.textContent = tocador ? '' : ({
+        true: 'Isso mesmo.',
+        false: 'Ainda não. Ouça ou leia de novo para tentar outra vez.'
+      }[estado.acertou] ?? '');
+      prosseguir.hidden = estado.acertou === true || estado.gabaritoVisto;
+      resposta.hidden = !prosseguir.hidden;
+      objetivo.hidden = !resposta.hidden;
+    } else resposta.hidden = !podeInteragir;
+    ouvir.className = resposta.hidden && !podeInteragir ? 'principal guiada-ouvir' : 'apoio guiada-ouvir';
   }
   function ler(controle, conteudo) {
     parar();
@@ -227,7 +228,8 @@ export function guiada(ctx, cena) {
     escolha = acoes(...alternativas.map((texto, opcao) => botao(texto, () => {
       if (aplicar('escuta', { opcao })) {
         atualizarEscuta();
-        foco(estado.acertou ? resposta.querySelector('h2') : ouvir);
+        if (estado.acertou) focarResposta();
+        else foco(ouvir);
         void salvar();
       }
     }, 'apoio')));
@@ -238,7 +240,7 @@ export function guiada(ctx, cena) {
       aplicar('gabarito');
       gabarito.hidden = false;
       atualizarEscuta();
-      foco(resposta.querySelector('h2'));
+      focarResposta();
       void salvar();
     });
     cartao.append(escolha, acertou, gabarito, prosseguir);
@@ -375,7 +377,10 @@ export function guiada(ctx, cena) {
     }));
     erroAudio = status('erro');
     fraseGuardada = status('guiada-frase');
-    if (etapa === 'abertura') cartao.append(criar('p', cena.objetivo));
+    if (etapa === 'abertura') {
+      objetivo = criar('p', cena.objetivo);
+      cartao.append(objetivo);
+    }
     cartao.append(ritmo, acoes(...ferramentas), texto, traducao, erroAudio, fraseGuardada);
     orientar(cartao, 'Ajuda para ouvir', orientacoes.escuta);
     if (etapa === 'abertura') prepararEscuta(cartao);
@@ -395,7 +400,13 @@ export function guiada(ctx, cena) {
     painel.replaceChildren(turno, resposta, aviso);
     atualizarEscuta();
     montarVoz(etapa);
-    foco(escolha && !resposta.hidden ? resposta.querySelector('h2') : painel.querySelector('h1'));
+    if (escolha && !resposta.hidden) focarResposta();
+    else foco(painel.querySelector('h1'));
+  }
+  function focarResposta() {
+    const titulo = resposta.querySelector('h2');
+    foco(titulo);
+    titulo.scrollIntoView?.({ block: 'center' });
   }
   function foco(no) {
     if (no.type !== 'button') no.tabIndex = -1;

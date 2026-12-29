@@ -59,6 +59,7 @@ class No extends EventTarget {
       : no.tagName === seletor);
   }
   focus() { if (this.visivel) this.ownerDocument.activeElement = this; }
+  scrollIntoView(opcoes) { this.rolagem = opcoes; }
   click() {
     assert.ok(this.visivel, `Controle fora da tela: ${this.textContent}`);
     this.focus();
@@ -241,9 +242,14 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.equal(tela.no('h1').tabIndex, -1);
   assert.equal(tela.audios.length, 0);
   assert.equal(tela.no('button').textContent, 'Ouvir o Charles');
+  assert.match(tela.no('button', 'Ouvir o Charles').className, /\bprincipal\b/);
+  assert.ok(tela.no('p', cena.objetivo));
   assert.doesNotMatch(tela.visivel, /I have|Tenho um assento|Could I have|Janela no fundo|Escrever/);
   await abrir(tela);
   assert.equal(tela.marcado.textContent, 'Sua vez');
+  assert.deepEqual(tela.marcado.rolagem, { block: 'center' });
+  assert.equal(tela.no('p', cena.objetivo), undefined);
+  assert.match(tela.no('button', 'Ouvir novamente').className, /\bapoio\b/);
   assert.equal(tela.no('p', orientacaoInicial.resposta), undefined);
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
   assert.deepEqual(tela.audios[0].args, [cena.abertura, false, '/audio/cenas/terminal-abertura.mp3']);
@@ -252,6 +258,8 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.equal(escrever.type, 'button');
   escrever.click();
   assert.equal(tela.marcado, tela.no('textarea'));
+  assert.equal(tela.no('button', 'Escrever'), undefined);
+  assert.ok(tela.no('button', 'Gravar minha resposta'));
   assert.equal(tela.marcado.lang, 'en');
   assert.equal(tela.no('label').textContent, 'Sua resposta em inglês');
   await tela.texto(frases.abertura);
@@ -279,7 +287,8 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.match(tela.visivel, /Falta experimentar em outra situação\. Continue praticando em uma conversa conhecida\./);
   const calendario = resumir(tela.ctx.confirmados, [cena], cena.habilidade);
   const formato = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
-  for (const dia of [calendario.escuta, calendario.interacao]) assert.ok(tela.visivel.includes(formato.format(dia)));
+  assert.notEqual(calendario.escuta, calendario.interacao);
+  for (const dia of [calendario.escuta, calendario.interacao]) assert.ok(tela.no('p', `Rever em ${formato.format(dia)}.`));
   assert.ok(tela.escritas.every(dados => !JSON.stringify(dados).includes(frases.abertura)));
   tela.clique('Minhas frases');
   tela.clique('Voltar ao meu plano');
@@ -456,6 +465,11 @@ test('na voz, só confirmações explícitas entram na avaliação e etapas anti
   await setImmediate();
   assert.equal(tela.ctx.confirmados.progresso[0].modo, 'fala');
   assert.match(tela.visivel, /confirmou o combinado em voz alta/);
+  const calendario = resumir(tela.ctx.confirmados, [cena], cena.habilidade);
+  assert.equal(calendario.escuta, calendario.interacao);
+  const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(calendario.escuta);
+  assert.ok(tela.no('p', `Rever escuta e conversa em ${data}.`));
+  assert.equal(tela.visivel.split(data).length, 2);
 });
 
 test('modelo a pedido marca apoio e cópia; editar uma única transcrição muda o modo final', async () => {
@@ -717,7 +731,7 @@ test('guardar uma fala usa o caderno, expõe o apoio de leitura e aguarda o ACK'
   assert.equal(tela.ctx.dados.pendentes.terminal.escuta, 'texto');
   atrasada.resolve(true);
   await espera;
-  assert.equal(tela.avisos.at(-1), 'Frase guardada.');
+  assert.equal(tela.no('p', 'Frase guardada.').getAttribute('role'), 'status');
 });
 
 test('o desfecho espera a escrita confirmada e reage a um ACK recuperado sem novo PUT', async () => {
@@ -914,14 +928,16 @@ test('o café mostra, traduz, toca e guarda o modelo da etapa em que a pessoa es
   audioAnterior.reject(Error('retorno atrasado'));
   await anterior;
   assert.equal(devagar.textContent, 'Parar');
-  assert.deepEqual(tela.avisos, ['Frase guardada.']);
+  assert.ok(tela.no('p', 'Frase guardada.'));
+  assert.deepEqual(tela.avisos, []);
   devagar.click();
   assert.equal(tela.marcado, devagar);
   assert.equal(devagar.textContent, 'Ouvir exemplo devagar');
   assert.equal(tela.parado, 2);
   tela.audios.at(-1).resolve(false);
   await lento;
-  assert.deepEqual(tela.avisos, ['Frase guardada.']);
+  assert.ok(tela.no('p', 'Frase guardada.'));
+  assert.deepEqual(tela.avisos, []);
   assert.ok(tela.no('p', modeloViradaCafe.en));
 
   tela.clique('Encerrar conversa');
@@ -1072,14 +1088,20 @@ for (const modo of ['fala', 'editada']) {
     const aviso = 'Não consegui reconhecer essa resposta. Tente de novo. ' +
       'Confirme que horas você vai voltar e o que vai buscar.';
     for (const transcricao of [original, nova]) {
+      const editorAberto = tela.no('textarea');
       tela.clique('Gravar minha resposta');
       tela.vozes.at(-1).opcoes.aoConfirmar(transcricao, modo);
       await setImmediate();
       assert.equal(tela.marcado.textContent, aviso);
       assert.equal(tela.ctx.confirmados.progresso, undefined);
-      tela.clique('Escrever');
+      if (editorAberto) {
+        assert.equal(tela.no('button', 'Escrever'), undefined);
+        assert.equal(tela.no('textarea'), editorAberto);
+      } else {
+        tela.clique('Escrever');
+        assert.equal(tela.marcado, tela.no('textarea'));
+      }
       assert.equal(tela.no('textarea').value, transcricao);
-      assert.equal(tela.marcado, tela.no('textarea'));
     }
 
     const campo = tela.no('textarea');
@@ -1374,7 +1396,7 @@ test('pausa cujo contexto foi cancelado no retorno do salvamento não muda de p�
 test('trocar o ritmo após acerto não reinsere o aviso de acerto no meio da reprodução', async () => {
   const tela = fixture();
   await abrir(tela);
-  const acertou = tela.no('p', 'Isso mesmo. Agora é sua vez.');
+  const acertou = tela.no('p', 'Isso mesmo.');
   const primeira = tela.clique('Ouvir novamente');
   acertou.mutacoesTexto.length = 0;
   const segunda = tela.clique('Devagar');

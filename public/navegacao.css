@@ -65,7 +65,7 @@
   color: var(--ink);
   box-shadow: none;
 }
-.charles-app .pratica-editor:has(.voz-ativa) > :is(label, .pratica-envio, details) { display: none; }
+.charles-app .pratica-editor:has(> .pratica-captura > .voz-ativa) > :is(label, .pratica-envio, details) { display: none; }
 .charles-app .pratica-aviso dl {
   display: grid;
   grid-template-columns: fit-content(42%) minmax(0, 1fr);

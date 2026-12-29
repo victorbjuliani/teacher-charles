@@ -451,7 +451,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     const ajustes = criar('div');
     ajustes.className = 'voz-atalhos';
     ajustes.append(editar, regravar());
-    mostrar(avisoTexto || 'Confira o texto antes de confirmar sua resposta.', [
+    mostrar(avisoTexto || 'Se o texto estiver diferente do que você disse, toque em “Editar texto”.', [
       ...observacoes, campo, confirmar, ajustes, descartar(), ...escrever()
     ], resposta);
     resposta.scrollIntoView?.({ block: 'center' });
