@@ -1,3 +1,4 @@
+import { orientacoesGuiadas } from './apoio.js';
 import { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } from './guiada-evidencia.js';
 
 const notasEscuta = {
@@ -19,7 +20,10 @@ export function guiada(ctx, cena) {
   const { raiz, cenas = [cena], avaliar, registrar, inedita, signal } = ctx;
   const doc = raiz.ownerDocument;
   const vida = new AbortController();
-  let estado = iniciarGuiada(ctx.confirmados, cena, { cenas, inedita });
+  const dadosConfirmados = ctx.confirmados;
+  const preferencia = dadosConfirmados.preferencias?.ajuda ?? 'normal';
+  const orientacoes = orientacoesGuiadas(dadosConfirmados, cena, cenas);
+  let estado = iniciarGuiada(dadosConfirmados, cena, { cenas, inedita });
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
   let acertou, nota, erroAudio, prosseguir, confirmado, salvando, pausando;
   const criar = (tag, texto = '', classe = '') =>
@@ -129,6 +133,14 @@ export function guiada(ctx, cena) {
     const ok = await ctx.guardar({ ...fala, origem: cena.titulo }).catch(() => false);
     controle.setAttribute('aria-disabled', 'false');
     if (painel.contains(controle)) ctx.avisar(ok ? 'Frase guardada.' : 'A frase ainda não foi guardada.');
+  }
+  function orientar(pai, rotulo, { texto, antecipar }) {
+    if (preferencia === 'mais' && antecipar) pai.append(criar('p', texto));
+    else if (preferencia === 'normal') {
+      const caixa = criar('details');
+      caixa.append(criar('summary', rotulo), criar('p', texto));
+      pai.append(caixa);
+    }
   }
   function apoio(pai, rotulo, evento, preencher) {
     const caixa = criar('details');
@@ -271,7 +283,7 @@ export function guiada(ctx, cena) {
     const continuar = botao('Continuar sem avaliação', () => responder(etapa, 'praticar'), 'guiada-praticar simples');
     opcoes = criar('div');
     opcoes.append(botao('Escrever', escrever, 'apoio'), editor, nota, continuar);
-    if (ctx.confirmados.preferencias?.ajuda === 'mais') opcoes.append(criar('p', 'Se precisar, peça uma pista ou veja um exemplo.'));
+    orientar(opcoes, 'Ajuda para responder', orientacoes.resposta);
     apoio(opcoes, 'Ver pista', 'pista', caixa => {
       const linha = criar('p');
       cena.pista.split(/“([^”]+)”/).forEach((parte, i) => linha.append(i % 2 ? ingles('span', parte) : parte));
@@ -302,6 +314,7 @@ export function guiada(ctx, cena) {
     }));
     erroAudio = status('erro');
     cartao.append(criar('p', `${cena.papel}. ${cena.objetivo}`), ritmo, acoes(...ferramentas), texto, traducao, erroAudio);
+    orientar(cartao, 'Ajuda para ouvir', orientacoes.escuta);
     if (etapa === 'abertura') prepararEscuta(cartao);
     cartao.append(botao('Pausar', async controle => {
       if (!confirmarSaida()) return;
