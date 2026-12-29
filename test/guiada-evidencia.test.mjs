@@ -204,6 +204,23 @@ for (const [nome, desfechos] of [
   });
 }
 
+for (const [momento, preparar, etapa, escuta] of [
+  ['na abertura após acerto', marcar, 'abertura', 'primeira'],
+  ['na abertura após gabarito', ouviu => acao(ouviu, 'gabarito'), 'abertura', 'praticar'],
+  ['na virada', ouviu => falar(marcar(ouviu)), 'virada', 'primeira'],
+  ['na confirmação', ouviu => falar(falar(marcar(ouviu))), 'confirmacao', 'primeira']
+]) {
+  test(`falha ${momento} conserva a contagem na pendência`, () => {
+    const ouviu = fecharSom(som(abrir(), 1), 1);
+    const falhou = fecharSom(som(preparar(ouviu), 2), 2, 'falha');
+    assert.equal(falhou.audio.situacao, 'falha');
+    const pendencia = salvarPendenciaGuiada({}, falhou, agora).pendentes[cena.id];
+    assert.equal(pendencia.etapa, etapa);
+    assert.equal(pendencia.escuta, escuta);
+    assert.equal(pendencia.ouviu, 1);
+  });
+}
+
 test('a pausa após falha retém a indisponibilidade sem contar a tentativa na mesma versão', () => {
   const falhou = fecharSom(som(abrir(), 1), 1, 'falha');
   const dados = salvarPendenciaGuiada({}, falhou, agora);
