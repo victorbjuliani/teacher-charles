@@ -11,8 +11,10 @@ class Elemento extends EventTarget {
     this.tag = tag;
     this.filhos = [];
     this.value = '';
-    this.textContent = '';
+    this.texto = '';
   }
+  get textContent() { return this.texto + this.filhos.map(filho => filho.textContent).join(''); }
+  set textContent(valor) { this.replaceChildren(); this.texto = String(valor); }
   append(...filhos) {
     for (const filho of filhos) {
       filho.remove();

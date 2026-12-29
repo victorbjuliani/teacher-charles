@@ -1,7 +1,13 @@
 .voz > div { display: grid; justify-items: start; gap: .75rem; }
+.voz > p[role="status"]:not(:empty) { margin-block: 0 .75rem; }
+.voz:has(.voz-parar) > p[role="status"] { color: var(--rust); font-weight: 800; }
+.voz > div > :is(h2, dl) { margin-block: 0; }
 .voz button { min-height: 2.75rem; max-width: 100%; }
 .voz .principal { min-height: 3.5rem; }
-.voz .voz-parar { background: var(--red, #91332c); }
+.voz .voz-parar {
+  background: var(--red, #91332c);
+  box-shadow: 0 3px color-mix(in oklch, var(--red), var(--ink) 35%);
+}
 .voz :is(dd, dt) { margin-inline: 0; overflow-wrap: anywhere; }
 .voz :is(dt, label) { font-weight: 800; }
 .voz dd { margin-block-end: .5rem; }
@@ -10,7 +16,7 @@
   min-height: 6rem; padding: .75rem;
   color: inherit; background: var(--white, white);
   border: 1px solid currentColor; border-radius: .75rem;
-  font: inherit;
+  font: inherit; font-weight: 560;
 }
 
 .voz-atalhos {

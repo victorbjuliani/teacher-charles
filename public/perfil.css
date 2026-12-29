@@ -48,7 +48,15 @@
 
 .charles-app .perfil-audio > button {
   flex: 1 1 auto;
+  padding-inline: .375rem;
 }
+
+.charles-app .perfil-pagina > h1 + :is(.perfil-lista, .perfil-bloco) {
+  margin-block-start: 1rem;
+}
+.charles-app .perfil-guias .perfil-bloco { padding-inline: 0; }
+.charles-app .perfil-guias { gap: 1.25rem; }
+.charles-app .perfil-guias p { max-inline-size: 60ch; }
 
 .charles-app .perfil-pagina [hidden],
 .charles-app .perfil-estado:empty {

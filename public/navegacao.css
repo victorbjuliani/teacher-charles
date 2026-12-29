@@ -7,8 +7,13 @@
   gap: .4rem;
 }
 .charles-app .bar { position: relative; border-bottom: 1px solid var(--line); }
+.charles-app .mast { container: mast / inline-size; }
 .charles-app .mast:has(#menu[open]) { z-index: 3; }
-.charles-app .brand { flex-shrink: 1; }
+.charles-app .brand {
+  flex-shrink: 1;
+  min-inline-size: 0;
+  font-size: clamp(1.32rem, 2.5vw, 2rem);
+}
 .charles-app .navegacao { justify-content: flex-end; }
 .charles-app .navegacao nav { border: 0; margin: 0; padding: 0; }
 .charles-app .navegacao [aria-current] { background: var(--mint); color: var(--green); }
@@ -17,6 +22,7 @@
   color: var(--green);
   font-size: 1rem;
   font-weight: 800;
+  border-radius: .875rem;
   cursor: pointer;
 }
 .charles-app .menu-paginas {
@@ -27,7 +33,25 @@
   padding: .4rem;
 }
 .charles-app .menu-paginas button { justify-content: flex-start; text-align: start; }
-.charles-app :is(.avisos, #app > section[class=""]) {
+.charles-app main details > summary {
+  inline-size: fit-content;
+  padding-block: max(.375rem, calc((44px - 1lh) / 2));
+  border-radius: .5rem;
+}
+
+.charles-app :is(button, a, summary):where(:not(:disabled, [aria-disabled="true"])):active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+@media (hover: hover) and (pointer: fine) {
+  .charles-app :is(button, a, summary):where(:not(:disabled, [aria-disabled="true"], .principal, .apoio, [aria-current], [aria-pressed="true"])):hover {
+    background-color: var(--mint);
+  }
+  .charles-app :is(.principal, .apoio, [aria-current], [aria-pressed="true"]):where(:not(:disabled, [aria-disabled="true"])):hover {
+    filter: brightness(.94);
+  }
+}
+.charles-app #menu[open] > summary { background: var(--mint); }
+.charles-app :is(.avisos, .conta-pagina) {
   width: min(100% - 2rem, 46rem); margin-inline: auto;
 }
 .charles-app .avisos {
@@ -35,13 +59,51 @@
   max-height: 45svh; overflow: auto;
 }
 .charles-app .avisos p:not(:empty):not([hidden]),
-.charles-app #app > section[class=""] { padding-block: .6rem; }
-.charles-app #app > section[class=""] > .papel { margin-top: .75rem; }
+.charles-app .conta-pagina { padding-block: .6rem; }
+.charles-app .conta-pagina > .papel { margin-top: 1rem; }
+.charles-app .conta-pagina :is(h2 + p, p + p, p + .acoes) { margin-block-start: .5rem; }
+.charles-app .conta-pagina:has(.conta-registros label) .conta-exportar {
+  min-height: 44px;
+  background: var(--mint);
+  color: var(--ink);
+  box-shadow: none;
+}
+.charles-app .conta-registros label {
+  display: flex;
+  align-items: start;
+  gap: .75rem;
+  min-block-size: 44px;
+  padding-block: .625rem;
+  border-block-start: 1px solid var(--line);
+  cursor: pointer;
+}
+.charles-app .conta-registros input {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: .25em 0 0;
+  accent-color: var(--green);
+}
+.charles-app .conta-registros > .acoes { margin-block-start: .75rem; }
+.charles-app .avisos #conexao:not([hidden]) {
+  padding-inline: .75rem;
+  background: color-mix(in oklch, var(--paper), var(--rust) 10%);
+}
 .charles-app .pratica { padding-inline: min(4vw, 1.5rem); padding-block: 1rem; }
 .charles-app .pratica-orador { margin-top: .75rem; color: var(--rust); font-weight: 800; }
 .charles-app .pratica-orador + p { margin: .25rem 0 .65rem; }
+.charles-app .pratica-orador + p + .acoes { margin-block-end: .25rem; }
+.charles-app .pratica-orador + p + .acoes > button { padding-inline: .375rem; }
+.charles-app :is(.pratica-orador + p, .guiada-cena > .papel > p[lang="en"]) {
+  font: 650 1.4em/1.28 Fraunces, Georgia, serif;
+  max-inline-size: 48ch;
+}
 .charles-app .pratica-editor { margin-block: .75rem; }
-.charles-app .pratica textarea { max-block-size: 50svh; padding: .5em; }
+.charles-app .pratica textarea {
+  max-block-size: 50svh;
+  padding: .5em;
+  font-weight: 560;
+}
 .charles-app .pratica-editor > label {
   display: block;
   font-weight: 800;
@@ -74,14 +136,37 @@
 }
 .charles-app .pratica-aviso dt { font-weight: 800; }
 .charles-app .pratica-aviso dd { margin: 0; }
+.charles-app .pratica-aviso details > p + p { margin-block-start: .5rem; }
+@container charles (max-width: 34rem) {
+  .charles-app .pratica-aviso dl { display: block; }
+  .charles-app .pratica-aviso dd + dt { margin-block-start: .75rem; }
+}
+@media (max-width: 51rem) and (max-height: 30rem) {
+  .charles-app :is(.plano-config, .plano-destaque, .guiada-cena) > .cena {
+    min-height: 6rem;
+  }
+}
 @media (max-width: 51rem) {
-  .charles-app .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .charles-app .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding-inline: min(4vw, 1rem);
+  }
+  .charles-app .menu-paginas { inset-inline-end: min(4vw, 1rem); }
   .charles-app .navegacao { display: contents; }
   .charles-app .brand img { max-inline-size: 25%; }
   .charles-app .navegacao nav {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
   }
-  .charles-app .navegacao nav button { padding-inline: .2rem; }
+  .charles-app .navegacao nav button { padding-inline: .25rem; text-wrap: balance; }
+}
+
+@container mast (max-width: 15rem) {
+  .charles-app .bar { grid-template-columns: max-content minmax(0, 1fr); }
+  .charles-app .brand { grid-area: 1 / 1 / 2 / -1; }
+  .charles-app #letter { grid-area: 2 / 1; justify-self: end; }
+  .charles-app #menu { grid-area: 2 / 2; justify-self: start; }
+  .charles-app .navegacao nav { grid-row: 3; }
 }

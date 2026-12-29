@@ -1,4 +1,4 @@
-import { avisoClareza, montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
+import { avisoClareza, montarRetornoOral, preferirRetornoOral, reservarRotuloDaEscuta, validarRetornoOral } from './retorno-oral.js';
 
 const limiteTema = 400;
 const limiteFala = 600;
@@ -126,7 +126,7 @@ export function livre(ctx, temaInicial = '') {
     pedido = null;
   }
   function pararEscuta() {
-    if (escuta) escuta.controle.textContent = escuta.rotulo;
+    if (escuta) escuta.legenda.textContent = escuta.rotulo;
     escuta = null;
     ctx.pararAudio();
   }
@@ -348,26 +348,31 @@ export function livre(ctx, temaInicial = '') {
     const exemplo = { en: fala.exemplo, pt: fala.sentido };
     cartao = criar('p', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles', 'pratica-orador');
     cartao.tabIndex = -1;
-    const ouvir = lento => async controle => {
-      if (escuta?.controle === controle) return pararEscuta();
-      if (gravador?.pendente?.()) return mensagem('Conclua ou descarte a gravação para ouvir o Charles.');
-      if (retornoOral?.bloquearEscuta?.('o Charles')) return;
-      retornoOral?.parar?.();
-      if (escuta) pararEscuta();
-      mensagem('');
-      const atual = escuta = { controle, rotulo: controle.textContent };
-      controle.textContent = 'Parar áudio';
-      const tocou = await ctx.falar(frase, lento).catch(() => false);
-      if (escuta !== atual) return;
-      controle.textContent = atual.rotulo;
-      escuta = null;
-      if (!tocou) mensagem('O áudio não tocou. Você pode ouvir de novo ou ler a fala.');
-    };
+    const rotuloParar = 'Parar áudio';
+    function ritmo(rotulo, lento) {
+      const controle = botao('', async () => {
+        if (escuta?.controle === controle) return pararEscuta();
+        if (gravador?.pendente?.()) return mensagem('Conclua ou descarte a gravação para ouvir o Charles.');
+        if (retornoOral?.bloquearEscuta?.('o Charles')) return;
+        retornoOral?.parar?.();
+        if (escuta) pararEscuta();
+        mensagem('');
+        const atual = escuta = { controle, legenda, rotulo };
+        legenda.textContent = rotuloParar;
+        const tocou = await ctx.falar(frase, lento).catch(() => false);
+        if (escuta !== atual) return;
+        legenda.textContent = rotulo;
+        escuta = null;
+        if (!tocou) mensagem('O áudio não tocou. Você pode ouvir de novo ou ler a fala.');
+      }, 'apoio');
+      const legenda = reservarRotuloDaEscuta(controle, rotulo, rotuloParar);
+      return controle;
+    }
     const controles = criar('div', '', 'acoes');
-    const ritmos = criar('div', '', 'acoes');
+    const ritmos = criar('div', '', 'pratica-ritmos');
     ritmos.setAttribute('role', 'group');
     ritmos.setAttribute('aria-label', 'Ritmos de escuta');
-    ritmos.append(botao('Ouvir', ouvir(false), 'apoio'), botao('Devagar', ouvir(true), 'apoio'));
+    ritmos.append(ritmo('Ouvir', false), ritmo('Devagar', true));
     controles.append(ritmos, botao('Guardar frase', no => guardarFrase(no, frase)));
     conversa.replaceChildren(cartao, ingles(frase.en), controles, detalhes('Traduzir', criar('p', frase.pt)),
       detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo))));
