@@ -1060,7 +1060,11 @@ test('retorno oral livre só aparece no fim de uma rodada aceita e não entra no
   assert.ok(!tela.botao('Ouvir trecho'));
   await responderComAudio(tela, falaSexta, dicaOito);
   assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
-  const trechoMostrado = tela.procurar(no => no.tag === 'p' && no.textContent === 'breakfast');
+  const resumo = tela.procurar(no => no.tag === 'h2' && no.textContent === 'Conferir e continuar');
+  const titulo = tela.procurar(no => no.tag === 'h3' && no.textContent === 'Clareza da fala');
+  assert.equal(titulo.pai.pai, resumo.pai);
+  assert.equal(titulo.pai.getAttribute('aria-labelledby'), titulo.id);
+  const trechoMostrado = tela.procurar(no => no.tag === 'p' && no.textContent === 'breakfast', titulo.pai);
   assert.ok(trechoMostrado);
   assert.equal(trechoMostrado.lang, 'en');
   assert.match(tela.raiz.textContent, /Dê mais força à primeira sílaba de breakfast/);
@@ -1124,7 +1128,7 @@ test('retorno oral livre usa o áudio local e perde a dica quando muda de assunt
   await responderComAudio(tela, falaSexta, dicaCaf);
   await tela.clicar('Ouvir trecho');
   assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, false]);
-  await tela.clicar('Ouvir trecho devagar');
+  await tela.clicar('Ouvir devagar');
   assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, true]);
   const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
   resumo.clicar();
@@ -1192,11 +1196,11 @@ test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar �
   assert.ok(tela.botao('Ouvir trecho'));
   assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
 
-  const segundaEscuta = tela.clicar('Ouvir trecho devagar');
+  const segundaEscuta = tela.clicar('Ouvir devagar');
   tela.clicar('Parar áudio');
   sons[2].resolve(false);
   await segundaEscuta;
-  assert.ok(tela.botao('Ouvir trecho devagar'));
+  assert.ok(tela.botao('Ouvir devagar'));
   assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
 });
 

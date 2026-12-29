@@ -381,7 +381,7 @@ export function livre(ctx, temaInicial = '') {
     editor.replaceChildren(criar('h2', secao), criar('p', fase === 'resumo'
       ? 'Revise o objetivo, o combinado e o que falta resolver. Você pode consultar as falas. O diálogo será descartado ao sair.'
       : 'Você pode falar ou escrever em português ou inglês.'));
-    if (fase === 'resumo' && observacaoOral) retornoOral = montarRetornoOral(ctx, editor, observacaoOral, pararEscuta);
+    if (fase === 'resumo' && observacaoOral) retornoOral = montarRetornoOral(ctx, editor, observacaoOral, pararEscuta, 'h3');
     editor.append(legenda, avisoTexto, enviar, voz);
     if (fase === 'tema') editor.append(escolhas());
     if (fase === 'resumo') editor.append(detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>

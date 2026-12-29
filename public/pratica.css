@@ -16,3 +16,109 @@
   background: var(--mint, #d3eee8);
   color: var(--ink, #143837);
 }
+
+.retorno-oral {
+  margin-block: 1.25rem;
+  padding-block: 1rem .75rem;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+section.retorno-oral .retorno-oral__titulo {
+  margin: 0 0 .5rem;
+  color: var(--rust);
+  font: 800 1rem/1.25 Nunito, system-ui, sans-serif;
+  letter-spacing: normal;
+}
+.retorno-oral__escuta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  column-gap: 1.5rem;
+  row-gap: .75rem;
+}
+.retorno-oral__orientacao {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+section.retorno-oral .retorno-oral__trecho {
+  margin: 0 0 .5rem;
+  font: 700 1.75rem/1.15 Fraunces, Georgia, serif;
+  letter-spacing: -.025em;
+}
+section.retorno-oral .retorno-oral__dica {
+  margin: 0;
+  max-inline-size: 46ch;
+  line-height: 1.5;
+}
+.retorno-oral__ritmos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  max-inline-size: 100%;
+}
+.retorno-oral__ritmos > button {
+  display: grid;
+  place-items: center;
+}
+.retorno-oral__ritmos > button > span,
+.retorno-oral__ritmos > button::before,
+.retorno-oral__ritmos > button::after {
+  grid-area: 1 / 1;
+}
+/* Os dois rótulos ocupam a mesma célula para reservar espaço nos dois estados. */
+.retorno-oral__ritmos > button::before {
+  content: attr(data-ouvir) / "";
+  visibility: hidden;
+}
+.retorno-oral__ritmos > button::after {
+  content: attr(data-parar) / "";
+  visibility: hidden;
+}
+.retorno-oral :is(button, summary) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+section.retorno-oral .retorno-oral__aviso {
+  margin: 0;
+}
+section.retorno-oral .retorno-oral__aviso:not(:empty) {
+  margin-block-start: .75rem;
+}
+section.retorno-oral .retorno-oral__ensaio {
+  margin: .5rem 0 0;
+}
+section.retorno-oral .retorno-oral__ensaio > summary {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding-block: .5rem;
+  color: var(--green);
+  font-weight: 800;
+  cursor: pointer;
+}
+section.retorno-oral .retorno-oral__privacidade {
+  margin: .25rem 0 .75rem;
+  font-size: 1rem;
+}
+.retorno-oral .voz .principal:not(.voz-parar) {
+  min-block-size: 44px;
+  background: var(--mint);
+  color: var(--ink);
+  box-shadow: none;
+}
+.retorno-oral .voz .voz-parar {
+  background: var(--red);
+  color: var(--white);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .retorno-oral :is(.apoio, .voz .principal:not(.voz-parar)):hover:not(:disabled) {
+    background: var(--deep);
+    color: var(--white);
+  }
+  section.retorno-oral .retorno-oral__ensaio > summary:hover {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+}
