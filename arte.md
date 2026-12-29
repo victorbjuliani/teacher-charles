@@ -44,3 +44,9 @@ BOTTOM LEFT: travel. A small leather cognac brown suitcase with brass clasps and
 BOTTOM RIGHT: phrases. A fine dark pine-green closed cloth-bound personal pocket notebook with an orange bookmark ribbon, a pair of round tortoiseshell reading glasses resting on the cover and a little gold pen. 
 The four miniature arrangements have clearly separate silhouettes. Each lives exactly in its quadrant with all props fully inside, no other elements. Transparent empty area around each object. No frame or divider, zero text.
 ```
+
+## Vozes das situações
+
+Os 96 MP3 em `public/audio/cenas/` usam a síntese local do modelo [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), com `kokoro-onnx` 0.7.0 e as vozes britânicas `bm_george` e `bf_emma`.
+
+Cada situação tem gravações da abertura, da mudança, da confirmação e do exemplo. O nome do arquivo combina o identificador da situação e o nome da fala. O texto em inglês e a hash SHA-256 de cada MP3 estão em `test/voz-acervo.test.mjs`. A opção devagar toca o mesmo arquivo a 0,78×.

@@ -1,0 +1,14 @@
+.voz > div { display: grid; justify-items: start; gap: .75rem; }
+.voz button { min-height: 2.75rem; max-width: 100%; }
+.voz .principal { min-height: 3.5rem; }
+.voz .voz-parar { background: var(--red, #91332c); }
+.voz :is(dd, dt) { margin-inline: 0; overflow-wrap: anywhere; }
+.voz :is(dt, label) { font-weight: 800; }
+.voz dd { margin-block-end: .5rem; }
+.voz label, .voz textarea { display: block; width: 100%; }
+.voz textarea {
+  min-height: 6rem; padding: .75rem;
+  color: inherit; background: var(--white, white);
+  border: 1px solid currentColor; border-radius: .75rem;
+  font: inherit;
+}
