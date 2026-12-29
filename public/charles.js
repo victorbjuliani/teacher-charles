@@ -60,6 +60,17 @@ const ciclo = criarCiclo({
 for (const controle of controles) {
   controle.onclick = () => { if (ciclo.ir(controle.dataset.pagina)) menu.open = false; };
 }
+menu.addEventListener('keydown', evento => {
+  if (evento.key !== 'Escape' || !menu.open) return;
+  evento.preventDefault();
+  menu.open = false;
+  menu.firstElementChild.focus();
+});
+function fecharMenuFora(evento) {
+  if (!menu.contains(evento.target)) menu.open = false;
+}
+document.addEventListener('focusin', fecharMenuFora);
+document.addEventListener('click', fecharMenuFora);
 window.addEventListener('popstate', ({ state }) => {
   if (encerrada || state?.marca !== marca || state.posicao === posicao) return;
   const { nome, argumento } = historico[state.posicao];

@@ -798,13 +798,13 @@ test('repetir um salvamento da conversa limpa ambos os avisos e preserva rascunh
   assert.equal(conversa.ctx.confirmados.frases.length, 1);
 });
 
-async function abrirCena(t) {
+async function abrirCena(t, etapa = 'confirmacao') {
   const f = fixture(t, false, true);
   await f.ciclo.iniciar();
-  const pendentes = {
-    [cena.id]: { etapa: 'confirmacao', versao: 1, quando: 10, modo: 'escrita' },
-    hotel: { etapa: 'virada', versao: 1, quando: 20 }
-  };
+  const pendentes = { hotel: { etapa: 'virada', versao: 1, quando: 20 } };
+  if (etapa === 'confirmacao') {
+    pendentes[cena.id] = { etapa, versao: 1, quando: 10, modo: 'escrita' };
+  }
   assert.equal(await f.atual.ctx.salvar({ pendentes }), true);
   assert.equal(f.ciclo.ir('cena', cena.id), true);
   function botao(texto) {
@@ -812,9 +812,11 @@ async function abrirCena(t) {
     assert.ok(controle, `O botão ${texto} deve estar na cena.`);
     return controle;
   }
-  const ouvir = botao('Ouvir').onclick();
-  f.audioPendente.resolve(true);
-  await ouvir;
+  if (etapa === 'confirmacao') {
+    const ouvir = botao('Ouvir').onclick();
+    f.audioPendente.resolve(true);
+    await ouvir;
+  }
   return Object.assign(f, {
     ctx: f.atual.ctx, pendentes, botao,
     concluir() {
@@ -950,6 +952,236 @@ test('Pausar mantém a conversa aberta após ACK com o carimbo do passo anterior
   await f.botao('Pausar').onclick();
   assert.equal(f.estado.rota.nome, 'cena');
   assert.equal(f.atual.ctx.confirmados.pendentes[cena.id].quando, anterior.quando);
+});
+
+async function prepararPausa(t) {
+  const f = await abrirCena(t, 'abertura');
+  let agora = Date.now();
+  t.mock.method(Date, 'now', () => agora++);
+  const gabarito = Promise.withResolvers();
+  f.aoExibir(() => {
+    if (f.ctx.confirmados.pendentes[cena.id]?.escuta === 'praticar') gabarito.resolve();
+  });
+  f.botao('Ver texto').onclick();
+  f.botao('Ver a resposta e seguir').onclick();
+  await gabarito.promise;
+  f.aoExibir(undefined);
+  const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+  return Object.assign(f, { aviso });
+}
+
+const avisoDeGravacao = 'Ainda não foi salvo. Toque em Pausar para salvar o que você fez.';
+
+for (const gravou of [false, true]) {
+  test(`O reenvio global limpa o aviso da pausa ${gravou ? 'gravada sem ACK' : 'barrada pelo 503'}`, async t => {
+    const f = await prepararPausa(t);
+    const antes = f.ctx.confirmados.pendentes[cena.id];
+    f.respostas.push(async efetuar => {
+      if (gravou) assert.equal((await efetuar()).status, 200);
+      return semServico();
+    });
+    await f.botao('Pausar').onclick();
+    const corpo = f.chamadas.at(-1).body;
+    const pausa = JSON.parse(corpo).dados.pendentes[cena.id];
+    assert.notEqual(pausa.quando, antes.quando);
+    assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
+    assert.equal(f.aviso.textContent, avisoDeGravacao);
+    assert.equal(f.estado.erro.repetivel, true);
+    f.botao('Escrever').onclick();
+    const campo = f.raiz.querySelector('textarea');
+    campo.value = 'Can I have an aisle seat?';
+    const chamadas = f.chamadas.length;
+    assert.equal(await f.ciclo.repetir(), true);
+    assert.equal(f.chamadas.length, chamadas + 1);
+    assert.equal(f.chamadas.at(-1).body, corpo);
+    assert.deepEqual(f.ctx.confirmados.pendentes, { [cena.id]: pausa, hotel: f.pendentes.hotel });
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 4);
+    assert.equal(f.estado.erro, undefined);
+    assert.equal(f.estado.rota.nome, 'cena');
+    assert.equal(f.raiz.querySelector('textarea'), campo);
+    assert.equal(f.documento.activeElement, campo);
+    assert.equal(campo.value, 'Can I have an aisle seat?');
+    assert.equal(f.aviso.textContent, '');
+  });
+}
+
+test('O reenvio da pausa anterior preserva o aviso de uma etapa mais recente ainda sem gravação', async t => {
+  const f = await prepararPausa(t);
+  f.respostas.push(semServico);
+  await f.botao('Pausar').onclick();
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  const corpo = f.chamadas.at(-1).body;
+  const chamadas = f.chamadas.length;
+  f.concluir();
+  await setImmediate();
+  assert.equal(f.chamadas.length, chamadas);
+  assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.chamadas.length, chamadas + 1);
+  assert.equal(f.chamadas.at(-1).body, corpo);
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], JSON.parse(corpo).dados.pendentes[cena.id]);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+});
+
+for (const gravou of [false, true]) {
+  test(`A pausa após responder preserva a orientação quando só a escuta é recuperada ${gravou ? 'sem ACK' : 'após 503'}`, async t => {
+    const f = await abrirCena(t, 'abertura');
+    let agora = Date.now();
+    t.mock.method(Date, 'now', () => agora++);
+    const audioIniciado = Promise.withResolvers();
+    f.aoExibir(() => {
+      if (f.ctx.confirmados.pendentes[cena.id]) audioIniciado.resolve();
+    });
+    const ouvir = f.botao('Ouvir o Charles').onclick();
+    await audioIniciado.promise;
+    const falhou = Promise.withResolvers();
+    f.aoExibir(estado => { if (estado.erro?.repetivel) falhou.resolve(); });
+    f.respostas.push(async efetuar => {
+      if (gravou) assert.equal((await efetuar()).status, 200);
+      return semServico();
+    });
+    f.audioPendente.resolve(true);
+    await ouvir;
+    await falhou.promise;
+    await setImmediate();
+    const escuta = f.chamadas.at(-1).body;
+    const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+    assert.equal(aviso.textContent, avisoDeGravacao);
+    f.concluir();
+    await setImmediate();
+    assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
+    const chamadas = f.chamadas.length;
+    await f.botao('Pausar').onclick();
+    assert.equal(f.chamadas.length, chamadas);
+    assert.equal(aviso.textContent, avisoDeGravacao);
+    assert.equal(await f.ciclo.repetir(), true);
+    assert.equal(f.chamadas.length, chamadas + 1);
+    assert.equal(f.chamadas.at(-1).body, escuta);
+    assert.equal(f.ctx.confirmados.pendentes[cena.id].etapa, 'abertura');
+    assert.equal(f.estado.erro, undefined);
+    assert.equal(f.estado.rota.nome, 'cena');
+    assert.equal(aviso.textContent, avisoDeGravacao);
+    await f.botao('Pausar').onclick();
+    assert.equal(f.estado.rota.nome, 'inicio');
+    assert.equal(f.ciclo.ir('cena', cena.id), true);
+    assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
+    assert.equal(f.atual.ctx.confirmados.pendentes[cena.id].etapa, 'virada');
+  });
+}
+
+test('O aviso da pausa espera seu ACK mesmo que o reenvio confirme uma frase antes', async t => {
+  const f = await prepararPausa(t);
+  const antes = f.ctx.confirmados.pendentes[cena.id];
+  const espera = suspender(f);
+  const frase = f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id });
+  await espera.pronto;
+  const pausa = f.botao('Pausar').onclick();
+  espera.liberar(semServico());
+  assert.equal(await frase, false);
+  await pausa;
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  f.respostas.push(efetuar => efetuar(), semServico);
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.equal(f.ctx.confirmados.frases.length, 1);
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  const corpo = f.chamadas.at(-1).body;
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.chamadas.at(-1).body, corpo);
+  assert.equal(f.aviso.textContent, '');
+});
+
+test('Um passo com o mesmo instante de uma pausa já salva não toma o ACK de uma frase', async t => {
+  const f = await prepararPausa(t);
+  const antes = f.ctx.confirmados.pendentes[cena.id];
+  t.mock.method(Date, 'now', () => antes.quando);
+  f.respostas.push(semServico);
+  assert.equal(await f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }), false);
+  const chamadas = f.chamadas.length;
+  await f.botao('Pausar').onclick();
+  assert.equal(f.chamadas.length, chamadas);
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.ctx.confirmados.frases.length, 1);
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+});
+
+test('A tarefa atual não usa a confirmação de uma pausa de outra versão', async t => {
+  const f = await prepararPausa(t);
+  const dados = f.ctx.dados;
+  const outraVersao = { ...dados.pendentes[cena.id], versao: 2 };
+  f.respostas.push(semServico, semServico);
+  assert.equal(await f.ctx.salvar({ ...dados, pendentes: { ...dados.pendentes, [cena.id]: outraVersao } }), false);
+  await f.botao('Pausar').onclick();
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], outraVersao);
+  assert.equal(f.estado.rota.nome, 'cena');
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+});
+
+test('O reenvio global limpa o aviso da gravação de Ver a resposta e seguir', async t => {
+  const f = await abrirCena(t, 'abertura');
+  const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+  const falhou = Promise.withResolvers();
+  f.aoExibir(estado => { if (estado.erro?.repetivel) falhou.resolve(); });
+  f.respostas.push(semServico);
+  f.botao('Ver a resposta e seguir').onclick();
+  await falhou.promise;
+  await setImmediate();
+  assert.equal(aviso.textContent, avisoDeGravacao);
+  const corpo = f.chamadas.at(-1).body;
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.chamadas.at(-1).body, corpo);
+  assert.equal(f.ctx.confirmados.pendentes[cena.id].escuta, 'praticar');
+  assert.equal(aviso.textContent, '');
+});
+
+test('O reenvio do gabarito mantém o aviso de um resultado que ainda não entrou na fila', async t => {
+  const f = await abrirCena(t, 'abertura');
+  const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+  const falhou = Promise.withResolvers();
+  f.aoExibir(estado => { if (estado.erro?.repetivel) falhou.resolve(); });
+  f.respostas.push(semServico);
+  f.botao('Ver a resposta e seguir').onclick();
+  await falhou.promise;
+  await setImmediate();
+  f.botao('Encerrar conversa').onclick();
+  await setImmediate();
+  assert.equal(f.ctx.confirmados.pendentes[cena.id], undefined);
+  assert.equal(aviso.textContent, 'Ainda não foi salvo. Toque em Tentar salvar para concluir.');
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.ctx.confirmados.pendentes[cena.id].escuta, 'praticar');
+  assert.equal(f.ctx.confirmados.progresso, undefined);
+  assert.ok(f.botao('Tentar salvar'));
+  assert.equal(aviso.textContent, 'Ainda não foi salvo. Toque em Tentar salvar para concluir.');
+});
+
+test('Pausar exige que o ACK confirme o passo inteiro, mesmo quando o instante coincide', async t => {
+  const f = fixture(t, false, true);
+  await f.ciclo.iniciar();
+  assert.equal(f.ciclo.ir('cena', cena.id), true);
+  const ctx = f.atual.ctx;
+  const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+  f.respostas.push(semServico);
+  await f.raiz.querySelector('.guiada-pausar').onclick();
+  assert.equal(f.chamadas.at(-1).method, 'PUT');
+  const enviado = JSON.parse(f.chamadas.at(-1).body).dados.pendentes[cena.id];
+  assert.equal(ctx.confirmados.pendentes, undefined);
+  assert.equal(aviso.textContent, avisoDeGravacao);
+  f.respostas.push(async efetuar => {
+    const resposta = await (await efetuar()).json();
+    resposta.dados.pendentes[cena.id].etapa = 'virada';
+    return Response.json(resposta);
+  });
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.deepEqual(ctx.confirmados.pendentes[cena.id], { ...enviado, etapa: 'virada' });
+  assert.equal(f.estado.rota.nome, 'cena');
+  assert.equal(aviso.textContent, avisoDeGravacao);
 });
 
 test('Tentar salvar exige o resultado no ACK antes de confirmar', async t => {

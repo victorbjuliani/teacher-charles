@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { livre } from '../public/pratica.js';
 
-class Elemento {
+class Elemento extends EventTarget {
   constructor(doc, tag) {
+    super();
     this.ownerDocument = doc;
     this.tag = tag;
     this.filhos = [];

@@ -190,6 +190,54 @@ test('Aa usa o seletor de ajustes quando aberto e a preferência da conta nas de
   assert.deepEqual(f.registros.letra, [true]);
 });
 
+test('Escape fecha o menu aberto e devolve o foco ao acionador', () => {
+  const f = fixture();
+  const tecla = key => f.menu.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key }));
+  f.barra.ajuda.focus();
+  f.menu.open = true;
+  assert.equal(tecla('Enter'), true);
+  assert.equal(f.menu.open, true);
+  assert.equal(f.documento.activeElement, f.barra.ajuda);
+  assert.equal(tecla('Escape'), false);
+  assert.equal(f.menu.open, false);
+  assert.equal(f.documento.activeElement, f.menu.firstElementChild);
+  assert.equal(tecla('Escape'), true);
+});
+
+test('o menu fecha ao avançar ou voltar o foco para fora, preservando o destino', () => {
+  const f = fixture();
+  const destinos = [f.tituloFocalizavel(), f.elementos.letter];
+  for (const destino of destinos) {
+    f.menu.open = true;
+    f.barra.ajuda.focus();
+    f.documento.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: f.barra.ajuda }));
+    assert.equal(f.menu.open, true);
+    destino.focus();
+    f.documento.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: destino }));
+    assert.equal(f.menu.open, false);
+    assert.equal(f.documento.activeElement, destino);
+  }
+});
+
+test('o clique externo fecha o menu sem mover o foco e o clique interno respeita a navegação', () => {
+  const f = fixture();
+  const clique = alvo => f.documento.dispatchEvent(Object.defineProperty(new Event('click', { cancelable: true }), 'target', { value: alvo }));
+  f.menu.open = true;
+  f.barra.ajuda.focus();
+  f.permitir(false);
+  f.barra.ajuda.onclick();
+  assert.equal(clique(f.barra.ajuda), true);
+  assert.equal(f.menu.open, true);
+  assert.equal(clique(f.elementos.app), true);
+  assert.equal(f.menu.open, false);
+  assert.equal(f.documento.activeElement, f.barra.ajuda);
+  f.menu.open = true;
+  f.permitir(true);
+  f.barra.ajuda.onclick();
+  assert.equal(f.menu.open, false);
+  assert.equal(f.registros.ir.at(-1).nome, 'ajuda');
+});
+
 test('alertas globais ficam visíveis sem main e o menu fecha em navegação aceita ou expiração', async () => {
   const f = fixture();
   f.exibir({ rota: { nome: 'cena' } });
