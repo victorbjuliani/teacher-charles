@@ -3,6 +3,8 @@ import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { guiada } from '../public/guiada.js';
 import { resumir } from '../public/evolucao.js';
+import { cenas } from '../public/cenas.js';
+import { avaliar as avaliarCatalogo } from '../public/avaliar.js';
 
 class No extends EventTarget {
   constructor(tag, doc, texto = '') {
@@ -99,7 +101,7 @@ function avaliar(cena, etapa, texto) {
 }
 
 function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, catalogo = [cenaAtual], signal,
-  decidir, comCatalogo = true, persistidos = dados, conta = 'conta-sintetica' } = {}) {
+  decidir, comCatalogo = true, persistidos = dados, conta = 'conta-sintetica', avaliarResposta = avaliar } = {}) {
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
   const observadores = new Set();
@@ -125,7 +127,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     raiz, conta, cenas: comCatalogo ? catalogo : undefined, signal: signal ?? controle.signal, registrar,
     get dados() { return dados; },
     get confirmados() { return confirmados; },
-    avaliar(...args) { avaliacoes.push(args); return avaliar(...args); },
+    avaliar(...args) { avaliacoes.push(args); return avaliarResposta(...args); },
     resumir(...args) { agendas.push(args); return resumir(...args); },
     aoSair(fn) { politicaSair = fn; },
     aoConfirmarDados(fn) { quandoConfirmar = fn; },
@@ -401,8 +403,17 @@ test('pedido de repetição, alternativa e paráfrase não reconhecida ficam na 
   assert.equal(tela.marcado.textContent, 'Ouvir novamente');
   await tela.texto('Any other seats?');
   assert.match(tela.visivel, /escolher o lugar oferecido/);
+  assert.equal(tela.marcado.textContent, 'Você pode escolher o lugar oferecido.');
   await tela.texto('Please could you move me to somewhere less busy?');
-  assert.match(tela.visivel, /Falta dizer onde fica/);
+  assert.match(tela.visivel, /Não consegui reconhecer essa resposta\..*Peça um lugar no corredor\./);
+  assert.equal(tela.no('textarea').value, 'Please could you move me to somewhere less busy?');
+  assert.equal(tela.no('p', cena.tarefas.abertura), undefined);
+  await tela.texto('Could you say that again?');
+  tela.audios.at(-1).resolve(true);
+  await setImmediate();
+  assert.ok(tela.no('p', cena.tarefas.abertura));
+  assert.doesNotMatch(tela.visivel, /Não consegui reconhecer/);
+
   tela.clique('Continuar sem avaliação');
   await tela.tocar('Ouvir');
   await tela.texto(frases.virada);
@@ -415,6 +426,17 @@ test('pedido de repetição, alternativa e paráfrase não reconhecida ficam na 
   assert.match(tela.visivel, /O combinado ficou sem confirmação/);
   assert.match(tela.visivel, /Você pediu esclarecimento ou conferiu uma informação/);
   assert.doesNotMatch(tela.visivel, /lugar no corredor está confirmado/);
+});
+
+test('ensaiar depois de uma resposta não reconhecida volta a mostrar a instrução da etapa', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  await tela.texto('Please could you move me to somewhere less busy?');
+  assert.equal(tela.no('p', cena.tarefas.abertura), undefined);
+  tela.clique('Gravar minha resposta');
+  tela.vozes.at(-1).opcoes.aoEnsaio();
+  assert.ok(tela.no('p', cena.tarefas.abertura));
+  assert.match(tela.visivel, /Você praticou em voz alta/);
 });
 
 test('na voz, só confirmações explícitas entram na avaliação e etapas antigas são descartadas', async () => {
@@ -703,13 +725,13 @@ test('o desfecho espera a escrita confirmada e reage a um ACK recuperado sem nov
   const tela = fixture({ salvar: () => rede });
   await virar(tela);
   await tela.texto('A window seat in the back.');
-  assert.match(tela.visivel, /Faltou uma informação. Que detalhe você pode acrescentar/);
+  assert.match(tela.visivel, /Não consegui reconhecer essa resposta\..*Confirme a posição/);
   rede = false;
   await tela.texto(frases.confirmacao);
   assert.equal(tela.no('h1').textContent, 'Confirme o combinado');
   assert.doesNotMatch(tela.visivel, /Rever em|O lugar no corredor está confirmado/);
   assert.match(tela.visivel, /Ainda não foi salvo/);
-  assert.doesNotMatch(tela.visivel, /Faltou uma informação|Continuar sem avaliação|Escrever|Encerrar conversa/);
+  assert.doesNotMatch(tela.visivel, /Não consegui reconhecer|Continuar sem avaliação|Escrever|Encerrar conversa/);
   assert.equal(tela.no('textarea'), undefined);
   assert.ok(tela.no('button', 'Sair para meu plano'));
   const novos = tela.ctx.dados;
@@ -834,6 +856,205 @@ test('duas falas do exemplo usam o controle existente e fechar o apoio interromp
   await tela.tocar('Ouvir exemplo');
   assert.equal(tela.avisos.length, avisos);
   assert.ok(tela.no('button', 'Ouvir exemplo'));
+});
+
+function doCatalogo(id, opcoes = {}) {
+  const cenaAtual = cenas.find(cena => cena.id === id);
+  return fixture({ cenaAtual, catalogo: cenas, avaliarResposta: avaliarCatalogo, ...opcoes });
+}
+
+const modeloAbertoCafe = { en: 'I can meet on Friday at ten.', pt: 'Posso me encontrar com você na sexta às dez.' };
+const modeloViradaCafe = { en: 'Eleven works for me.', pt: 'Às onze dá para mim.' };
+const modeloConfirmacaoCafe = { en: 'See you Friday at eleven.', pt: 'Até sexta às onze.' };
+const modeloConfirmacaoHotel = { en: "I'll pick up my key at three.", pt: 'Vou pegar minha chave às três.' };
+
+async function abrirCafe(tela) {
+  await tela.tocar();
+  tela.clique('Sexta às dez');
+}
+
+test('o café mostra, traduz, toca e guarda o modelo da etapa em que a pessoa está', async () => {
+  const guardadas = [];
+  const tela = doCatalogo('cafe', { guardar: async frase => { guardadas.push(frase); return true; } });
+  assert.equal(tela.audios.length, 0);
+  await abrirCafe(tela);
+  assert.doesNotMatch(tela.visivel, /I can meet on Friday at ten|Eleven works for me|Às onze dá para mim/);
+  assert.equal(tela.no('summary', 'Ver exemplo de resposta').parent.open, false);
+  tela.alternar('Ver exemplo de resposta');
+  assert.equal(tela.no('p', modeloAbertoCafe.en).lang, 'en');
+  assert.equal(tela.no('p', modeloAbertoCafe.pt), undefined);
+  await tela.tocar('Ouvir exemplo');
+  assert.deepEqual(tela.audios.at(-1).args, [modeloAbertoCafe, false, '/audio/cenas/cafe-exemplo.mp3']);
+  await tela.texto('Friday at ten works for me.');
+  await tela.tocar('Ouvir');
+  assert.equal(tela.no('summary', 'Ver exemplo de resposta').parent.open, false);
+  tela.alternar('Ver exemplo de resposta');
+  assert.equal(tela.no('p', modeloViradaCafe.en).lang, 'en');
+  assert.equal(tela.no('p', modeloAbertoCafe.en), undefined);
+  assert.equal(tela.no('p', modeloViradaCafe.pt), undefined);
+  tela.alternar('Traduzir exemplo');
+  assert.ok(tela.no('p', modeloViradaCafe.pt));
+  const caixa = tela.no('summary', 'Ver exemplo de resposta').parent;
+  await [...caixa.nos()].find(no => no.tagName === 'button' && no.textContent === 'Guardar frase').click();
+  assert.deepEqual(guardadas, [{ ...modeloViradaCafe, origem: 'Vamos tomar um café?' }]);
+
+  const normal = tela.no('button', 'Ouvir exemplo');
+  const devagar = tela.no('button', 'Ouvir exemplo devagar');
+  const anterior = normal.click(), audioAnterior = tela.audios.at(-1);
+  assert.equal(tela.marcado, normal);
+  assert.equal(normal.textContent, 'Parar');
+  const lento = devagar.click();
+  assert.equal(tela.marcado, devagar);
+  assert.equal(devagar.textContent, 'Parar');
+  assert.equal(normal.textContent, 'Ouvir exemplo');
+  assert.equal(tela.parado, 1);
+  assert.deepEqual(audioAnterior.args, [modeloViradaCafe, false, '/audio/cenas/cafe-exemplo-virada.mp3']);
+  assert.deepEqual(tela.audios.at(-1).args, [modeloViradaCafe, true, '/audio/cenas/cafe-exemplo-virada.mp3']);
+  assert.ok(tela.no('button', 'Devagar'));
+  audioAnterior.reject(Error('retorno atrasado'));
+  await anterior;
+  assert.equal(devagar.textContent, 'Parar');
+  assert.deepEqual(tela.avisos, ['Frase guardada.']);
+  devagar.click();
+  assert.equal(tela.marcado, devagar);
+  assert.equal(devagar.textContent, 'Ouvir exemplo devagar');
+  assert.equal(tela.parado, 2);
+  tela.audios.at(-1).resolve(false);
+  await lento;
+  assert.deepEqual(tela.avisos, ['Frase guardada.']);
+  assert.ok(tela.no('p', modeloViradaCafe.en));
+
+  tela.clique('Encerrar conversa');
+  await setImmediate();
+  assert.equal(tela.no('h1').textContent, 'Fim da conversa');
+  tela.alternar('Ver exemplo de resposta');
+  assert.ok(tela.no('p', modeloViradaCafe.en));
+  assert.equal(tela.no('p', modeloConfirmacaoCafe.en), undefined);
+});
+
+test('pausa e retomada conservam apoio, primeira escuta e o exemplo da mudança do café', async () => {
+  const tela = doCatalogo('cafe');
+  await abrirCafe(tela);
+  tela.vozes.at(-1).opcoes.aoConfirmar('Friday at ten works for me.', 'fala');
+  await tela.tocar('Ouvir');
+  tela.alternar('Ver exemplo de resposta');
+  assert.equal(tela.ctx.confirmados.pendentes.cafe.apoio, true);
+  await tela.clique('Pausar');
+  assert.deepEqual(tela.rotas, [['inicio']]);
+
+  const retomada = doCatalogo('cafe', { dados: structuredClone(tela.ctx.confirmados) });
+  assert.equal(retomada.no('h1').textContent, 'Mudança de planos');
+  assert.equal(retomada.audios.length, 0);
+  await retomada.tocar('Ouvir');
+  assert.equal(retomada.no('summary', 'Ver exemplo de resposta').parent.open, false);
+  retomada.alternar('Ver exemplo de resposta');
+  assert.ok(retomada.no('p', modeloViradaCafe.en));
+  retomada.vozes.at(-1).opcoes.aoConfirmar(modeloViradaCafe.en, 'fala');
+  await retomada.tocar('Ouvir');
+  retomada.vozes.at(-1).opcoes.aoConfirmar(modeloConfirmacaoCafe.en, 'fala');
+  await setImmediate();
+
+  const [resultado] = retomada.ctx.confirmados.progresso;
+  assert.deepEqual([resultado.escuta, resultado.modo, resultado.resolveu, resultado.apoio, resultado.copia],
+    ['primeira', 'fala', true, true, false]);
+  const amanha = new Date(resultado.quando);
+  amanha.setDate(amanha.getDate() + 1);
+  assert.equal(resumir(retomada.ctx.confirmados, cenas, 'combinar').interacao, amanha.setHours(0, 0, 0, 0));
+});
+
+test('coincidir com um modelo posterior fechado mantém o crédito de fala independente', async () => {
+  const tela = doCatalogo('cafe');
+  await abrirCafe(tela);
+  tela.vozes.at(-1).opcoes.aoConfirmar('Friday at ten works for me.', 'fala');
+  await tela.tocar('Ouvir');
+  tela.vozes.at(-1).opcoes.aoConfirmar(modeloViradaCafe.en, 'fala');
+  await tela.tocar('Ouvir');
+  tela.vozes.at(-1).opcoes.aoConfirmar(modeloConfirmacaoCafe.en, 'fala');
+  await setImmediate();
+
+  const [resultado] = tela.ctx.confirmados.progresso;
+  assert.deepEqual([resultado.modo, resultado.resolveu, resultado.apoio, resultado.copia], ['fala', true, false, false]);
+  const daquiATresDias = new Date(resultado.quando);
+  daquiATresDias.setDate(daquiATresDias.getDate() + 3);
+  assert.equal(resumir(tela.ctx.confirmados, cenas, 'combinar').interacao, daquiATresDias.setHours(0, 0, 0, 0));
+
+  const escritas = tela.escritas.length;
+  assert.equal(tela.no('p', modeloConfirmacaoCafe.en), undefined);
+  tela.alternar('Ver exemplo de resposta');
+  assert.ok(tela.no('p', modeloConfirmacaoCafe.en));
+  assert.equal(tela.escritas.length, escritas);
+});
+
+test('ônibus orienta e foca o destino que falta na confirmação por escrita e por voz', async () => {
+  const tela = doCatalogo('onibus-centro', { dados: { preferencias: { ajuda: 'mais', grande: true } } });
+  await tela.tocar();
+  tela.clique('O seis');
+  await tela.texto('I want to go downtown.');
+  assert.equal(tela.marcado.textContent, 'Mudança de planos');
+  await tela.tocar('Ouvir');
+  const rascunho = "I'll take the number 8.";
+  await tela.texto(rascunho);
+  assert.equal(tela.marcado.textContent, 'Confirme o combinado');
+  await tela.tocar('Ouvir');
+  await tela.texto(rascunho);
+  const aviso = tela.no('p', 'Não consegui reconhecer essa resposta. Tente de novo. ' +
+    'Confirme o número do ônibus e para onde você vai.');
+  assert.ok(aviso);
+  assert.equal(tela.marcado.textContent, aviso.textContent);
+  assert.equal(aviso.tabIndex, -1);
+  assert.equal(tela.no('textarea').value, rascunho);
+
+  for (const modo of ['fala', 'editada']) {
+    tela.clique('Gravar minha resposta');
+    tela.vozes.at(-1).opcoes.aoConfirmar('The 6 bus downtown.', modo);
+    await setImmediate();
+    assert.equal(tela.marcado.textContent, aviso.textContent);
+    assert.equal(tela.no('textarea').value, rascunho);
+  }
+
+  await tela.texto("I'll take the number 8 to the city centre.");
+  assert.equal(tela.marcado.textContent, 'Você descobriu que hoje precisa pegar o ônibus oito para o centro.');
+  assert.equal(tela.ctx.confirmados.progresso[0].resolveu, true);
+});
+
+test('hotel esclarece a confirmação e o cartão de encerramento mantém o horário e a chave', async () => {
+  const guardadas = [];
+  const tela = doCatalogo('hotel', { guardar: async frase => { guardadas.push(frase); return true; } });
+  await tela.tocar();
+  tela.clique('Duas horas');
+  await tela.texto('I have a reservation under Ana Lima.');
+  await tela.tocar('Ouvir');
+  await tela.texto("I'll come back at three.");
+  await tela.tocar('Ouvir');
+  const resposta = "I'll come back when the room is ready.";
+  await tela.texto(resposta);
+  const instrucao = 'Confirme que horas você vai voltar e o que vai buscar.';
+  const nota = tela.no('p', `Não consegui reconhecer essa resposta. Tente de novo. ${instrucao}`);
+  assert.equal(nota.getAttribute('role'), 'status');
+  assert.equal(tela.no('p', instrucao), undefined);
+  assert.equal(tela.no('textarea').value, resposta);
+  assert.ok(tela.no('button', 'Continuar sem avaliação'));
+  tela.clique('Gravar minha resposta');
+  await setImmediate();
+  assert.equal(tela.no('button', 'Continuar sem avaliação'), undefined);
+  assert.equal(nota.visivel, true);
+  tela.vozes.at(-1).opcoes.aoEscrever();
+  await setImmediate();
+  assert.equal(tela.no('textarea').value, resposta);
+  tela.clique('Encerrar conversa');
+  await setImmediate();
+  assert.equal(tela.no('h1').textContent, 'Fim da conversa');
+  const escritas = tela.escritas.length;
+  assert.equal(tela.no('p', modeloConfirmacaoHotel.en), undefined);
+  tela.alternar('Ver exemplo de resposta');
+  tela.alternar('Traduzir exemplo');
+  assert.equal(tela.no('p', modeloConfirmacaoHotel.en).lang, 'en');
+  assert.ok(tela.no('p', modeloConfirmacaoHotel.pt));
+  await tela.tocar('Ouvir exemplo devagar');
+  assert.deepEqual(tela.audios.at(-1).args, [modeloConfirmacaoHotel, true, '/audio/cenas/hotel-exemplo-confirmacao.mp3']);
+  await tela.clique('Guardar frase');
+  assert.deepEqual(guardadas, [{ ...modeloConfirmacaoHotel, origem: 'Chegada ao hotel' }]);
+  assert.equal(tela.escritas.length, escritas);
 });
 
 test('rascunho vazio mantém o foco e transcrição inválida não muda de etapa nem salva', async () => {
@@ -1507,6 +1728,7 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   tela.clique('Gravar meu ensaio');
   const audios = tela.audios.length;
   tela.clique('Ouvir exemplo');
+  tela.clique('Ouvir exemplo devagar');
   tela.clique('Ouvir trecho');
   assert.equal(tela.audios.length, audios);
   assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o trecho/);

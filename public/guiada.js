@@ -1,5 +1,6 @@
 import { orientacoesGuiadas } from './apoio.js';
 import { montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
+import { exemploDaEtapa } from './exemplos.js';
 import { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } from './guiada-evidencia.js';
 
 const notasEscuta = {
@@ -26,7 +27,7 @@ export function guiada(ctx, cena) {
   const orientacoes = orientacoesGuiadas(dadosConfirmados, cena, cenas);
   let estado = iniciarGuiada(dadosConfirmados, cena, { cenas, inedita });
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
-  let acertou, nota, erroAudio, prosseguir, confirmado, salvando, pausando;
+  let acertou, nota, tarefa, erroAudio, prosseguir, confirmado, salvando, pausando;
   let observacaoOral, retornoOral;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
@@ -117,8 +118,10 @@ export function guiada(ctx, cena) {
       atualizarEscuta();
       if (parte === 'abertura') void salvar();
     }
-    const arquivo = `/audio/cenas/${cena.id}-${parte}.mp3`;
-    const completo = await ctx.falar(cena[parte], lento, arquivo).catch(() => false);
+    const { frase, arquivo } = falaDaCena
+      ? { frase: cena[parte], arquivo: `/audio/cenas/${cena.id}-${parte}.mp3` }
+      : exemploDaEtapa(cena, estado.etapa);
+    const completo = await ctx.falar(frase, lento, arquivo).catch(() => false);
     if (tocador?.token !== token) return;
     controle.textContent = falaDaCena && completo && !lento ? 'Ouvir novamente' : tocador.rotulo;
     tocador = null;
@@ -163,10 +166,11 @@ export function guiada(ctx, cena) {
     pai.append(caixa);
   }
   function exemplo(pai) {
-    const frase = cena.exemplo;
+    const { frase } = exemploDaEtapa(cena, estado.etapa);
     apoio(pai, 'Ver exemplo de resposta', 'exemplo', caixa => {
       caixa.append(ingles('p', frase.en), acoes(
         botao('Ouvir exemplo', no => reproduzir(no, 'exemplo'), 'apoio'),
+        botao('Ouvir exemplo devagar', no => reproduzir(no, 'exemplo', true), 'apoio'),
         botao('Guardar frase', no => guardar(frase, no))
       ));
       apoio(caixa, 'Traduzir exemplo', 'exemplo', traduzir => traduzir.append(criar('p', frase.pt)));
@@ -229,7 +233,7 @@ export function guiada(ctx, cena) {
       aoEnsaio: () => {
         if (vez !== atual) return;
         aplicar('ensaio');
-        nota.textContent = 'Você praticou em voz alta. Pode repetir ou continuar sem avaliação.';
+        mostrarNota('Você praticou em voz alta. Pode repetir ou continuar sem avaliação.');
         opcoes.hidden = false;
         resposta.querySelector('.guiada-praticar').focus();
       },
@@ -242,6 +246,10 @@ export function guiada(ctx, cena) {
     parar();
     opcoes.hidden = editor.hidden = false;
     campo.focus();
+  }
+  function mostrarNota(texto = '') {
+    nota.textContent = texto;
+    tarefa.hidden = texto.includes(tarefa.textContent);
   }
   function responder(etapa, tipo, campos, pronuncia) {
     if (gravador?.pendente()) return;
@@ -265,20 +273,25 @@ export function guiada(ctx, cena) {
         tentar.focus();
       } else montar();
     } else if (estado.feedback.estado === 'repetir') {
-      nota.textContent = '';
+      mostrarNota();
       const controle = painel.querySelector('.guiada-cena').querySelector('.principal');
       controle.focus();
       void reproduzir(controle, etapa);
       if (etapa === 'abertura') return;
-    } else nota.textContent = estado.feedback.feedback === cena.tarefas[etapa]
-      ? 'Faltou uma informação. Que detalhe você pode acrescentar?'
-      : estado.feedback.feedback;
+    } else {
+      mostrarNota(estado.feedback.estado === 'esclarecer'
+        ? `Não consegui reconhecer essa resposta. Tente de novo. ${cena.tarefas[etapa]}`
+        : estado.feedback.feedback);
+      foco(nota);
+    }
     void salvar();
   }
   function prepararResposta(etapa) {
     resposta = criar('section', '', 'guiada-turno papel');
     const titulo = criar('h2', 'Sua vez');
-    nota = status('', estado.feedback?.feedback);
+    tarefa = criar('p', cena.tarefas[etapa]);
+    nota = status();
+    mostrarNota(estado.feedback?.feedback);
     voz = criar('div');
     const campoRotulado = criar('label', 'Sua resposta em inglês');
     campo = Object.assign(ingles('textarea', ''), { rows: 3, maxLength: 600 });
@@ -290,7 +303,7 @@ export function guiada(ctx, cena) {
     }, 'principal'));
     const continuar = botao('Continuar sem avaliação', () => responder(etapa, 'praticar'), 'guiada-praticar simples');
     opcoes = criar('div');
-    opcoes.append(botao('Escrever', escrever, 'apoio'), editor, nota, continuar);
+    opcoes.append(botao('Escrever', escrever, 'apoio'), editor, continuar);
     orientar(opcoes, 'Ajuda para responder', orientacoes.resposta);
     apoio(opcoes, 'Ver pista', 'pista', caixa => {
       const linha = criar('p');
@@ -299,7 +312,7 @@ export function guiada(ctx, cena) {
     });
     exemplo(opcoes);
     opcoes.append(botao('Encerrar conversa', () => responder(etapa, 'encerrar')));
-    resposta.append(titulo, criar('p', cena.tarefas[etapa]), voz, opcoes);
+    resposta.append(titulo, tarefa, nota, voz, opcoes);
   }
   function montar() {
     const { etapa } = estado, fala = cena[etapa];
