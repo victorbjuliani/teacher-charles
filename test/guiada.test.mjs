@@ -1086,6 +1086,10 @@ const orientacaoInicial = {
   escuta: 'Toque no botão de ouvir. Use Devagar se quiser mais tempo para acompanhar a fala.',
   resposta: 'Se gravar, confira a transcrição antes de responder. Você também pode escrever.'
 };
+const orientacaoIndependente = {
+  escuta: 'Antes de ouvir, pense em qual informação a pergunta pede.',
+  resposta: 'Leia a tarefa e responda em suas palavras.'
+};
 const orientacaoRitmo = 'Ouça com atenção ao detalhe que você precisa entender para responder.';
 const orientacaoLeitura = 'Se faltar um detalhe depois de ouvir, confira esse trecho em Ver texto.';
 const orientacaoModelo = 'Diga primeiro o que quer pedir ou confirmar. Se abrir o exemplo, adapte a frase à sua resposta.';
@@ -1138,10 +1142,12 @@ test('escuta e resposta recebem orientação automática só no eixo apoiado', a
     assert.equal(Boolean(tela.no('p', orientacaoRitmo)), escutaEsperada === orientacaoRitmo);
     assert.equal(Boolean(tela.no('p', orientacaoLeitura)), escutaEsperada === orientacaoLeitura);
     assert.equal(tela.no('p', orientacaoInicial.escuta), undefined);
+    assert.equal(tela.no('p', orientacaoIndependente.escuta), undefined);
     assert.equal(tela.no('summary', ajudaEscuta), undefined);
     await abrir(tela);
     assert.equal(Boolean(tela.no('p', orientacaoModelo)), respostaEsperada === orientacaoModelo);
     assert.equal(tela.no('p', orientacaoInicial.resposta), undefined);
+    assert.equal(tela.no('p', orientacaoIndependente.resposta), undefined);
     assert.equal(tela.no('summary', ajudaResposta), undefined);
   }
 });
@@ -1149,6 +1155,7 @@ test('escuta e resposta recebem orientação automática só no eixo apoiado', a
 test('orientação a pedido usa o histórico e preserva foco, áudio, rascunho e evidência', async () => {
   const tela = fixture({ dados: { progresso: [progresso({ escuta: 'repetida', apoio: true })] } });
   const escuta = tela.no('summary', ajudaEscuta);
+  assert.ok(escuta);
   assert.equal(tela.no('p', orientacaoRitmo), undefined);
   const espera = tela.clique('Ouvir o Charles');
   const escritas = tela.escritas.length;
@@ -1183,10 +1190,10 @@ test('orientação a pedido usa o histórico e preserva foco, áudio, rascunho e
 
   const independente = fixture({ dados: { progresso: [progresso()] } });
   independente.alternar(ajudaEscuta);
-  assert.ok(independente.no('p', 'Antes de ouvir, pense em qual informação a pergunta pede.'));
+  assert.ok(independente.no('p', orientacaoIndependente.escuta));
   await abrir(independente);
   independente.alternar(ajudaResposta);
-  assert.ok(independente.no('p', 'Leia a tarefa e responda em suas palavras.'));
+  assert.ok(independente.no('p', orientacaoIndependente.resposta));
 });
 
 test('cada eixo usa o resultado aplicável mais recente, de preferência na própria habilidade', async () => {
