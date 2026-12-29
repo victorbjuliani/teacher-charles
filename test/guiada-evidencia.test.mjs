@@ -203,6 +203,21 @@ for (const pausar of [false, true]) {
   });
 }
 
+test('pausa após recuperar o áudio conserva a escolha errada e permite acertar pelo texto', () => {
+  const falhou = fecharSom(som(abrir(), 1), 1, 'falha');
+  const errou = marcar(acao(falhou, 'texto'), 0);
+  const recuperou = fecharSom(som(errou, 2), 2);
+  const dados = JSON.parse(JSON.stringify(salvarPendenciaGuiada({}, recuperou, agora)));
+  const retomou = abrir(dados);
+  assert.equal(marcar(acao(recuperou, 'texto')).escuta, 'texto');
+  assert.equal(marcar(acao(retomou, 'texto')).escuta, 'texto');
+  assert.deepEqual([retomou.escuta, retomou.acertou], ['praticar', false]);
+  assert.equal(retomou.podeResponderEscuta, false);
+  assert.equal(retomou.audio, null);
+  assert.equal(retomou.ritmoOuvido, null);
+  assert.equal(finalizar(retomou).resultado.escuta, 'praticar');
+});
+
 test('erro ao ouvir continua aberto quando o áudio falha na retomada', () => {
   const errou = marcar(fecharSom(som(abrir(), 1), 1), 0);
   assert.deepEqual([errou.acertou, errou.escuta], [false, 'praticar']);

@@ -70,7 +70,7 @@ test('a conta aceita a pendência da guiada e registra uma única conclusão ap�
 });
 
 test('o Worker aceita a retentativa após salvar uma escolha errada com falha no áudio', async t => {
-  const { inicial: { dados, revisao }, gravar } = await abrirConta(t);
+  const { conta, inicial: { dados, revisao }, gravar } = await abrirConta(t);
   const quando = 1798484400000;
   const cena = { id: 'retentativa-sintetica', versao: 1, escuta: { opcoes: ['Dois', 'Três'], correta: 0 } };
   const ouvir = (estado, token, resultado) => transitarGuiada(
@@ -85,6 +85,13 @@ test('o Worker aceita a retentativa após salvar uma escolha errada com falha no
   const ouviu = ouvir(retomou, 'segundo', 'completo');
   assert.equal(ouviu.podeResponderEscuta, true);
   assert.equal(transitarGuiada(ouviu, { tipo: 'escuta', opcao: 0 }).escuta, 'texto');
+
+  await gravar(salvarPendenciaGuiada(pausa.dados, ouviu, quando + 1), pausa.revisao);
+  const depois = await (await conta()).json();
+  const recuperada = iniciarGuiada(depois.dados, cena);
+  assert.deepEqual([recuperada.escuta, recuperada.acertou], ['praticar', false]);
+  const leu = transitarGuiada(recuperada, { tipo: 'texto' });
+  assert.equal(transitarGuiada(leu, { tipo: 'escuta', opcao: 0 }).escuta, 'texto');
 });
 
 test('pausa cabe no envelope PUT de 128 KiB e recusa um byte a mais antes do envio', async t => {

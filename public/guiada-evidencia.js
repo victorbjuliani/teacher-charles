@@ -72,9 +72,11 @@ function terminarAudio(estado, { token, resultado }) {
   const seguinte = { ...estado, audio: { ...audio, situacao: resultado } };
   if (!escutaAberta(estado)) return seguinte;
   if (resultado === 'completo') {
+    let escuta = estado.escuta;
+    if (escuta === 'falha') escuta = estado.acertou === false ? 'praticar' : 'pendente';
     return {
       ...seguinte,
-      escuta: estado.escuta === 'falha' ? 'pendente' : estado.escuta,
+      escuta,
       ritmoOuvido: audio.lento ? 'lento' : 'normal',
       escutaDisponivel: true
     };
