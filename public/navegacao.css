@@ -32,6 +32,11 @@
   padding: .4rem;
 }
 .charles-app .menu-paginas button { justify-content: flex-start; text-align: start; }
+.charles-app main details > summary {
+  inline-size: fit-content;
+  padding-block: max(.375rem, calc((44px - 1lh) / 2));
+  border-radius: .5rem;
+}
 
 .charles-app :is(button, a, summary):where(:not(:disabled, [aria-disabled="true"])):active {
   box-shadow: inset 0 0 0 2px currentColor;
@@ -86,6 +91,7 @@
 .charles-app .pratica { padding-inline: min(4vw, 1.5rem); padding-block: 1rem; }
 .charles-app .pratica-orador { margin-top: .75rem; color: var(--rust); font-weight: 800; }
 .charles-app .pratica-orador + p { margin: .25rem 0 .65rem; }
+.charles-app .pratica-orador + p + .acoes { margin-block-end: .25rem; }
 .charles-app :is(.pratica-orador + p, .guiada-cena > .papel > p[lang="en"]) {
   font: 650 1.4em/1.28 Fraunces, Georgia, serif;
   max-inline-size: 48ch;
@@ -128,6 +134,7 @@
 }
 .charles-app .pratica-aviso dt { font-weight: 800; }
 .charles-app .pratica-aviso dd { margin: 0; }
+.charles-app .pratica-aviso details > p + p { margin-block-start: .5rem; }
 @container charles (max-width: 34rem) {
   .charles-app .pratica-aviso dl { display: block; }
   .charles-app .pratica-aviso dd + dt { margin-block-start: .75rem; }
