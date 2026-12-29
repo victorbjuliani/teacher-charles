@@ -6,19 +6,19 @@ O plano acompanha seis habilidades em 24 situações. O progresso distingue escu
 
 ## Executar localmente
 
-Use Node.js 24 com `node:sqlite` e Bash. O projeto dispensa instalação de pacotes. Na raiz do checkout:
+Use Node.js 24 com `node:sqlite` e Bash. O projeto dispensa instalação de pacotes. Execute na raiz do checkout.
 
 ```sh
 node scripts/preview.mjs
 ```
 
-A prévia gera o pacote e abre `http://127.0.0.1:4173/`. Passe outra porta como primeiro argumento se precisar. No mesmo navegador, use os endereços abaixo para escolher a conta de teste:
+A prévia gera o pacote e serve `http://127.0.0.1:4173/`. Passe outra porta como primeiro argumento se precisar. Para escolher a conta de teste, abra uma das rotas abaixo no navegador.
 
 - `/__preview/conta/dona` para a conta com revisão dos registros antigos.
 - `/__preview/conta/aluna` para a segunda conta, sem acesso ao legado.
 - `/__preview/conta/sair` para encerrar a sessão de teste.
 
-As duas contas são sintéticas. A prévia usa SQLite em memória, aplica as migrações do pacote e perde os dados ao encerrar o processo. O comando abre só em loopback e deixa a transcrição e a prática livre com IA desligadas. Use a escrita e o áudio do catálogo para experimentar Meu plano. Para repetir os fluxos de IA com respostas simuladas, rode os testes.
+As duas contas são sintéticas. A prévia usa SQLite em memória, aplica as migrações do pacote e perde os dados ao encerrar o processo. A prévia só aceita conexões em loopback e deixa a transcrição e a prática livre com IA desligadas. Use a escrita e o áudio do catálogo para experimentar Meu plano. Para repetir os fluxos de IA com respostas simuladas, rode os testes.
 
 ## Configurar a instalação privada
 
@@ -65,7 +65,7 @@ Na variante de teste, `/verificar.html` mostra o aviso e oferece um envio sinté
 3. Sirva a versão anterior sobre a mesma base de teste. Confira a leitura e a retomada, mude uma preferência e exclua os dados dessa conta. A versão anterior precisa aceitar o campo opcional `ensaiou` tanto nas pendências quanto no progresso. Se a leitura funcionar mas um salvamento retornar 400, interrompa a reversão e escolha uma versão compatível.
 4. Volte ao artefato candidato usando a mesma base. Confirme que a conta excluída permanece vazia, o legado não volta a ser proposto e os dados da outra conta continuam disponíveis. Registre quais artefatos e migrações foram usados.
 
-Em uma reversão real, preserve a base vigente e os registros de exclusão e de reserva. Uma cópia antiga da base pode reintroduzir dados já apagados ou esquecer reservas de IA. Se for preciso restaurar um backup anterior, mantenha os serviços desligados enquanto a operação reconcilia essas mudanças. A prova com SQLite local verifica a sequência do aplicativo. A reversão da hospedagem e a recuperação de D1 devem ser verificadas no ambiente privado isolado.
+Em uma reversão real, preserve a base vigente e os registros de exclusão e de reserva. Uma cópia antiga da base pode reintroduzir dados já apagados ou esquecer reservas de IA. Se for preciso restaurar um backup anterior, mantenha os serviços desligados enquanto a operação reconcilia essas mudanças. A prova automatizada confere a exclusão ao reiniciar o mesmo Worker em SQLite. Para verificar a troca entre versões e a recuperação de D1, execute o roteiro acima em uma instalação privada isolada.
 
 ## Verificação da candidata
 
@@ -76,14 +76,14 @@ bash scripts/build.sh
 node scripts/validate-artifact.mjs
 ```
 
-A suíte usa dados sintéticos e respostas simuladas para os provedores. Os testes de aceitação usam o Worker gerado pelo build, as migrações incluídas e os módulos JavaScript servidos por ele. Os resultados abaixo se referem à prova local automatizada. Registre o resultado do navegador e do aparelho junto à revisão da candidata.
+A suíte usa dados sintéticos e respostas simuladas para os provedores. Os testes de aceitação usam o Worker gerado pelo build, as migrações incluídas e os módulos JavaScript servidos por ele. A tabela registra a prova local automatizada. Na instalação candidata, registre a versão e os resultados do navegador, do aparelho e dos serviços que forem testados.
 
-| Critério | Resultado da prova local | Verificação pendente |
+| Critério | Resultado da prova local | Verificar na instalação candidata |
 | --- | --- | --- |
-| Conteúdo e tarefa | Passou. Abertura, mudança e confirmação do aeroporto aceitam paráfrases testadas, pedem esclarecimento para dado ausente ou contraditório e distinguem pedido de repetição e cópia. A revisão usa outra situação. | Revisão bilíngue completa por habilidade e observação de uso independente. |
-| Escuta, caderno e progresso | Passou. O pacote entrega os 96 áudios das cenas e os 27 legados. A prova salva e relê uma frase, recupera a pausa após falha, distingue escuta repetida e interação bem-sucedida e confere as datas após retornar. | Qualidade audível, caderno e navegação no aparelho. |
+| Conteúdo e tarefa | O avaliador aceitou os 72 exemplos em inglês nas etapas correspondentes. As traduções em português não avançaram. No aeroporto, a prova cobre paráfrases, omissão, contradição, pedido de repetição e cópia. Na revisão do ônibus, a confirmação exige o destino junto ao número da linha. | Revisão bilíngue por habilidade e observação do uso independente. |
+| Escuta, caderno e progresso | O Worker serviu os 144 MP3 das cenas (três falas e três exemplos por situação) e os 27 legados com os mesmos bytes dos arquivos do projeto. A prova também conferiu a leitura de um trecho e a rejeição de um intervalo fora de um MP3. Verificou a gravação de uma frase, a retomada após falha e as datas de revisão após retornar. | Ouvir as gravações nos dois ritmos, conferir se correspondem ao texto e testar o uso do caderno no aparelho. |
 | Voz, prática livre e custo | Passou com simulação. WAV sintético, transcrição útil e vazia, contexto de seis respostas, falha de faturamento, novo bloco, aviso vigente, duplicata e teto entre contas. | Captura física, ruído, qualidade da transcrição real, voz audível e uso continuado. |
-| Acesso, continuidade e reversão | Passou no Worker e SQLite. Sessão ausente, troca de conta, exportação, exclusão persistente após reinício e bloqueio de nova importação do legado. | Convite privado, uso sem permissão de edição, retorno em outro aparelho e reversão entre versões com D1. |
+| Acesso, continuidade e reversão | Passou no Worker e SQLite. Sessão ausente, troca de conta, exportação, exclusão persistente após reinício e bloqueio de nova importação do legado. | Acesso da conta convidada sem permissão de edição, retorno em outro aparelho e reversão entre versões com D1. |
 | Empacotamento e acessibilidade | Passou para as referências de estilos, fontes, imagens e scripts. O pacote habitual exclui páginas de QA e arquivos de configuração privada. | Inspeção visual e comportamento com teclado, foco, leitor de tela, contraste e texto ampliado. |
 
 ### Roteiro no aparelho
@@ -91,6 +91,7 @@ A suíte usa dados sintéticos e respostas simuladas para os provedores. Os test
 - No Android com Chrome, entre com uma conta de teste autorizada. Confira que ela só tem acesso de uso. A prévia móvel em computador serve para conferir o layout. Registre separadamente o resultado no aparelho físico.
 - Sem indicar onde tocar, observe se a pessoa escolhe uma conversa, ajusta **Aa**, ouve, pede ajuda e resolve ou pausa a tarefa. Bloqueie o microfone em uma tentativa e confira a opção de escrever. Na tentativa com voz, observe se distingue ensaiar, autorizar a transcrição e confirmar o texto.
 - Use uma gravação sintética com ruído e números. Confirme a leitura do aviso, a transcrição, a resposta audível da prática livre e a continuação após a sexta resposta. Confira a alternativa guiada quando o professor estiver indisponível.
+- Abra **Ver exemplo de resposta** em cada etapa de uma situação e confira se a frase acompanha a mudança da tarefa. Teste **Ouvir exemplo** e **Ouvir exemplo devagar**.
 - Confirme que é possível guardar, ouvir, usar e retirar uma frase. Anote se a pessoa encontra o aviso de falha e consegue salvar novamente. Volte em outro dia e confira a retomada e a sugestão de uma situação diferente. Alterne as contas de teste no mesmo navegador e confira o isolamento.
 - Confira largura de 320 e 390 px, rotação, teclado aberto e letra grande. Em tela maior, teste teclado, ampliação a 200% e leitor de tela com os idiomas das falas. Registre se as ações continuam legíveis e alcançáveis, se o foco acompanha a navegação e se há sobreposição com o áudio.
 

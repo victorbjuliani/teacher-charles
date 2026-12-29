@@ -23,7 +23,7 @@ export async function empacotarParaAceite(t) {
   const dist = join(copia, 'dist');
   const entrada = join(dist, 'server/index.js');
   const { default: worker } = await import(pathToFileURL(entrada).href);
-  const modulos = ['avaliar', 'cenas', 'evolucao', 'guiada-evidencia', 'legado', 'sessao', 'wav'];
+  const modulos = ['avaliar', 'cenas', 'evolucao', 'exemplos', 'guiada-evidencia', 'legado', 'sessao', 'wav'];
   for (const nome of modulos) {
     const resposta = await worker.fetch(new Request(origem + '/' + nome + '.js'), {});
     assert.equal(resposta.status, 200, nome);

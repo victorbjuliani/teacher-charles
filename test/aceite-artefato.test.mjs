@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { cenas as cenasDoProjeto } from '../public/cenas.js';
+import { exemploDaEtapa as exemploDoProjeto } from '../public/exemplos.js';
 import { avisoPratica, avisoTranscricao, configurarFixture, modeloCharles } from './servicos-fixture.mjs';
 import { empacotarParaAceite } from './support/artefato-aceite.mjs';
 
@@ -22,6 +24,8 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
   t.after(() => assert.equal(saidasInesperadas.length, 0));
   const pacote = await empacotarParaAceite(t);
   const { cenas, habilidades } = await pacote.modulo('cenas');
+  const { avaliar } = await pacote.modulo('avaliar');
+  const { exemploDaEtapa } = await pacote.modulo('exemplos');
 
   await t.test('serve as referências do site e o acervo sem expor arquivos de operação', async t => {
     const { requisitar } = pacote.abrir(t);
@@ -37,6 +41,8 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
     };
     const segredo = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-ant-|sk-proj-|sk-svcacct-|sk-)[A-Za-z0-9_-]{24,}/;
 
+    const lerAudio = caminho => readFileSync(new URL('../public' + caminho, import.meta.url));
+
     async function conferir(caminho) {
       if (servidos.has(caminho)) return;
       servidos.add(caminho);
@@ -46,6 +52,9 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
       assert.equal(resposta.headers.get('content-type')?.split(';')[0], tipos[extensao], caminho);
       const bytes = Buffer.from(await resposta.arrayBuffer());
       assert.ok(bytes.length > 0, caminho);
+      if (extensao === 'mp3') {
+        assert.ok(bytes.equals(lerAudio(caminho)), caminho + ' difere do MP3 no projeto');
+      }
       const texto = bytes.toString();
       assert.equal(segredo.test(texto), false, caminho);
       if (!Object.hasOwn(referencias, extensao)) return;
@@ -63,18 +72,33 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
     }
     assert.equal(habilidades.length, 6);
     assert.equal(cenas.length, 24);
+    assert.deepEqual(cenas, cenasDoProjeto);
     for (const cena of cenas) {
-      for (const parte of ['abertura', 'virada', 'confirmacao', 'exemplo']) {
-        await conferir('/audio/cenas/' + cena.id + '-' + parte + '.mp3');
+      const prefixo = '/audio/cenas/' + cena.id + '-';
+      for (const etapa of ['abertura', 'virada', 'confirmacao']) {
+        await conferir(prefixo + etapa + '.mp3');
+        const { frase, arquivo } = exemploDaEtapa(cena, etapa);
+        const parte = etapa === 'abertura' ? 'exemplo' : 'exemplo-' + etapa;
+        const contexto = cena.id + '/' + etapa;
+        assert.equal(arquivo, prefixo + parte + '.mp3', contexto);
+        assert.deepEqual(frase, exemploDoProjeto(cena, etapa).frase, contexto);
+        assert.equal(avaliar(cena, etapa, frase.en).estado, 'avancar', contexto + ' em inglês');
+        assert.notEqual(avaliar(cena, etapa, frase.pt).estado, 'avancar', contexto + ' em português');
+        await conferir(arquivo);
       }
     }
     for (const arquivo of Array.from({ length: 27 }, (_, n) => '/audio/' + n + '.mp3')) {
       await conferir(arquivo);
     }
-    const trecho = await requisitar('/audio/cenas/aeroporto-abertura.mp3', { headers: { range: 'bytes=0-9' } });
+    const caminho = '/audio/cenas/cafe-exemplo-virada.mp3';
+    const original = lerAudio(caminho);
+    const trecho = await requisitar(caminho, { headers: { range: 'bytes=32-63' } });
     assert.equal(trecho.status, 206);
-    assert.match(trecho.headers.get('content-range'), /^bytes 0-9\/\d+$/);
-    assert.equal((await trecho.arrayBuffer()).byteLength, 10);
+    assert.equal(trecho.headers.get('content-range'), 'bytes 32-63/' + original.length);
+    assert.deepEqual(Buffer.from(await trecho.arrayBuffer()), original.subarray(32, 64));
+    const fora = await requisitar(caminho, { headers: { range: 'bytes=' + original.length + '-' } });
+    assert.equal(fora.status, 416);
+    assert.equal(fora.headers.get('content-range'), 'bytes */' + original.length);
 
     const arquivos = readdirSync(pacote.dist, { recursive: true, withFileTypes: true })
       .filter(item => item.isFile()).map(item => join(item.parentPath, item.name));
@@ -92,7 +116,6 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
   await t.test('retoma a tarefa e a revisão por conta e mantém a exclusão após reiniciar o Worker', async t => {
     const base = pacote.abrir(t);
     const { abrirSessao } = await pacote.modulo('sessao');
-    const { avaliar } = await pacote.modulo('avaliar');
     const { recomendar, resumir } = await pacote.modulo('evolucao');
     const { aplicarLegado, lerLegado } = await pacote.modulo('legado');
     const { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } =
@@ -223,10 +246,17 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
     assert.equal(revisao.cena.id, 'onibus-centro');
     const nova = ouvir(iniciarGuiada(aposTarefa, revisao.cena, { cenas }), 'som-3', 'completo');
     let etapa = transitarGuiada(nova, { tipo: 'escuta', opcao: 0 });
-    for (const texto of ['I would like to go downtown.', 'I’ll catch the number eight.', 'Bus 8 downtown.']) {
+    for (const texto of ['I would like to go downtown.', 'I’ll catch the number eight.']) {
       etapa = responder(etapa, texto, dia(13));
     }
-    assert.equal(await outroDia.salvar(registrarGuiada(aposTarefa, etapa, { cenas })), true);
+    assert.equal(etapa.etapa, 'confirmacao');
+    const semDestino = responder(etapa, "I'll take the 8 bus.", dia(13));
+    assert.equal(semDestino.etapa, 'confirmacao');
+    assert.equal(semDestino.feedback.estado, 'esclarecer');
+    assert.equal(semDestino.resultado, null);
+    const comDestino = responder(semDestino, "I'll take the 8 bus downtown.", dia(13));
+    assert.equal(comDestino.resultado?.resolveu, true);
+    assert.equal(await outroDia.salvar(registrarGuiada(aposTarefa, comDestino, { cenas })), true);
     const revisada = resumir((await ler('dona')).dados, cenas, 'transporte', dia(13));
     assert.deepEqual([revisada.escuta, revisada.interacao, revisada.autonomia, revisada.total],
       [dia(16), dia(20), true, 2]);
