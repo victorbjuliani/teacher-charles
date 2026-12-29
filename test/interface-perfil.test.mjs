@@ -751,13 +751,14 @@ async function sessaoComAckAtrasado(t, dados) {
     }
     return resposta;
   });
-  const sessao = await abrirSessao({
+  const eventos = {
     aoMudar(motivo) {
       if (!motivo) pagina?.confirmar(JSON.parse(sessao.exportar()));
     },
     aoErro: mensagem => assert.fail(mensagem),
     aoExpirar: () => assert.fail('Sessão sintética expirou')
-  });
+  };
+  let sessao = await abrirSessao(eventos);
   t.after(() => {
     pagina?.desmontar();
     sessao.fechar();
@@ -766,7 +767,13 @@ async function sessaoComAckAtrasado(t, dados) {
   assert.equal(await sessao.salvar(dados), true);
 
   return {
-    sessao,
+    get sessao() { return sessao; },
+    async reabrirSessao() {
+      pagina?.desmontar();
+      pagina = undefined;
+      sessao.fechar();
+      sessao = await abrirSessao(eventos);
+    },
     abrir(tela, opcoes) {
       pagina?.desmontar();
       pagina = ambiente(undefined, opcoes);
@@ -987,26 +994,38 @@ test('o CSS esconde estados vazios e mostra os avisos de salvamento e falha de �
   assert.equal(ocultoPeloCss(gravando), false);
 });
 
-test('desfazer duas retiradas conserva a ordem que a pessoa vê mesmo após reabrir', async t => {
-  const terceira = { id: 'c', en: 'The window is open.' };
-  const inicial = { frases: [primeira, segunda, terceira] };
-  const fluxo = await sessaoComAckAtrasado(t, inicial);
-  const pagina = fluxo.abrir(frases);
-  const salvar = t.mock.method(pagina.ctx, 'salvar');
-  for (const frase of [primeira, segunda]) {
-    const cartao = pagina.encontrar('h2', frase.en).pai;
-    pagina.encontrar('button', 'Retirar das frases', cartao).click();
-    assert.equal(await salvar.mock.calls.at(-1).result, true);
-    await setImmediate();
-  }
-  assert.deepEqual(JSON.parse(fluxo.sessao.exportar()).frases, [terceira]);
-  for (const desfazer of pagina.visiveis('button').filter(no => no.textContent === 'Desfazer')) {
-    desfazer.click();
-    assert.equal(await salvar.mock.calls.at(-1).result, true);
-    await setImmediate();
-  }
-  const exibidas = pagina.visiveis('h2').map(no => no.textContent);
-  assert.deepEqual(exibidas, inicial.frases.map(frase => frase.en));
-  assert.deepEqual(JSON.parse(fluxo.sessao.exportar()), inicial);
-  assert.deepEqual(fluxo.abrir(frases).visiveis('h2').map(no => no.textContent), exibidas);
-});
+const terceira = { id: 'c', en: 'The window is open.' };
+const quarta = { id: 'd', en: 'The door is closed.' };
+for (const [cenario, retiradas, restauradas] of [
+  ['duas retiradas desfeitas na mesma ordem', [primeira, segunda], [primeira, segunda]],
+  ['duas retiradas desfeitas na ordem inversa', [primeira, segunda], [segunda, primeira]],
+  ['uma retirada desfeita com duas frases anteriores salvas', [terceira], [terceira]]
+]) {
+  test('desfazer preserva a ordem da conta ao reabrir com ' + cenario, async t => {
+    const inicial = { frases: [primeira, segunda, terceira, quarta] };
+    const fluxo = await sessaoComAckAtrasado(t, inicial);
+    const pagina = fluxo.abrir(frases);
+    const salvar = t.mock.method(pagina.ctx, 'salvar');
+    const ordem = inicial.frases.map(frase => frase.en);
+
+    async function acionar(frase, rotulo) {
+      const item = pagina.encontrar('h2', frase.en).pai.pai;
+      const botao = pagina.encontrar('button', rotulo, item);
+      assert.equal(visivel(botao), true);
+      botao.click();
+      assert.equal(await salvar.mock.calls.at(-1).result, true);
+      await setImmediate();
+    }
+
+    for (const frase of retiradas) await acionar(frase, 'Retirar das frases');
+    assert.deepEqual(JSON.parse(fluxo.sessao.exportar()).frases,
+      inicial.frases.filter(frase => !retiradas.includes(frase)));
+    for (const frase of restauradas) await acionar(frase, 'Desfazer');
+    assert.deepEqual(pagina.visiveis('h2').map(no => no.textContent), ordem);
+
+    await fluxo.reabrirSessao();
+    assert.deepEqual(JSON.parse(fluxo.sessao.exportar()), inicial, 'A conta deve preservar a ordem exibida');
+    const reaberta = fluxo.abrir(frases);
+    assert.deepEqual(reaberta.visiveis('h2').map(no => no.textContent), ordem);
+  });
+}
