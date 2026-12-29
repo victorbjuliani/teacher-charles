@@ -568,6 +568,10 @@ test('confirmação normal de boas-vindas não troca a página em uso e ACK post
   const f = fixture(t);
   await f.ciclo.iniciar();
   assert.equal(f.publicacoes.length, 1);
+  const boasVindas = f.atual;
+  assert.equal(await boasVindas.ctx.ajustarLetra(true), true);
+  assert.equal(f.atual, boasVindas);
+  assert.equal(f.atual.ctx.confirmados.preferencias.boasVindas, undefined);
   const espera = suspender(f, true);
   const salvar = f.atual.ctx.salvar(grande);
   await espera.pronto;
