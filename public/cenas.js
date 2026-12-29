@@ -129,7 +129,9 @@ export const cenas = [
     tarefas: ['Diga que quer ir para o centro.', 'Diga qual ônibus você vai pegar.', 'Confirme o número do ônibus e para onde você vai.'],
     pista: 'No inglês americano, “downtown” também serve para o centro.', exemplo: fala("I'm going to the city centre.", 'Estou indo para o centro.'),
     desfecho: 'Você descobriu que hoje precisa pegar o ônibus oito para o centro.',
-    criterios: [/(?:(?:i'm|i am) going|(?:i want|i need|i(?:'d| would) like) to go) (?:to (?:the )?city cent(?:re|er)|downtown)/, /(?:(?:i'll take|i'll catch|i need) (?:the )?(?:bus (?:number )?|number )?(?:eight|8)|(?:bus (?:number )?|number )?(?:eight|8))/, /(?:(?:i'll (?:take|catch) )?(?:the )?(?:bus (?:number )?|number )(?:eight|8) (?:to (?:the )?city cent(?:re|er)|downtown))/]
+    criterios: [/(?:(?:i'm|i am) going|(?:i want|i need|i(?:'d| would) like) to go) (?:to (?:the )?city cent(?:re|er)|downtown)/,
+      /(?:i'll (?:take|catch) |i need )?(?:the )?(?:bus (?:number )?(?:eight|8)|(?:number )?(?:eight|8)(?: bus)?)/,
+      /(?:i'll (?:take|catch) )?(?:the )?(?:bus (?:number )?(?:eight|8)|(?:number )?(?:eight|8) bus|number (?:eight|8)) (?:to (?:the )?city cent(?:re|er)|downtown)/]
   }, { id: 'metro-a-pe', tipo: 'reserva', arte: 'viagem', titulo: 'A caminho do metrô',
     objetivo: 'Peça o caminho para o metrô e confirme qual rua seguir.', papel: 'Pessoa que mora no bairro',
     abertura: fala("This station is closed today. Do you need another underground station?", 'Esta estação está fechada hoje. Você precisa de outra estação de metrô?'),
