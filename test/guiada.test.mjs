@@ -1152,6 +1152,47 @@ test('escuta e resposta recebem orientação automática só no eixo apoiado', a
   }
 });
 
+for (const { caso, falha, repetiu, apoio, escuta } of [
+  { caso: 'uma reprodução completa', apoio: true, escuta: 'primeira' },
+  { caso: 'falha seguida de uma reprodução completa', falha: true, apoio: true, escuta: 'primeira' },
+  { caso: 'duas reproduções completas', repetiu: true, apoio: false, escuta: 'repetida' }
+]) {
+  test(`orientação da próxima tarefa após ${caso}`, async () => {
+    const proximaCena = { ...cena, id: 'rodoviaria' };
+    const catalogo = [cena, proximaCena];
+    const primeira = fixture({ catalogo, dados: maisAjuda() });
+    if (falha) {
+      await primeira.tocar('Ouvir o Charles', false);
+      assert.ok(primeira.no('p', 'O áudio não tocou. Tente de novo ou leia a fala.'));
+      assert.equal(primeira.no('button', 'Janela no fundo'), undefined);
+    }
+    await primeira.tocar();
+    if (repetiu) await primeira.tocar('Ouvir novamente');
+    primeira.clique('Janela no fundo');
+
+    if (apoio) primeira.alternar('Ver exemplo de resposta');
+    primeira.vozes[0].opcoes.aoConfirmar(frases.abertura, 'fala');
+    await primeira.tocar('Ouvir');
+    primeira.vozes[1].opcoes.aoConfirmar(frases.virada, 'fala');
+    await primeira.tocar('Ouvir');
+    primeira.vozes[2].opcoes.aoConfirmar(frases.confirmacao, 'fala');
+    await setImmediate();
+
+    const dados = primeira.ctx.confirmados;
+    primeira.desmontar();
+    const seguinte = fixture({ catalogo, cenaAtual: proximaCena, dados });
+    assert.equal(Boolean(seguinte.no('p', orientacaoRitmo)), escuta === 'repetida',
+      'Só a repetição escolhida deve antecipar a orientação de escuta');
+    assert.equal(seguinte.no('p', orientacaoInicial.escuta), undefined);
+    assert.equal(seguinte.no('p', orientacaoLeitura), undefined);
+    await abrir(seguinte);
+    assert.equal(Boolean(seguinte.no('p', orientacaoModelo)), apoio);
+    assert.equal(seguinte.no('p', orientacaoInicial.resposta), undefined);
+    assert.deepEqual(dados.progresso.map(item => [item.id, item.escuta, item.modo, item.resolveu, item.apoio]),
+      [[cena.id, escuta, 'fala', true, apoio]]);
+  });
+}
+
 test('orientação a pedido usa o histórico e preserva foco, áudio, rascunho e evidência', async () => {
   const tela = fixture({ dados: { progresso: [progresso({ escuta: 'repetida', apoio: true })] } });
   const escuta = tela.no('summary', ajudaEscuta);
@@ -1304,6 +1345,22 @@ test('áudio falho, salto e resultado pendente deixam a escuta em aberto sem apa
     assert.ok(depois.no('p', orientacaoRitmo), escuta);
     await abrir(depois);
     assert.equal(depois.no('p', orientacaoInicial.resposta), undefined);
+  }
+});
+
+test('registro confirmado sem escuta mantém a orientação aplicável e orienta a resposta apoiada', async () => {
+  const semEscuta = progresso({ quando: 200, apoio: true });
+  delete semEscuta.escuta;
+  for (const [anteriores, orientacao] of [
+    [[], orientacaoInicial.escuta],
+    [[progresso({ escuta: 'texto' })], orientacaoLeitura]
+  ]) {
+    const tela = fixture({ dados: maisAjuda(...anteriores, semEscuta) });
+    assert.ok(tela.no('p', orientacao), 'Registro sem escuta deve preservar a orientação aplicável');
+    assert.equal(tela.no('p', orientacaoRitmo), undefined);
+    await abrir(tela);
+    assert.ok(tela.no('p', orientacaoModelo));
+    assert.equal(tela.no('p', orientacaoInicial.resposta), undefined);
   }
 });
 
