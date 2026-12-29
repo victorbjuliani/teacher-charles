@@ -553,6 +553,8 @@ test('os objetos do plano levam às áreas correspondentes e o catálogo recebe 
   for (const [nome, sprite] of [['Dia a dia', 1], ['Viagens', 2], ['Outras conversas', 0]]) {
     const tela = fixture({ preferencias: { boasVindas: true } });
     inicio(tela.ctx);
+    assert.deepEqual(tela.todos('button').filter(no => no.className === 'plano-area').map(no => no.textContent),
+      ['Dia a dia', 'Viagens', 'Outras conversas']);
     const atalho = tela.buscar('button', nome);
     assert.equal(atalho.children[0].className, 'object object-' + sprite);
     assert.equal(atalho.children[0].getAttribute('aria-hidden'), 'true');
