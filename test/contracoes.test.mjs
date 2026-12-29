@@ -244,15 +244,17 @@ test('preserva o critério original com formas completas e contraídas na mesma 
   }
 });
 
-test('virada do hotel mantém o conflito de recusa com quantidade de chaves', () => {
-  for (const recusa of ["can't", 'cannot']) {
+for (const recusa of ["can't", 'cannot']) {
+  test(`virada do hotel mantém o conflito de recusa com ${recusa} e quantidade de chaves`, () => {
     for (const chaves of ['a key', 'one key', 'two keys', '2 keys']) {
-      const texto = `I ${recusa} pick up ${chaves} for my room. Actually, yes.`;
-      const { estado, copia, estrategia } = avaliar(cena('hotel'), 'virada', texto);
-      assert.deepEqual([estado, copia, estrategia], ['esclarecer', false, false], texto);
+      for (const acao of ['collect', 'pick up']) {
+        const texto = `I ${recusa} ${acao} ${chaves} for my room. Actually, yes.`;
+        const { estado, copia, estrategia } = avaliar(cena('hotel'), 'virada', texto);
+        assert.deepEqual([estado, copia, estrategia], ['esclarecer', false, false], texto);
+      }
     }
-  }
-});
+  });
+}
 
 test('virada do hotel mantém a pergunta sobre a chave compartilhada com o quarto', () => {
   for (const chaves of ['a key', 'one key', 'two keys', '2 keys']) {
@@ -267,6 +269,42 @@ test('virada do hotel distingue chave de armário e número do quarto', () => {
   for (const chaves of ['one key', 'two keys', '2 keys']) {
     avancar('hotel', 'virada', `Can I get ${chaves} for the locker? Actually, yes.`);
     avancar('hotel', 'virada', `I have ${chaves} for room 205. Actually, yes.`);
+  }
+});
+
+test('virada do hotel distingue o destino da chave com o verbo separável pick up', () => {
+  for (const chaves of ['one key', '1 key', 'two keys', '2 keys']) {
+    const falas = destino => [
+      `Can I pick ${chaves} up for ${destino}?`,
+      `I can't pick ${chaves} up for ${destino}.`,
+      `I cannot pick ${chaves} up for ${destino}.`
+    ].map(fala => `${fala} Actually, yes.`);
+
+    for (const texto of falas('the locker')) avancar('hotel', 'virada', texto);
+    for (const destino of ['my room', 'the locker and my room as well']) {
+      for (const texto of falas(destino)) {
+        assert.equal(avaliar(cena('hotel'), 'virada', texto).estado, 'esclarecer', texto);
+      }
+    }
+  }
+});
+
+test('virada do hotel distingue o destino da chave em pickup e collection', () => {
+  for (const chaves of ['one key', '1 key', 'two keys', '2 keys']) {
+    for (const acao of ['pickup', 'collection']) {
+      const falas = destino => [
+        `Is ${chaves} ${acao} for ${destino} available?`,
+        `Isn't ${chaves} ${acao} for ${destino} offered?`,
+        `Is ${chaves} ${acao} for ${destino} not offered?`
+      ].map(fala => `${fala} Actually, yes.`);
+
+      for (const texto of falas('the locker')) avancar('hotel', 'virada', texto);
+      for (const destino of ['my room', 'the locker and my room as well']) {
+        for (const texto of falas(destino)) {
+          assert.equal(avaliar(cena('hotel'), 'virada', texto).estado, 'esclarecer', texto);
+        }
+      }
+    }
   }
 });
 
