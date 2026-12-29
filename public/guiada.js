@@ -302,7 +302,7 @@ export function guiada(ctx, cena) {
     const campoRotulado = criar('label', 'Sua resposta em inglês');
     campo = Object.assign(ingles('textarea', ''), { rows: 3, maxLength: 600 });
     rascunhoDaVoz = false;
-    campo.addEventListener('input', () => { rascunhoDaVoz = false; });
+    campo.oninput = () => { rascunhoDaVoz = false; };
     campoRotulado.append(campo);
     editor = Object.assign(criar('div'), { hidden: true });
     editor.append(campoRotulado, botao('Responder', () => {

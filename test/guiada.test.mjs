@@ -1084,7 +1084,7 @@ for (const modo of ['fala', 'editada']) {
 
     const campo = tela.no('textarea');
     campo.value = modeloConfirmacaoHotel.en;
-    campo.dispatchEvent(new Event('input'));
+    campo.oninput?.(new Event('input'));
     tela.clique('Gravar minha resposta');
     tela.vozes.at(-1).opcoes.aoConfirmar(original, modo);
     await setImmediate();
