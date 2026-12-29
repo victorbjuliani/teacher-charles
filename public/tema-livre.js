@@ -163,10 +163,10 @@ const coordenada = new RegExp(/(?:\s*,\s*|\s+)\b(?:and|e|or|ou)\s+/.source +
   '(?=' + perguntaNoTema.source.slice(1) + ')', 'g');
 const adjuntoTemporal = /\0[^.!?;]*\b(?:before|after|when|while|until|today|tomorrow|antes|depois|quando|enquanto|ate|hoje|amanha)\b/;
 const pronomesEn = 'i|you|he|she|it|we|they|there';
-const predicadoNoAdjunto = `(?:(?:check (?:in|out)|arrive|leave|run|book|reserve|have|catch)\\b|${nomeEn} (?=(?:${determinantesEn})\\b))`;
+const predicadoNoAdjunto = `(?:(?:check (?:in|out)|arrive|leave|run|book|reserve|have|catch)\\b|` +
+  `(?!(?<=^(?:do|does|did) .* )[a-z]*[aeiouy][a-z]*ing\\b)${nomeEn} (?=(?:${determinantesEn})\\b))`;
 const continuaAdjunto = new RegExp(`^(?:quando (?!(?:${sujeitoPt})?(?:${modaisPt})\\b)|` +
   `(?!(?:is|are) (?:${determinantesEn})\\b)(?:${auxiliares}) (?!(?:${pronomesEn})\\b|${sujeitoEn} (?:(?:${adverbiosEn}) )*${predicadoNoAdjunto}))`);
-
 function dividirPedidos(oracao) {
   let inicio = 0;
   return oracao.replace(coordenada, (conector, indice) => {
@@ -216,12 +216,12 @@ function separarFala(papel, partes) {
   });
   return unidades;
 }
-
 const nomeDoObjeto = texto => texto.trim().replace(/^(?:id|identification)$/, 'identificacao').replace(/^deposit$/, 'deposito');
 function repeteObrigacao([, verbo, complemento], [, instrucao, restante]) {
   const objeto = restante.replace(/(?:,?\s+(?:please|por favor|when you have a (?:moment|minute)|quando (?:voce )?tiver um (?:momento|minuto)))+(?=[.!?]*$)/, '');
   if (/[,;:]|\b(?:if|when|once|upon|se|quando|caso|salvo|mediante)\b/.test(objeto)) return false;
-  const pedido = objeto.split(/[.!?]| (?=(?:at|in|to|on|by|before|after|no|na|em|ao?|para|ate|antes de|depois de)\b)/, 1)[0];
+  const pedido = objeto.split(new RegExp('[.!?]| (?=(?:at|in|on|by|before|after|no|na|em|ao?|ate|antes de|depois de|' +
+    `to (?:${determinantesEn}|reception|home)|para (?:[oa]s?|um|uns|umas?|seu|sua|casa))\\b)`), 1)[0];
   if (/^(?:forget|skip|omit|esquecer|pular|omitir)$/.test(verbo)) return nomeDoObjeto(complemento) === nomeDoObjeto(pedido);
   if (!/^(?:leave|deixar)$/.test(verbo)) return false;
   const omitido = complemento.match(/^(.+) (behind|para tras|at home|em casa)$/);
