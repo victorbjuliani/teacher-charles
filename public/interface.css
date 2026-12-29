@@ -70,6 +70,9 @@ body.charles-app {
   background: #eedeca center 35% / cover no-repeat;
 }
 .charles-app .cena.charles { background-image: url(img/charles.webp); }
+@media (max-width: 480px) {
+  .charles-app .cena.charles { background-image: url(img/charles-celular.webp); }
+}
 .charles-app .cena.cinema { background-image: url(img/cinema.webp); background-position: 85% center; }
 
 .charles-app :is(.cena.cafe, .cena.viagem)::before {
