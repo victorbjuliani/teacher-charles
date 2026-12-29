@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
+import { montarVoz } from '../public/voz.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
 import { fixture, idDona, inicio, modeloCharles, simularProvedor, wav } from './servicos-fixture.mjs';
 
@@ -72,7 +73,7 @@ async function abrir({ bloquear, faltar, audioFalha, rede } = {}) {
           stop() { eventos.push('trilha parada'); }
         }
         const trilha = new Trilha();
-        const destino = { stream: { getAudioTracks: () => [trilha] } };
+        const destino = { stream: { getAudioTracks: () => [trilha], getTracks: () => [trilha] } };
         this.destino = destino;
         return destino;
       }
@@ -465,6 +466,135 @@ test('o Worker real mantém perfil, avisos, consentimento e cotas com provedores
     { conta: id, reserva: 130000, servico: 'pratica' }
   ]);
   assert.deepEqual(await (await requisitar('/api/conta')).json(), original);
+});
+
+test('o gravador do app usa o marcador do piloto e só envia WAV ao confirmar a análise', async t => {
+  const { env, contas, reservas } = await fixture(t);
+  const aviso = {
+    processador: 'OpenAI', finalidade: 'Conferir a clareza da fala de teste.',
+    retencao: 'Prazo informado no teste.', versaoAviso: 'clareza-piloto'
+  };
+  const ambiente = { ...env, CHARLES_PRONUNCIA: JSON.stringify({
+    ...aviso, modo: 'piloto', modelo: 'gpt-6.3-astra', reserva: 65_000
+  }) };
+  const artefato = fonteWorker({
+    '/ensaio.html': ['text/html; charset=utf-8', Buffer.from('<main hidden></main>').toString('base64')]
+  });
+  const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(artefato).toString('base64'));
+  const texto = 'Is this bus number thirteen?';
+  const bytesAmostra = readFileSync(new URL('./piloto/amostras/treze.mp3', import.meta.url));
+  const pedidos = [];
+  const respostas = [];
+  const f = await abrir({ rede: async (caminho, opcoes) => {
+    if (caminho === '/piloto/amostras/treze.mp3') return new Response(bytesAmostra);
+    const headers = new Headers(opcoes?.headers);
+    headers.set('oai-authenticated-user-id', idDona);
+    if (opcoes?.method === 'POST') headers.set('origin', origem);
+    const pedido = new Request(new URL(caminho, origem), { ...opcoes, headers });
+    pedidos.push(pedido);
+    const resposta = worker.fetch(pedido, ambiente);
+    respostas.push(resposta);
+    return resposta;
+  } });
+  const chamadasIA = [];
+  globalThis.fetch.mock.mockImplementation((destino, opcoes) => {
+    if (destino.startsWith('/')) return f.buscar(destino, opcoes);
+    assert.equal(destino, 'https://api.openai.com/v1/responses');
+    chamadasIA.push(JSON.parse(opcoes.body));
+    return Response.json({ status: 'completed', output: [{
+      type: 'message', status: 'completed', role: 'assistant', content: [{
+        type: 'output_text', text: JSON.stringify({
+          texto, tipo: 'clara', inglesAudivel: true, evidenciaAudivel: true,
+          trecho: null, alternativa: null, dica: null
+        })
+      }]
+    }] });
+  });
+  t.mock.getter(globalThis, 'navigator', () => f.navegador);
+  // O navegador de teste simula a codificação. A montagem de voz e o conversor WAV são do app.
+  Object.defineProperties(globalThis, {
+    MediaRecorder: { configurable: true, value: class {
+      state = 'inactive';
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        queueMicrotask(() => {
+          this.ondataavailable?.({ data: new Blob(['captura de teste']) });
+          this.onstop?.();
+        });
+      }
+    } },
+    OfflineAudioContext: { configurable: true, value: class {
+      async decodeAudioData() {
+        const quadros = new Float32Array(32_000).fill(0.25);
+        return { numberOfChannels: 1, length: quadros.length, getChannelData: () => quadros };
+      }
+    } }
+  });
+  t.after(() => {
+    delete globalThis.MediaRecorder;
+    delete globalThis.OfflineAudioContext;
+  });
+
+  const doc = Object.assign(new EventTarget(), {
+    defaultView: Object.assign(f.janela, { location: { pathname: '/ensaio.html' } }),
+    getElementById: id => id === 'piloto-estado' ? f.estado : null,
+    createElement: tag => ({
+      tagName: tag.toUpperCase(), ownerDocument: doc, filhos: [],
+      append(...filhos) { this.filhos.push(...filhos); },
+      replaceChildren(...filhos) { this.filhos = filhos; },
+      todos() { return [this, ...this.filhos.flatMap(filho => filho.todos())]; },
+      contains(no) { return this.todos().includes(no); },
+      setAttribute() {}, focus() {}, remove() {}
+    })
+  });
+  const raiz = doc.createElement('main');
+  const confirmadas = [];
+  const { conta: contaAtiva } = await (await f.buscar('/api/conta')).json();
+  assert.equal(contaAtiva, contas[idDona]);
+  t.after(montarVoz(raiz, { conta: contaAtiva, aoConfirmar: (...args) => confirmadas.push(args) }));
+  const clicar = async rotulo => {
+    const botao = raiz.todos().find(no => no.tagName === 'BUTTON' && no.textContent === rotulo);
+    assert.ok(botao, rotulo);
+    botao.onclick();
+    await setImmediate();
+  };
+  f.entrada.value = 'treze';
+  await clicar('Gravar minha resposta');
+  await clicar('Parar gravação');
+  await clicar('Ver como transcrever');
+  assert.deepEqual(f.chamadas.map(([caminho]) => caminho), [
+    '/api/conta', '/piloto/amostras/treze.mp3', '/api/transcricao?ensaio=1'
+  ]);
+  assert.ok(pedidos.every(pedido => pedido.method === 'GET'));
+  assert.deepEqual(reservas(), []);
+  assert.deepEqual(chamadasIA, []);
+
+  await clicar('Enviar áudio para transcrever e conferir a clareza');
+  const post = pedidos.at(-1);
+  assert.equal(post.url, origem + '/api/pronuncia?ensaio=1');
+  assert.equal(post.method, 'POST');
+  assert.equal(post.headers.get('X-Charles-Aviso'), aviso.versaoAviso);
+  assert.equal(post.headers.get('X-Charles-Conta'), contaAtiva);
+  assert.equal((await respostas.at(-1)).status, 200);
+  await setImmediate();
+  assert.equal(chamadasIA.length, 1);
+  const [entradaIA] = chamadasIA[0].input;
+  const { audio_url: audioUrl } = entradaIA.content[0];
+  assert.deepEqual(chamadasIA[0].input, [{ role: 'user', content: [{ type: 'input_audio', audio_url: audioUrl }] }]);
+  assert.match(audioUrl, /^data:audio\/wav;base64,/);
+  const pcm = Buffer.from(audioUrl.split(',')[1], 'base64');
+  assert.equal(pcm.readUInt32LE(24), 16_000);
+  assert.equal(pcm.readUInt16LE(22), 1);
+  assert.equal(pcm.readUInt32LE(40), 64_000);
+  assert.equal(pcm.length, 64_044);
+  assert.deepEqual(reservas().map(({ conta, servico, reserva }) => ({ conta, servico, reserva })), [
+    { conta: contaAtiva, servico: 'pronuncia', reserva: 65_000 }
+  ]);
+  assert.deepEqual(confirmadas, []);
+  await clicar('Enviar resposta');
+  assert.deepEqual(confirmadas, [[texto, 'fala', { tipo: 'clara' }]]);
+  assert.equal(pedidos.filter(pedido => pedido.method === 'POST').length, 1);
 });
 
 test('ocultar a página corta a captura, voltar ao primeiro plano mantém a faixa disponível', async () => {

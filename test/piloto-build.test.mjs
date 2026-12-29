@@ -361,6 +361,7 @@ for (const [cenario, alterar] of [
   ['sem main', html => html.replace('<main id="app" hidden></main>', '')],
   ['sem head', html => html.replace('</head>', '')],
   ['sem corpo reconhecido', html => html.replace('class="charles-app"', '')],
+  ['sem código clássico', html => html.replace(/^[ \t]*<script src=[^\n]+\n/gm, '')],
   ['sem módulo', html => html.replace(/^[ \t]*<script type="module"[^\n]+\n/m, '')],
   ['módulo antes do código clássico', html => html.replace(/(^[ \t]*<script src=[\s\S]+?)(^[ \t]*<script type="module"[^\n]+\n)/m, '$2$1')],
   ['script inesperado', html => html.replace('</head>', '  <script async src="extra.js"></script>\n</head>')],
