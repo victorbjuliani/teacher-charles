@@ -490,6 +490,17 @@ test('ao sair descarta o desfazer anterior e ignora a confirmação tardia no DO
   assert.equal(nova.visiveis('button').some(no => no.textContent === 'Desfazer'), false);
 });
 
+test('um controle de um caderno desmontado não inicia nova gravação', () => {
+  const pagina = ambiente({ frases: [primeira] });
+  pagina.montar(frases);
+  const retirar = pagina.encontrar('button', 'Retirar das frases');
+  pagina.desmontar();
+  retirar.click();
+
+  assert.deepEqual(pagina.chamadas.writes, []);
+  assert.equal(pagina.texto, '');
+});
+
 test('consome um ACK mesmo quando ctx não oferece callback de confirmações', async () => {
   const entrada = { frases: [primeira] };
   const pagina = ambiente(entrada);
