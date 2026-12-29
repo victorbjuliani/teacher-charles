@@ -20,13 +20,13 @@ const modoConta = categoriaConta('fala', 'editada', 'escrita', 'ensaio');
 const evidenciaConta = camposConta({
   id: idConta, versao: versaoConta, quando: inteiroConta,
   escuta: escutaConta, modo: modoConta, resolveu: booleanoConta, apoio: booleanoConta,
-  estrategia: booleanoConta, copia: booleanoConta, inedita: booleanoConta
+  estrategia: booleanoConta, copia: booleanoConta, inedita: booleanoConta, ensaiou: booleanoConta
 });
 const pendenciaConta = camposConta({
   versao: versaoConta, etapa: categoriaConta('abertura', 'virada', 'confirmacao'),
   quando: inteiroConta, escuta: escutaConta, modo: modoConta,
   apoio: booleanoConta, estrategia: booleanoConta, copia: booleanoConta, ouviu: inteiroConta,
-  texto: booleanoConta, acertou: booleanoConta, inedita: booleanoConta
+  texto: booleanoConta, acertou: booleanoConta, inedita: booleanoConta, ensaiou: booleanoConta
 });
 const chavePendenciaConta = /^(?!(?:constructor|prototype)$)[a-z0-9][a-z0-9_.:-]{0,119}$/i;
 

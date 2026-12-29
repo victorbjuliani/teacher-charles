@@ -105,7 +105,13 @@ function dataMaisProxima({ escuta, interacao }) {
 function orientacao(estado, esgotou, agora) {
   if (!estado.total) return 'Comece por uma conversa desta habilidade.';
   if (esgotou && !estado.autonomia) return faltaContexto + ' Continue praticando em uma conversa conhecida.';
-  if (estado.ultima.modo === 'ensaio') return 'Você praticou em voz alta. Tente confirmar uma resposta em outra conversa.';
+  if (estado.ultima.modo === 'ensaio') {
+    const resultado = estado.ultima.ensaiou === false ? 'A conversa ficou sem confirmação.' : 'Você praticou em voz alta.';
+    return resultado + ' Tente confirmar uma resposta em outra conversa.';
+  }
+  if (classificarEscuta(estado.ultima) === true && classificarInteracao(estado.ultima) === true) {
+    return 'Na próxima revisão, tente entender de primeira e confirmar o combinado outra vez.';
+  }
   if (estado.escuta !== null && estado.escuta <= (estado.interacao ?? Infinity)) return praticarEscuta;
   if (estado.contextosComFala.size > 0 && !estado.autonomia && estado.interacao > agora) {
     return 'Na revisão, tente confirmar o combinado em outra situação.';
@@ -193,9 +199,10 @@ export function recomendar(dados, cenas, agora = Date.now()) {
 
 export function registrar(dados, cena, evidencia, cenas = [cena]) {
   const progresso = dados?.progresso ?? [];
-  const { quando, escuta, modo, apoio, copia } = evidencia;
+  const { quando, escuta, modo, apoio, copia, ensaiou } = evidencia;
   if (!dataValida(quando) || !escutas.includes(escuta) || !modos.includes(modo) ||
-      typeof apoio !== 'boolean' || typeof copia !== 'boolean') {
+      typeof apoio !== 'boolean' || typeof copia !== 'boolean' ||
+      (ensaiou !== undefined && typeof ensaiou !== 'boolean')) {
     throw new TypeError('Confira o resultado da conversa antes de salvar.');
   }
 
@@ -219,6 +226,7 @@ export function registrar(dados, cena, evidencia, cenas = [cena]) {
     copia,
     inedita: !jaVista && (pendencia?.inedita ?? evidencia.inedita ?? !pendencia)
   };
+  if (ensaiou !== undefined) registro.ensaiou = ensaiou;
   if (pendencia) delete pendentes[id];
   const resultado = { ...dados, progresso: [...progresso, registro], pendentes };
   // O limite do servidor inclui a conta opaca, o UUID e a maior revisão possível no PUT.

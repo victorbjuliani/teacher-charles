@@ -47,7 +47,7 @@ export function iniciarGuiada(dados, cena, { cenas, inedita = verificarInedita }
     escutaDisponivel: false,
     ritmoOuvido: null,
     audio: null,
-    ensaiou: false,
+    ensaiou: ponto?.ensaiou === true,
     ultimoModo: undefined,
     feedback: null,
     resultado: null,
@@ -132,13 +132,15 @@ function modoAcumulado(anterior, atual) {
 function concluir(estado, quando, resolveu) {
   const { cena: { id, versao }, escuta, apoio, copia, estrategia, inedita } = estado;
   const modo = resolveu ? estado.modo : modoAcumulado(estado.modo, estado.ultimoModo) ?? 'ensaio';
+  const resultado = { id, versao, quando: instante(quando), escuta, modo, resolveu, apoio, copia, estrategia, inedita };
+  if (modo === 'ensaio') resultado.ensaiou = estado.ensaiou;
   return {
     ...estado,
     audio: null,
     escutaDisponivel: false,
     encerrada: true,
     feedback: resolveu ? estado.feedback : null,
-    resultado: { id, versao, quando: instante(quando), escuta, modo, resolveu, apoio, copia, estrategia, inedita }
+    resultado
   };
 }
 
@@ -194,7 +196,7 @@ export function transitarGuiada(estado, evento, { avaliar } = {}) {
 export function salvarPendenciaGuiada(dados, estado, quando) {
   if (estado.encerrada) return dados;
   const {
-    cena: { id, versao }, etapa, escuta, apoio, estrategia, copia, ouviu, texto, inedita, modo, acertou, gabaritoVisto
+    cena: { id, versao }, etapa, escuta, apoio, estrategia, copia, ouviu, texto, inedita, modo, acertou, gabaritoVisto, ensaiou
   } = estado;
   instante(quando);
   const anterior = dados.pendentes?.[id];
@@ -208,6 +210,7 @@ export function salvarPendenciaGuiada(dados, estado, quando) {
   const ponto = { versao, etapa, quando, escuta: escutaSalva, apoio, estrategia, copia, ouviu, texto, inedita };
   if (modo !== undefined) ponto.modo = modo;
   if (acertoSalvo !== undefined) ponto.acertou = acertoSalvo;
+  if (ensaiou) ponto.ensaiou = true;
   const snapshot = { ...dados, pendentes: { ...dados.pendentes, [id]: ponto } };
   // Use a mesma reserva para o envelope PUT de public/evolucao.js.
   const envelope = { conta: '0'.repeat(64), revisao: Number.MAX_SAFE_INTEGER, operacao: '0'.repeat(36), dados: snapshot };

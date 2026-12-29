@@ -210,7 +210,7 @@ const escutas = {
   primeira: 'Entendeu de primeira.',
   repetida: 'Entendeu depois de ouvir de novo.',
   texto: 'Entendeu com ajuda do texto.',
-  praticar: 'Praticou a escuta.',
+  praticar: 'A escuta ficou sem acerto confirmado.',
   falha: 'O áudio falhou nesta tentativa.',
   pendente: 'Escuta ainda sem registro nesta tentativa.'
 };
@@ -219,7 +219,8 @@ const modos = {
   fala: 'Confirmou a transcrição.',
   editada: 'Editou a transcrição.',
   escrita: 'Respondeu por escrito.',
-  ensaio: 'Você praticou em voz alta.'
+  ensaio: 'Você praticou em voz alta.',
+  semConfirmacao: 'A conversa ficou sem confirmação.'
 };
 
 const relativo = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
@@ -252,7 +253,8 @@ function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
   elemento(escuta, 'p', revisao(resumo.escuta, hoje), 'perfil-revisao');
   const conversa = elemento(conteudo, 'section', '', 'perfil-evidencia');
   elemento(conversa, 'h3', 'Conversa');
-  elemento(conversa, 'p', modos[ultima?.modo] ?? 'Conversa ainda sem registro.');
+  const modo = ultima?.modo === 'ensaio' && ultima.ensaiou === false ? 'semConfirmacao' : ultima?.modo;
+  elemento(conversa, 'p', modos[modo] ?? 'Conversa ainda sem registro.');
   if (ultima?.modo && ultima.modo !== 'ensaio' && ultima.resolveu) {
     elemento(conversa, 'p', 'Resolveu a situação em inglês.');
   }
@@ -260,7 +262,7 @@ function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
   elemento(conversa, 'p', revisao(resumo.interacao, hoje), 'perfil-revisao');
   if (resumo.autonomia) elemento(conteudo, 'p', 'Resolveu em inglês e sem ajuda em situações diferentes.');
   const orientacao = ultima?.modo === 'ensaio'
-    ? resumo.orientacao.replace(/^Você praticou em voz alta\.\s*/, '')
+    ? resumo.orientacao.replace(/^(Você praticou em voz alta|A conversa ficou sem confirmação)\.\s*/, '')
     : resumo.orientacao;
   if (orientacao) elemento(conteudo, 'p', orientacao);
 }

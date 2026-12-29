@@ -320,11 +320,40 @@ test('escrita, edição e cópia em qualquer etapa decisiva não viram fala inde
   assert.equal(ensaiou.ensaiou, true);
   assert.equal(ensaiou.etapa, 'abertura');
   assert.equal(ensaiou.resultado, null);
-  assert.equal(finalizar(ensaiou).resultado.modo, 'fala');
+  const depoisDoEnsaio = finalizar(ensaiou).resultado;
+  assert.equal(depoisDoEnsaio.modo, 'fala');
+  assert.equal(Object.hasOwn(depoisDoEnsaio, 'ensaiou'), false);
   const porEscrito = falar(inicio, 'Uma formulação não reconhecida.', 'escrita');
   assert.equal(finalizar(porEscrito).resultado.modo, 'fala');
   assert.equal(acao(porEscrito, 'encerrar', { quando: agora }).resultado.modo, 'escrita');
   assert.equal(acao(ensaiou, 'encerrar', { quando: agora }).resultado.modo, 'ensaio');
+});
+
+test('só o ensaio explícito distingue a prática sem avaliação, mesmo depois de retomar', () => {
+  const inicio = abrir();
+  const encerrar = estado => acao(estado, 'encerrar', { quando: agora }).resultado;
+  const ouvido = marcar(fecharSom(som(inicio, 1), 1));
+  for (const estado of [inicio, ouvido]) {
+    assert.equal(encerrar(estado).ensaiou, false);
+    assert.equal(encerrar(estado).resolveu, false);
+  }
+  const pausaAntes = salvarPendenciaGuiada({}, praticar(ouvido), agora);
+  assert.equal(Object.hasOwn(pausaAntes.pendentes[cena.id], 'ensaiou'), false);
+  assert.equal(abrir(pausaAntes).ensaiou, false);
+  assert.equal(encerrar(abrir(pausaAntes)).ensaiou, false);
+
+  const ensaio = acao(abrir(pausaAntes), 'ensaio');
+  const pausaDepois = salvarPendenciaGuiada(pausaAntes, ensaio, amanha);
+  assert.equal(pausaDepois.pendentes[cena.id].ensaiou, true);
+  const retomada = abrir(pausaDepois);
+  assert.equal(retomada.ensaiou, true);
+  const final = falar(falar(retomada, undefined, 'editada'));
+  assert.deepEqual(
+    [final.resultado.modo, final.resultado.ensaiou, final.resultado.escuta, final.resultado.resolveu],
+    ['ensaio', true, 'primeira', false]
+  );
+  assert.equal(abrir(pausaDepois, { ...cena, versao: 2 }).ensaiou, false);
+  assert.equal(abrir({ pendentes: { [cena.id]: { ...pausaDepois.pendentes[cena.id], ensaiou: false } } }).ensaiou, false);
 });
 
 test('continuar sem crédito não pula duas etapas e não vira resolução após a pausa', () => {
@@ -337,6 +366,7 @@ test('continuar sem crédito não pula duas etapas e não vira resolução após
   const final = falar(falar(retomada));
   assert.equal(final.resultado.resolveu, false);
   assert.equal(final.resultado.modo, 'ensaio');
+  assert.equal(final.resultado.ensaiou, false);
   assert.equal(final.feedback, null);
   const encerrar = acao(retomada, 'encerrar', { quando: agora });
   assert.equal(encerrar.resultado.resolveu, false);

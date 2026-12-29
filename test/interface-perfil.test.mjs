@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { fonteWorker } from '../scripts/empacotar.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 import { resumir } from '../public/evolucao.js';
+import { iniciarGuiada, registrarGuiada, salvarPendenciaGuiada, transitarGuiada } from '../public/guiada-evidencia.js';
 import { abrirSessao } from '../public/sessao.js';
 import { ajuda, frases, progresso } from '../public/perfil-ui.js';
 
@@ -629,7 +630,7 @@ test('progresso trata revisão vencida, escuta indisponível e evidência de aut
   const hoje = new Date(2026, 11, 28, 10);
   t.mock.method(Date, 'now', () => +hoje);
   const dados = { progresso: [
-    { id: aeroporto.id, quando: +hoje, escuta: 'falha', modo: 'escrita', copia: true },
+    { id: aeroporto.id, quando: +hoje, escuta: 'falha', modo: 'escrita', copia: true, ensaiou: false },
     { id: cafe.id, quando: +hoje, escuta: 'pendente', modo: 'editada' }
   ] };
   const pagina = ambiente(dados, { resumir: (_, __, id) => ({
@@ -663,7 +664,7 @@ test('consultas de progresso com evidência parcial não declaram resolução e 
   const pagina = ambiente(dados, { cenas: [...cenas, { id: 'metro', habilidade: 'transporte' }] });
   pagina.montar(progresso);
   const transporte = pagina.encontrar('h2', 'Usar transporte').pai;
-  assert.match(transporte.textContent, /Praticou a escuta.*Conversa ainda sem registro/);
+  assert.match(transporte.textContent, /A escuta ficou sem acerto confirmado.*Conversa ainda sem registro/);
   const cafePraticado = pagina.encontrar('h2', 'Combinar horários').pai;
   assert.match(cafePraticado.textContent, /Escuta ainda sem registro/);
   assert.doesNotMatch(pagina.texto, /Resolveu a situação em inglês/);
@@ -687,6 +688,76 @@ test('ensaio mantém a orientação do motor sem repetir o que já aparece em Co
   sintetica.montar(progresso);
   const secao = sintetica.encontrar('h2', 'Combinar horários').pai;
   assert.equal(secao.children.some(no => no.tagName === 'p' && no.textContent === ''), false);
+});
+
+test('pausa e histórico distinguem ensaio e conversa sem confirmação após reabrir a conta', async t => {
+  const hoje = +new Date(2026, 11, 28, 14);
+  t.mock.method(Date, 'now', () => hoje);
+  const fluxo = await sessaoComAckAtrasado(t, {});
+  const cena = { ...cafe, escuta: { opcoes: ['Dois', 'Três'], correta: 0 } };
+  const catalogo = [cena, { ...cena, id: 'parque' }];
+  const quando = hoje - 20;
+  for (const ensaiou of [false, true]) {
+    let estado = iniciarGuiada(fluxo.sessao.dados, cena, { cenas: catalogo });
+    const agir = (tipo, campos = {}) => {
+      estado = transitarGuiada(estado, { tipo, etapa: estado.etapa, quando, ...campos }, {
+        avaliar: () => ({ estado: 'avancar', feedback: 'FEEDBACK SINTÉTICO' })
+      });
+    };
+    agir('audio-iniciar', { token: 'TOKEN SINTÉTICO' });
+    agir('audio-terminar', { token: 'TOKEN SINTÉTICO', resultado: 'completo' });
+    agir('escuta', { opcao: 0 });
+    if (ensaiou) agir('ensaio');
+    agir('praticar');
+    assert.equal(await fluxo.sessao.salvar(salvarPendenciaGuiada(fluxo.sessao.dados, estado, quando)), true);
+    await fluxo.reabrirSessao();
+    estado = iniciarGuiada(fluxo.sessao.dados, cena, { cenas: catalogo });
+    assert.deepEqual([estado.etapa, estado.ensaiou, estado.escuta], ['virada', ensaiou, 'primeira']);
+    agir('responder', { modo: 'escrita', texto: 'RESPOSTA SINTÉTICA' });
+    agir('encerrar', { quando: quando + (ensaiou ? 2 : 1) });
+    assert.equal(await fluxo.sessao.salvar(registrarGuiada(fluxo.sessao.dados, estado, { cenas: catalogo })), true);
+    await fluxo.reabrirSessao();
+
+    const dados = fluxo.sessao.dados;
+    assert.equal(dados.progresso.at(-1).ensaiou, ensaiou);
+    assert.deepEqual(dados.pendentes, {});
+    assert.doesNotMatch(fluxo.sessao.exportar(), /TOKEN|RESPOSTA|FEEDBACK|audio|transcri/i);
+    const pagina = fluxo.abrir(progresso, { cenas: catalogo });
+    const secao = pagina.encontrar('h3', 'Conversa').pai;
+    const texto = ensaiou ? 'Você praticou em voz alta.' : 'A conversa ficou sem confirmação.';
+    assert.match(secao.textContent, new RegExp(texto));
+    assert.equal(pagina.texto.split(texto).length, 2);
+    assert.match(pagina.texto, /Entendeu de primeira.*Rever em 3 dias/);
+    assert.match(pagina.texto, /Tente confirmar uma resposta em outra conversa/);
+    assert.doesNotMatch(pagina.texto, ensaiou ? /sem confirmação|Resolveu/ : /voz alta|Resolveu/);
+  }
+});
+
+test('histórico descreve gabarito sem áudio, falha de áudio e escuta recuperada', t => {
+  const quando = +new Date(2026, 11, 28, 14);
+  t.mock.method(Date, 'now', () => quando);
+  const cena = { ...cafe, escuta: { opcoes: ['Dois', 'Três'], correta: 0 } };
+  const catalogo = [cena, { ...cena, id: 'parque' }];
+  const inicio = iniciarGuiada({}, cena, { cenas: catalogo });
+  const gabarito = transitarGuiada(inicio, { tipo: 'gabarito' });
+  const tocar = (estado, token, resultado) => transitarGuiada(
+    transitarGuiada(estado, { tipo: 'audio-iniciar', etapa: 'abertura', token }),
+    { tipo: 'audio-terminar', token, resultado }
+  );
+  const falhou = tocar(inicio, 1, 'falha');
+  const recuperou = tocar(falhou, 2, 'completo');
+  const acertou = transitarGuiada(recuperou, { tipo: 'escuta', opcao: 0 });
+  for (const [estado, mensagem] of [
+    [gabarito, /A escuta ficou sem acerto confirmado.*Rever amanhã/],
+    [falhou, /O áudio falhou nesta tentativa.*Sem revisão marcada/],
+    [acertou, /Entendeu depois de ouvir de novo.*Rever amanhã/]
+  ]) {
+    const final = transitarGuiada(estado, { tipo: 'encerrar', quando });
+    const dados = registrarGuiada({}, final, { cenas: catalogo });
+    const pagina = ambiente(dados, { cenas: catalogo });
+    pagina.montar(progresso);
+    assert.match(pagina.encontrar('h3', 'Escuta').pai.textContent, mensagem);
+  }
 });
 
 test('frase sem tradução ainda pode ser ouvida e usada na prática livre', () => {
