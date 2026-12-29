@@ -1,3 +1,5 @@
+import { avisoClareza } from './retorno-oral.js';
+
 function elemento(pai, tipo, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tipo);
   no.textContent = texto;
@@ -311,7 +313,7 @@ export function ajuda(ctx) {
   const guias = elemento(tela, 'div', '', 'perfil-lista');
   for (const [titulo, texto] of [
     ['Ouvir e repetir', 'Toque em “Ouvir” para escutar. Toque em “Devagar” para ouvir mais devagar. Se preferir, reveja o texto ou abra a tradução.'],
-    ['Falar ou escrever', 'Grave para ensaiar em voz alta ou pedir uma transcrição. Confira o texto antes de usar. Você também pode escolher “Escrever”.'],
+    ['Falar ou escrever', `Grave para ensaiar em voz alta ou pedir uma transcrição. ${avisoClareza} Confira o texto antes de usar. Você também pode escolher “Escrever”.`],
     ['Pedir apoio', 'Use a pista quando precisar de uma ideia. Se quiser ver como responder, abra o exemplo. Você pode repetir a conversa.'],
     ['Guardar uma frase', 'Toque em “Guardar frase” durante a conversa. Em “Frases”, você pode ouvir o que guardou ou usar a frase em outra conversa.']
   ]) {
