@@ -476,3 +476,133 @@ test('uma nova ação ou condição sobre o mesmo objeto permanece no resumo', (
     }
   }
 });
+
+test('o advérbio depois do sujeito conserva a pergunta de reserva', () => {
+  for (const [pergunta, esperada] of [
+    ['How do I say “good morning” and can I also check in?', 'reservas'],
+    ['Como digo “bom dia” and can we then book a room?', 'reservas'],
+    ['How do I say “good morning” and can Alex still check in?', 'reservas'],
+    ['How do I say “good morning” and can we not already check in?', 'reservas'],
+    ['How do I say “good morning” and can I really just check in?', 'reservas'],
+    ['How do I say “good morning” and can my sister check in?', 'reservas'],
+    ['How do I say “good morning” and can the other guests check in?', 'reservas'],
+    ['How do I say “good morning” and where’ll we check in?', 'reservas'],
+    ['How do I say “good morning” and maybe at the hotel?', undefined],
+    ['How do I say “good morning” before I leave and can also check in?', undefined],
+    ['How do I say “good morning” before I leave and can then book a room?', undefined]
+  ]) assert.equal(habilidade(pergunta), esperada, pergunta);
+  for (const adverbio of ['not', 'also', 'then', 'still', 'really', 'just', 'already']) {
+    assert.equal(habilidade('How do I say “good morning” and can ' + adverbio + ' check in?'), undefined, adverbio);
+    assert.equal(habilidade('How do I say “good morning” and can I ' + adverbio + ' check in?'), 'reservas', adverbio);
+  }
+});
+
+test('uma ação ou oração temporal coordenada depende do adjunto da tradução', () => {
+  for (const [fim, esperada] of [
+    ['before I leave and do online check-in?', undefined],
+    ['before I leave and do hotel check-in?', undefined],
+    ['before I leave and do the hotel check-in?', undefined],
+    ['before she leaves and does the hotel check-in?', undefined],
+    ['before I left and did the hotel check-in?', undefined],
+    ['before the show and is available at the hotel?', undefined],
+    ['before I leave and can catch buses?', undefined],
+    ['quando chego e quando meu trem parte?', undefined],
+    ['antes de sair e quando o último trem parte?', undefined],
+    ['before I leave e quando o hotel fecha?', undefined],
+    ['when I arrive and when we can catch the bus?', undefined],
+    ['depois do jantar e quando meu trem parte?', undefined],
+    ['before I leave and do you offer hotel check-in?', 'reservas'],
+    ['antes de sair and can I also check in?', 'reservas'],
+    ['antes de sair and can the other guests check in?', 'reservas'],
+    ['before I leave and is there a hotel nearby?', 'reservas'],
+    ['antes de sair and where’ll we check in?', 'reservas'],
+    ['e quando meu trem parte?', 'transporte'],
+    ['before I leave? Do the hotel rooms have a balcony?', 'reservas'],
+    ['antes de sair; e quando meu trem parte?', 'transporte'],
+    ['before I leave and do you offer hotel check-in and when can we catch the bus?', undefined],
+    ['before I leave and do you offer hotel check-in e quando meu trem parte?', undefined],
+    ['before I leave and how do I say it politely e quando meu trem parte?', 'transporte']
+  ]) {
+    for (const inicio of ['How do I say “good morning”', 'Como digo “bom dia”']) {
+      assert.equal(habilidade(inicio + ' ' + fim), esperada, fim);
+    }
+  }
+  assert.equal(habilidade('Como digo “tenho uma reserva no hotel” quando chego e quando meu trem parte?'), 'reservas');
+  assert.equal(habilidade('Antes de sair, como digo “bom dia” e quando meu trem parte?'), 'transporte');
+  assert.equal(habilidade("This isn't about shopping and can I buy shoes?"), undefined);
+  for (const adjunto of [
+    'before I leave', 'after dinner', 'when the meeting ends', 'while I wait', 'until the doors open',
+    'today', 'tomorrow', 'antes de sair', 'depois da reunião', 'quando chego', 'enquanto eu espero',
+    'até o final da tarde', 'hoje', 'amanhã', 'no saguão depois do jantar'
+  ]) {
+    assert.equal(habilidade('Como digo “bom dia” ' + adjunto + ' and do the hotel check-in?'), undefined, adjunto);
+  }
+  for (const sujeito of ['I', 'you', 'he', 'she', 'it', 'we', 'they']) {
+    assert.equal(habilidade('How do I say “good morning” before I leave and can ' + sujeito + ' check in?'), 'reservas', sujeito);
+  }
+});
+
+test('uma instrução condicional não substitui uma obrigação absoluta', () => {
+  for (const [instrucao, obrigacao] of [
+    ['Por favor, pay the deposit, if asked.', 'Thanks for explaining why I cannot skip the deposit.'],
+    ['Please, pague o depósito antes de sexta se quiser um quarto maior.',
+      'Obrigada por explicar por que não posso pular o depósito.'],
+    ['Bring your passport to the desk if asked.', 'Thanks for explaining why I cannot forget the passport.'],
+    ['Please, pay the deposit, se pedirem.', 'Obrigada por explicar why I cannot skip the deposit.'],
+    ['Mostre a chave na recepção salvo autorização para deixá-la no quarto.',
+      'Obrigada por explicar por que não posso omitir a chave.'],
+    ['Pay the deposit at the hotel, by request only.', 'Thanks for explaining why I cannot skip the deposit.'],
+    ['Pay the deposit at the hotel; by request only.', 'Thanks for explaining why I cannot skip the deposit.'],
+    ['Pay the deposit at the hotel: by request only.', 'Thanks for explaining why I cannot skip the deposit.'],
+    ['Bring your key to the lobby upon request.', 'Thanks for explaining why I cannot forget the key.'],
+    ['Pague o depósito antes de sexta mediante pedido.',
+      'Obrigada por explicar por que não posso pular o depósito.'],
+    ['Bring your passport to the desk once chosen.', 'Thanks for explaining why I cannot forget the passport.'],
+    ['Pague o depósito antes de sexta caso queira outro quarto.',
+      'Obrigada por explicar por que não posso pular o depósito.'],
+    ['Leve a chave na portaria quando pedirem.', 'Obrigada por explicar por que não posso omitir a chave.'],
+    ['Bring your passport to the desk when asked.', 'Thanks for explaining why I cannot leave the passport at home.'],
+    ['Bring your passport to the desk, unless you already showed it.',
+      'Thanks for explaining why I cannot leave the passport at home.']
+  ]) {
+    const falas = [charles(acordo + ' ' + instrucao), aluna(obrigacao), charles(perda)];
+    const cheio = resumir(falas, contextoComTamanho(100));
+    assert.ok(cheio.includes(obrigacao), cheio);
+    for (const tamanho of [250, 330]) {
+      const resumo = resumir(falas, contextoComTamanho(tamanho));
+      assert.ok(resumo.includes(obrigacao) || resumo.includes('Confira as mudanças.'), resumo);
+      assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+      assert.ok(resumo.length <= 400, resumo);
+    }
+  }
+});
+
+test('a restrição de um grupo permanece no resumo depois de um agradecimento', () => {
+  for (const verbo of ['podem', 'conseguem']) {
+    const restricao = 'Obrigada por explicar por que eles não ' + verbo + ' deixar a bagagem na recepção.';
+    const resumo = resumir([charles('Domingo está confirmado. Traga a bagagem.'), aluna(restricao)]);
+    assert.ok(resumo.includes(restricao), resumo);
+  }
+});
+
+test('a retomada substitui uma pergunta vazia e usa todo o espaço disponível', () => {
+  const nova = 'Que horas você chega?';
+  const base = 'Quero trocar de quarto.';
+  for (const anterior of ['', 'Actually, can you arrive tomorrow?', 'Can you come earlier, right?']) {
+    let retomado;
+    assert.doesNotThrow(() => {
+      retomado = sugerirResumo({ contexto: base + '\nAgora: “' + anterior + '”', falas: [], ultimaFala: nova });
+    });
+    assert.equal(retomado, base + '\nAgora: “' + nova + '”');
+  }
+  const semEspaco = base.padEnd(400, 'x');
+  assert.doesNotThrow(() => {
+    assert.equal(sugerirResumo({ contexto: semEspaco, falas: [], ultimaFala: nova }), semEspaco);
+  });
+  const semFala = sugerirResumo({ contexto: base, falas: [], ultimaFala: '' });
+  assert.equal(semFala, base);
+  const longa = 'Could you ' + 'please '.repeat(58) + 'arrive?';
+  const compacto = sugerirResumo({ contexto: '', falas: [], ultimaFala: longa });
+  assert.equal(compacto, 'Agora: “' + longa.slice(0, 390).trimEnd() + '…”');
+  assert.ok(compacto.length <= 400, compacto);
+});

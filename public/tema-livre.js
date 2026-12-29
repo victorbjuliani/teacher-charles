@@ -62,8 +62,8 @@ function normalizar(texto) {
   return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 }
 
-function dividirOracoes(texto, separador = limiteDeOracao) {
-  return frases(texto).flatMap(frase => normalizar(frase).split(separador).map(oracao => oracao.trim()));
+function dividirOracoes(texto) {
+  return frases(texto).flatMap(frase => normalizar(frase).split(limiteDeOracao).map(oracao => oracao.trim()));
 }
 
 function identificar(texto) {
@@ -71,7 +71,7 @@ function identificar(texto) {
   const citacoes = [];
   const externo = texto.replaceAll('\0', '').replace(expressaoPedida, (_, pedido, trecho) => pedido +
     trecho.replace(citacao, (_, curva, reta) => `\0${citacoes.push(curva ?? reta) - 1}\0`));
-  const oracoes = dividirOracoes(externo, citacoes.length ? limiteDePedido : limiteDeOracao);
+  const oracoes = dividirOracoes(externo).flatMap(oracao => citacoes.length ? dividirPedidos(oracao) : oracao);
   const afirmativas = oracoes.filter(aceitaAssunto);
   const aceitaMencaoAvulsa = !citacoes.length && afirmativas.length === oracoes.length;
   let temReferencia = false;
@@ -150,17 +150,32 @@ const perguntaIndireta = /^(?:can you tell|could you tell|do you know|you know i
 const comecoDePergunta = /^(?:(?:what|which|when|where|why|who|how|can|could|would|will|do|does|did|is|are|should)\b|(?:qual|quais|quando|onde|por que|quem|como|que (?:dia|horas?|horario)|voce (?:pode|consegue|vai|tem|prefere))\b)/;
 const auxiliares = 'can|could|may|might|would|will|shall|do|does|did|is|are|should';
 const determinantesEn = 'the|a|an|my|your|his|her|its|our|their|this|that';
-const nomeEn = /(?!(?:some|more|less|also|then|not|at|in|on|to|for|from|with|about|before|after|and|or)\b)[a-z]+(?:[-'][a-z]+)*/.source;
-const sujeitoEn = `(?:(?:${determinantesEn}) ${nomeEn}|(?!(?:${determinantesEn}|be|still|really|just|already)\\b)${nomeEn})`;
+const adverbiosEn = 'not|also|then|still|really|just|already';
+const nomeEn = `(?!(?:${adverbiosEn})\\b)` + /(?!(?:some|more|less|at|in|on|to|for|from|with|about|before|after|and|or)\b)[a-z]+(?:[-'][a-z]+)*/.source;
+const sujeitoEn = `(?:(?:${determinantesEn}) ${nomeEn}|(?!(?:${determinantesEn}|be)\\b)${nomeEn})`;
 const sujeitoPt = /(?:eu|nos|a gente|voces?|el[ea]s?|(?:[oa]s?|meus?|minhas?|seus?|suas?) [a-z]+(?: [a-z]+)?) /.source;
 const modaisPt = /posso|podemos|podem?|poderia(?:mos|m)?|consigo|conseguimos|conseguem?|devo|devemos|devem?|quero|queremos|quer(?:em)?/.source;
 const perguntaNoTema = new RegExp(/^(?:(?:and|or|e|ou)\s+)?(?:(?:at|in|near|no|na|em|perto)\b[^,.?!;:]*,\s*)?/.source +
   `(?:(?:when|where|why|how(?: (?:long|much|many|often|far))?) (?:${auxiliares})|(?:when|where|why|how)['’](?:s|re|d|ll)|` +
-  `(?:${auxiliares}) ${sujeitoEn} (?:not )?(?!(?:${determinantesEn})\\b)${nomeEn}|(?:is|are) ${sujeitoEn}|` +
+  `(?:${auxiliares}) ${sujeitoEn} (?:(?:${adverbiosEn}) )*(?!(?:${determinantesEn})\\b)${nomeEn}|(?:is|are) ${sujeitoEn}|` +
   /what|which|who|qual|quais|onde|por que|quem|como|que (?:dia|horas?|horario)|voce (?:vai|tem|prefere)|/.source +
   `(?:${sujeitoPt})?(?:${modaisPt})|quando (?:${sujeitoPt})?(?:${modaisPt}|e|sao|vai|vao|abre|fecha|comeca|termina|sai|chega|parte))\\b`);
-const limiteDePedido = new RegExp(limiteDeOracao.source + '|' +
-  /(?:\s*,\s*|\s+)\b(?:and|e|or|ou)\s+/.source + '(?=' + perguntaNoTema.source.slice(1) + ')');
+const coordenada = new RegExp(/(?:\s*,\s*|\s+)\b(?:and|e|or|ou)\s+/.source +
+  '(?=' + perguntaNoTema.source.slice(1) + ')', 'g');
+const adjuntoTemporal = /\0[^.!?;]*\b(?:before|after|when|while|until|today|tomorrow|antes|depois|quando|enquanto|ate|hoje|amanha)\b/;
+const pronomesEn = 'i|you|he|she|it|we|they|there';
+const continuaAdjunto = new RegExp(`^(?:quando\\b|(?:do|does|did) (?!(?:${pronomesEn})\\b)|(?:${auxiliares}) (?!(?:${pronomesEn}|${determinantesEn})\\b))`);
+
+function dividirPedidos(oracao) {
+  let inicio = 0;
+  return oracao.replace(coordenada, (conector, indice) => {
+    const corte = indice + conector.length;
+    if (adjuntoTemporal.test(oracao.slice(inicio, indice)) && continuaAdjunto.test(oracao.slice(corte))) return conector;
+    inicio = corte;
+    return ';';
+  }).split(';');
+}
+
 const pedidoDeConfirmacao = /^(?:right|correct|(?:isn|aren|wasn|weren|don|doesn|didn|won|can|couldn|wouldn)['’]t (?:it|that|they|you|we)|certo|correto|ne|nao e(?: mesmo)?|confere|(?:(?:voce )?confirma|pode confirmar))\?$/;
 
 const eMarcacao = (papel, texto) => papel === 'charles' && marcacao.some(expressao => expressao.test(texto));
@@ -205,7 +220,8 @@ function separarFala(papel, partes) {
 
 const nomeDoObjeto = texto => texto.trim().replace(/^(?:id|identification)$/, 'identificacao').replace(/^deposit$/, 'deposito');
 function repeteObrigacao([, verbo, complemento], [, instrucao, objeto]) {
-  const pedido = objeto.split(/[.!?,;:]| (?=(?:at|in|to|on|by|before|after|no|na|em|ate|antes de|depois de)\b)/, 1)[0];
+  if (/[,;:]|\b(?:if|when|once|upon|se|quando|caso|salvo|mediante)\b/.test(objeto)) return false;
+  const pedido = objeto.split(/[.!?]| (?=(?:at|in|to|on|by|before|after|no|na|em|ate|antes de|depois de)\b)/, 1)[0];
   if (/^(?:forget|skip|omit|esquecer|pular|omitir)$/.test(verbo)) return nomeDoObjeto(complemento) === nomeDoObjeto(pedido);
   if (!/^(?:leave|deixar)$/.test(verbo)) return false;
   const omitido = complemento.match(/^(.+) (behind|para tras|at home|em casa)$/);
@@ -307,33 +323,24 @@ function selecionarTrechos(falas, limite, perguntaAtual, extraPendencia) {
 
 function encurtar(texto, limite) {
   if (texto.length <= limite) return texto;
-  let trecho = '';
-  for (const { segment } of segCaracteres.segment(texto)) {
-    if (trecho.length + segment.length >= limite) break;
-    trecho += segment;
-  }
-  return trecho.trimEnd() + '…';
+  const corte = segCaracteres.segment(texto).containing(limite - 1).index;
+  return texto.slice(0, corte).trimEnd() + '…';
 }
 
 function retomarContexto(contexto, pendencia) {
   if (!pendencia) return contexto;
   return contexto.replace(ultimaFalaCitada, (_, quebra, fala) => {
     const partes = frases(fala);
-    const ultima = partes.at(-1);
-    if (ePergunta(ultima ?? '')) {
+    const ultima = partes.pop() ?? '';
+    if (ePergunta(ultima)) {
       const separador = [...ultima.matchAll(/[,;:]\s+/g)].find(parte => {
-        const inicio = ultima.slice(parte.index + parte[0].length);
-        const trecho = normalizar(inicio);
+        const trecho = normalizar(ultima.slice(parte.index + parte[0].length));
         return comecoDePergunta.test(trecho) || pedidoDeConfirmacao.test(trecho);
       });
       const nota = separador && ultima.slice(0, separador.index);
-      if (nota && !prefacio.test(normalizar(nota)) && !comecoDePergunta.test(normalizar(nota))) {
-        partes[partes.length - 1] = nota;
-      } else {
-        partes.pop();
-      }
-    } else if (ultima?.endsWith('…')) {
-      partes.pop();
+      if (nota && !prefacio.test(normalizar(nota)) && !comecoDePergunta.test(normalizar(nota))) partes.push(nota);
+    } else if (!ultima.endsWith('…')) {
+      partes.push(ultima);
     }
     const nota = partes.join(' ');
     return nota ? quebra + '“' + nota + '”' : '';
@@ -355,7 +362,6 @@ function reservarPendencia(pendencia) {
 }
 
 function montarResumo(base, transcricao, pendencia, perguntaAtual) {
-  const linhas = base ? [base] : [];
   const jaTemCabecalho = base.split('\n').some(linha => linha === paraConferir || linha === confiraMudancas);
   const cabecalho = jaTemCabecalho ? '' : paraConferir;
   const espaco = limiteTema - base.length - Number(Boolean(base));
@@ -365,17 +371,11 @@ function montarResumo(base, transcricao, pendencia, perguntaAtual) {
     transcricao, espaco - reserva - cabecalho.length, perguntaAtual, extraPendencia
   );
 
-  if (trechos.length) {
-    if (cabecalho) linhas.push(cabecalho);
-    linhas.push(...trechos);
-  }
-  const usado = linhas.join('\n').length + Number(Boolean(linhas.length));
-  const resta = limiteTema - usado - rotuloAgora.length - 1;
+  const corpo = trechos.length ? [base, cabecalho, ...trechos].filter(Boolean).join('\n') : base;
+  const resta = limiteTema - corpo.length - Number(Boolean(corpo)) - rotuloAgora.length - 1;
   const jaCitada = trechos.some(trecho => trecho.startsWith('Charles: “') && trecho.endsWith(pendencia + '”'));
-  if (pendencia && resta > 0 && !jaCitada) {
-    linhas.push(rotuloAgora + encurtar(pendencia, resta) + '”');
-  }
-  return { texto: linhas.join('\n'), revisaoOmitida };
+  const agora = pendencia && resta > 0 && !jaCitada ? rotuloAgora + encurtar(pendencia, resta) + '”' : '';
+  return { texto: [corpo, agora].filter(Boolean).join('\n'), revisaoOmitida };
 }
 
 export function sugerirResumo({ contexto, falas, ultimaFala }) {
