@@ -42,7 +42,7 @@ const resposta = {
 };
 const pedido = 'Quero confirmar a data.';
 
-function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post } = {}) {
+function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, avisar } = {}) {
   const doc = new EventTarget();
   const janela = new EventTarget();
   doc.defaultView = janela;
@@ -62,7 +62,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post } =
   const ctx = {
     raiz, signal: vida.signal, conta: 'conta-sintetica', dados, confirmados, habilidades: [habilidade],
     cenas: [{ id: 'reserva', habilidade: habilidade.id }],
-    aoSair() {}, ir() {}, pararAudio() {},
+    aoSair() {}, ir() {}, pararAudio() {}, avisar,
     montarVoz: () => () => {},
     salvar: async proximo => { gravacoes.push(proximo); return aguardar ?? true; },
     sugerirHabilidade: () => habilidade.id,
@@ -149,4 +149,29 @@ test('a revisão do resumo exibe mais linhas que o campo de resposta', async t =
   }
   assert.ok(f.campo().rows > iniciais);
   assert.equal(f.campo().value, 'Confira a data e o que foi combinado.');
+});
+
+
+test('um evento de visibilidade com a página visível não interrompe o envio', async t => {
+  const espera = Promise.withResolvers();
+  const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () => espera.promise });
+  await setImmediate();
+  const envio = f.clicar('Começar a conversa');
+  const rede = f.chamadas.at(-1);
+  f.doc.hidden = false;
+  f.doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(rede.signal.aborted, false);
+  espera.resolve(Response.json(resposta));
+  await envio;
+  assert.ok(f.buscar(no => no.textContent === resposta.ingles));
+});
+
+
+test('a falha ao guardar tema usa o status global que acompanha a operação', async t => {
+  const avisos = [];
+  const f = fixture(t, { dados: { tema: pedido }, aguardar: Promise.resolve(false), avisar: texto => avisos.push(texto) });
+  await setImmediate();
+  await f.clicar('Guardar tema na conta');
+  assert.match(avisos[0], /Ainda não foi salvo/);
+  assert.doesNotMatch(f.status(), /Ainda não foi salvo/);
 });

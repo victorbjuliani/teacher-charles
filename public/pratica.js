@@ -283,7 +283,8 @@ export function livre(ctx, temaInicial = '') {
     botao.disabled = true;
     const ok = await dados().catch(() => false);
     botao.disabled = false;
-    if (painel.contains(botao)) mensagem(ok ? sucesso() : 'Ainda não foi salvo. Você pode tentar de novo.');
+    const avisar = ok ? mensagem : ctx.avisar ?? mensagem;
+    if (painel.contains(botao)) avisar(ok ? sucesso() : 'Ainda não foi salvo. Você pode tentar de novo.');
   }
   function guardarFrase(botao, { en, pt }) {
     if (!textoValido(en, limiteTema) || !textoValido(pt, limiteTema)) {

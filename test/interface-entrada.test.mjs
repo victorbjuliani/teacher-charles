@@ -16,6 +16,7 @@ function fixture() {
   let opcoes, seletor, titulo, observar, grande = false, permitir = true, iniciou = false, repetiu = false, recarregou = false;
   const documento = new EventTarget();
   const janela = new EventTarget();
+  documento.body = new EventTarget();
   function no(pagina) {
     return Object.assign(new EventTarget(), {
       dataset: { pagina },
@@ -93,6 +94,7 @@ function fixture() {
     },
     permitir(valor) { permitir = valor; },
     montarTitulo(novo) { titulo = novo; observar(); },
+    tituloFocalizavel: () => no(),
     evento(nome, detalhe = {}) {
       janela.dispatchEvent(Object.assign(new Event(nome), detalhe));
     },
@@ -188,7 +190,7 @@ test('Aa usa o seletor de ajustes quando aberto e a preferência da conta nas de
   assert.deepEqual(f.registros.letra, [true]);
 });
 
-test('alertas globais ficam visíveis sem main e o menu fecha em navegação aceita ou expiração', () => {
+test('alertas globais ficam visíveis sem main e o menu fecha em navegação aceita ou expiração', async () => {
   const f = fixture();
   f.exibir({ rota: { nome: 'cena' } });
   assert.equal(f.barra.inicio.atributos.get('aria-current'), 'page');
@@ -208,8 +210,10 @@ test('alertas globais ficam visíveis sem main e o menu fecha em navegação ace
   assert.equal(f.elementos.repetir.hidden, false);
   assert.equal(f.elementos.repetir.disabled, true);
   assert.match(f.elementos['erro-sessao'].textContent, /salvo/);
-  f.elementos.repetir.onclick();
+  await f.elementos.repetir.onclick();
   assert.equal(f.repetiu, true);
+  f.exibir({ erro: { mensagem: 'Os dados excedem o tamanho permitido.', repetivel: false } });
+  assert.equal(f.elementos.repetir.hidden, true);
   f.exibir();
   f.exibir({ liberada: false, expirada: true });
   assert.equal(f.elementos['erro-sessao'].textContent, '');
@@ -246,4 +250,34 @@ test('avisos de ação saem quando a conversa apresenta outro título', () => {
   assert.equal(f.registros.limpou, 1);
   f.montarTitulo({});
   assert.equal(f.registros.limpou, 2);
+});
+
+
+test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legíveis ao rolar', () => {
+  const css = fonte('navegacao.css');
+  assert.match(css, /\.charles-app \.bar\s*{[^}]*position:\s*relative/);
+  assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
+  assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto/);
+  assert.match(css, /\.avisos\s*{[^}]*position:\s*sticky[^}]*overflow:\s*auto/);
+  assert.match(css, /textarea\s*{[^}]*margin-bottom:\s*\.65rem/);
+});
+
+
+test('repetir mantém foco no controle, no título atual ou no destino escolhido pelo componente', async () => {
+  const f = fixture();
+  const titulo = f.tituloFocalizavel();
+  f.montarTitulo(titulo);
+  f.exibir({ erro: { mensagem: 'Ainda não foi salvo.', repetivel: true } });
+  f.documento.activeElement = f.documento.body;
+  await f.elementos.repetir.onclick();
+  assert.equal(f.documento.activeElement, f.elementos.repetir);
+  const retry = f.elementos.repetir.onclick();
+  f.exibir();
+  f.documento.activeElement = f.documento.body;
+  await retry;
+  assert.equal(f.documento.activeElement, titulo);
+  const destino = f.tituloFocalizavel();
+  destino.focus();
+  await f.elementos.repetir.onclick();
+  assert.equal(f.documento.activeElement, destino);
 });

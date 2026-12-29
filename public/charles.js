@@ -81,7 +81,10 @@ new MutationObserver(() => {
   if (titulo !== atual) ciclo.limparAviso();
   titulo = atual;
 }).observe(raiz, { childList: true, subtree: true });
-retry.onclick = ciclo.repetir;
+retry.onclick = async () => {
+  await ciclo.repetir();
+  if (document.activeElement === document.body) (retry.hidden ? raiz.querySelector('h1') : retry)?.focus();
+};
 reabrir.onclick = () => location.reload();
 const visibilidade = () => ciclo.visibilidade(document.hidden);
 document.addEventListener('visibilitychange', visibilidade);
