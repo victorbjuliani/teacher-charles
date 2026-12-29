@@ -78,7 +78,9 @@ async function iniciar({ substituir = {}, comprimento = 5, falhaDecodificar = fa
       return {
         getChannelData(canal) {
           assert.equal(canal, 0);
-          return Float32Array.from([-1.2, -0.5, 0, 0.5, 1.2]);
+          const amostras = new Float32Array(comprimento);
+          amostras.set(Float32Array.from([-1.2, -0.5, 0, 0.5, 1.2]).subarray(0, comprimento));
+          return amostras;
         }
       };
     }
@@ -221,6 +223,9 @@ for (const [cenario, resposta] of [
   ['versão de aviso com tipo inválido', () => Response.json({ ...aviso, versaoAviso: 42 })],
   ['versão de aviso em branco', () => Response.json({ ...aviso, versaoAviso: '  ' })],
   ['versão de aviso com espaço', () => Response.json({ ...aviso, versaoAviso: 'versão incorreta' })],
+  ['versão de aviso com 65 caracteres', () => Response.json({ ...aviso, versaoAviso: 'a'.repeat(65) })],
+  ['versão de aviso iniciada por separador', () => Response.json({ ...aviso, versaoAviso: '-teste' })],
+  ['limite com tipo inválido', () => Response.json({ ...aviso, maxMs: '30' })],
   ['limite fracionário', () => Response.json({ ...aviso, maxMs: 25.5 })],
   ['limite nulo', () => Response.json({ ...aviso, maxMs: 0 })],
   ['limite acima de 30 segundos', () => Response.json({ ...aviso, maxMs: 30_001 })]
@@ -276,6 +281,19 @@ for (const [cenario, alternativas] of [
     assert.deepEqual(chamadas.filter(({ metodo }) => metodo === 'POST').map(({ caminho }) => caminho), ['/api/pratica']);
   });
 }
+
+test('envia áudio no limite e preserva a versão válida de 64 caracteres', async () => {
+  const versaoAviso = 't' + '.a'.repeat(31) + '_';
+  const { transcricao, chamadas } = await iniciar({
+    comprimento: 16,
+    substituir: { 'GET /api/transcricao': () => Response.json({ ...aviso, maxMs: 1, versaoAviso }) }
+  });
+  await transcricao.botao.clicar();
+  const envio = chamadas.find(({ metodo }) => metodo === 'POST');
+  assert.equal(envio.opcoes.headers['X-Charles-Aviso'], versaoAviso);
+  assert.equal(envio.opcoes.body.byteLength, 76);
+  assert.match(transcricao.estado.textContent, /concluído/);
+});
 
 const fala = resultados['/api/pratica'];
 for (const [cenario, resposta, texto] of [
