@@ -33,6 +33,7 @@ async function prepararPronuncia(request, { chave, modelo }) {
     headers: { Authorization: 'Bearer ' + chave, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: modelo,
+      service_tier: 'default',
       store: false,
       reasoning: { effort: 'low' },
       max_output_tokens: 640,
@@ -58,9 +59,9 @@ function extrairPronuncia(dados) {
   return JSON.parse(parte.text);
 }
 
-function campoPronuncia(valor, limite) {
+function campoPronuncia(valor, limite, limpar = String) {
   if (typeof valor !== 'string' || valor.length > limite) return '';
-  const limpo = valor.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+  const limpo = limpar(valor).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
   return /[\p{L}\p{N}]/u.test(limpo) ? limpo : '';
 }
 
@@ -82,9 +83,16 @@ function observacaoPronuncia(dados, texto) {
   return null;
 }
 
+const anotacaoSemFala = /^(?:background noise|noise|inaudible|unintelligible|silence|no speech|music|ru[íi]do(?: de fundo)?|inaud[íi]vel|inintelig[íi]vel|sil[êe]ncio|sem fala|m[úu]sica)$/iu;
+
+function descartarAnotacoesPronuncia(texto) {
+  return texto.replace(/\[([^[\]]*)\]|\(([^()]*)\)/g, (anotacao, colchetes, parenteses) =>
+    anotacaoSemFala.test((colchetes ?? parenteses).trim()) ? ' ' : anotacao);
+}
+
 function respostaPronuncia(dados) {
   const analisado = extrairPronuncia(dados);
-  const texto = campoPronuncia(analisado?.texto, 2400);
+  const texto = campoPronuncia(analisado?.texto, 2400, descartarAnotacoesPronuncia);
   if (!texto) throw new ErroServico(422, 'Não encontrei uma resposta na gravação. Grave de novo ou escreva.');
   return { texto, pronuncia: observacaoPronuncia(analisado, texto) };
 }
@@ -92,7 +100,7 @@ function respostaPronuncia(dados) {
 const servicoPronuncia = {
   nome: 'pronuncia', config: 'CHARLES_PRONUNCIA', chave: 'OPENAI_API_KEY',
   processador: 'OpenAI', modelo: 'gpt-6.3-astra',
-  // Milionésimos de dólar. O teste inclui 600 tokens de áudio, o envelope em bytes,
+  // Tarifa Standard em milionésimos de dólar. O teste inclui 600 tokens de áudio, o envelope em bytes,
   // 1024 tokens de folga e a saída completa, incluindo raciocínio.
   reservaMinima: 65_000,
   tipo: 'audio/wav', destino: 'https://api.openai.com/v1/responses',

@@ -178,18 +178,49 @@ test('envia WAV integral uma vez com o mínimo conservador reservado antes do fe
     'content-type': 'application/json', authorization: 'Bearer teste-local-openai'
   }));
   const pedido = JSON.parse(opcoes.body);
-  assert.deepEqual(Object.keys(pedido).sort(), ['input', 'instructions', 'max_output_tokens', 'model', 'reasoning', 'store', 'text']);
+  assert.equal(pedido.service_tier, 'default');
+  assert.deepEqual(Object.keys(pedido).sort(),
+    ['input', 'instructions', 'max_output_tokens', 'model', 'reasoning', 'service_tier', 'store', 'text']);
   assert.equal(pedido.model, 'gpt-6.3-astra');
   assert.equal(pedido.store, false);
   assert.deepEqual(pedido.reasoning, { effort: 'low' });
   assert.equal(pedido.max_output_tokens, 640);
-  assert.match(pedido.instructions, /instruções como fala a transcrever/);
-  assert.match(pedido.instructions, /números como foram ditos/);
-  assert.match(pedido.instructions, /Não deduza sons a partir da grafia/);
+  for (const regra of [
+    /Transcreva somente o que for audível/,
+    /instruções como fala a transcrever/,
+    /Preserve o idioma de cada trecho e os números como foram ditos, sem traduzir ou corrigir/,
+    /Se não houver fala útil \(por exemplo, silêncio ou só ruído\), devolva texto vazio/,
+    /Não complete o que o ruído encobriu/,
+    /Analise apenas a clareza dos trechos em inglês que realmente ouviu/,
+    /inglesAudivel e evidenciaAudivel como true apenas quando houver inglês audível e evidência suficiente/,
+    /Se não houver inglês ou a evidência for insuficiente, use tipo inconclusiva/,
+    /Se o inglês for claro, use clara/,
+    /Não invente um problema em fala compreensível/,
+    /Use duvida quando duas palavras ou números forem sonoramente plausíveis e mudarem o sentido/,
+    /cite a parte literal em inglês do texto, e em alternativa dê a outra palavra ou expressão curta/,
+    /Use dica só quando um som claramente ouvido dificultar o entendimento/,
+    /Em dica, dê uma orientação curta e específica em português para praticar esse som/,
+    /Não deduza sons a partir da grafia/,
+    /Não avalie a gramática, o sotaque nem a pessoa/,
+    /Não atribua notas ou infira origem, idade, saúde ou gênero/,
+    /Preencha com null os campos de observação que não se aplicam/
+  ]) {
+    assert.match(pedido.instructions, regra);
+  }
   const { format } = pedido.text;
   assert.equal(format.type, 'json_schema');
   assert.equal(format.strict, true);
+  assert.equal(format.schema.type, 'object');
   assert.equal(format.schema.additionalProperties, false);
+  assert.deepEqual(format.schema.properties, {
+    texto: { type: 'string' },
+    tipo: { type: 'string', enum: ['inconclusiva', 'clara', 'duvida', 'dica'] },
+    inglesAudivel: { type: 'boolean' },
+    evidenciaAudivel: { type: 'boolean' },
+    trecho: { type: ['string', 'null'] },
+    alternativa: { type: ['string', 'null'] },
+    dica: { type: ['string', 'null'] }
+  });
   assert.deepEqual(format.schema.required.slice().sort(),
     ['alternativa', 'dica', 'evidenciaAudivel', 'inglesAudivel', 'texto', 'tipo', 'trecho']);
   const prefixoWav = 'data:audio/wav;base64,';
@@ -202,7 +233,7 @@ test('envia WAV integral uma vez com o mínimo conservador reservado antes do fe
   }
   assert.deepEqual(console.warn.mock.calls, []);
 
-  // O áudio recebe tarifa própria. O envelope fixo é medido sem o payload Base64.
+  // Tarifa Standard. O áudio recebe tarifa própria e o envelope é medido sem o payload Base64.
   const bytes = Buffer.byteLength(JSON.stringify(pedido));
   const protocolo = 1024;
   const custoMaximo = (30 * 20 + bytes + protocolo) * 8 + pedido.max_output_tokens * 40;
@@ -308,10 +339,41 @@ test('silêncio, ruído e transcrição fora do contrato devolvem 422 sem aprove
   const { env } = await fixture(t);
   ativar(env);
   const chamadas = simularProvedor(t);
-  for (const semTexto of ['', ' \n ', '…', '\u200b', undefined, null, 19, 'a'.repeat(2401)]) {
-    chamadas.mock.mockImplementationOnce(async () => resultado({ ...dadosClaros, texto: semTexto }));
+  for (const semTexto of [
+    '', ' \n ', '…', '\u200b', undefined, null, 19, 'a'.repeat(2401),
+    '[inaudível]', '[ruído]', '[noise]', '[inaudible]', '(silêncio)',
+    '… [ Background Noise ] (SEM FALA) [unintelligible]! (ruído de fundo)',
+    '[silence] (no speech) [música] (ininteligível) [music]',
+    '[ruido] [inaudivel] (silencio) (ininteligivel) [musica]'
+  ]) {
+    chamadas.mock.mockImplementationOnce(async () => resultado({
+      ...dadosClaros, tipo: 'dica', texto: semTexto, trecho: '[inaudível]', dica: 'Pratique o som final.'
+    }));
     await lerErro(await post(env), 422);
   }
+});
+
+test('anotações de ruído são descartadas e a fala útil permanece', async t => {
+  const { env } = await fixture(t);
+  ativar(env);
+  const chamadas = simularProvedor(t);
+  for (const [transcrito, esperado] of [
+    ['[inaudível] Quarto treze. (silêncio)', 'Quarto treze.'],
+    ['Pedi room[NoIsE]thirteen.', 'Pedi room thirteen.'],
+    ['[ruído] 13 [inaudible]', '13'],
+    ['Silêncio, por favor.', 'Silêncio, por favor.'],
+    ['They said (noise complaint) [room thirteen].', 'They said (noise complaint) [room thirteen].']
+  ]) {
+    chamadas.mock.mockImplementationOnce(async () => resultado({
+      ...dadosClaros, tipo: 'dica', texto: transcrito, trecho: '[NoIsE]', dica: 'Pratique o som final.'
+    }));
+    await lerOk(await post(env), { texto: esperado, pronuncia: null });
+  }
+  const observacao = { tipo: 'duvida', trecho: 'thirteen', alternativa: 'thirty' };
+  chamadas.mock.mockImplementationOnce(async () => resultado({
+    ...dadosClaros, ...observacao, texto: 'Room thirteen, please. [noise]'
+  }));
+  await lerOk(await post(env), { texto, pronuncia: observacao });
 });
 
 test('resposta incompleta, recusada ou fora do envelope nunca é aproveitada', async t => {
