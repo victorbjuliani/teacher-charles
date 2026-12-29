@@ -12,3 +12,13 @@
   border: 1px solid currentColor; border-radius: .75rem;
   font: inherit;
 }
+
+.voz-escolha {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.voz-escolha :is(h3, dl) { margin-block: 0; }
+.voz-escolha button { white-space: normal; overflow-wrap: anywhere; }
