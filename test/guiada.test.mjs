@@ -230,6 +230,7 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.doesNotMatch(tela.visivel, /I have|Tenho um assento|Could I have|Janela no fundo|Escrever|Se precisar, peça/);
   await abrir(tela);
   assert.equal(tela.marcado.textContent, 'Sua vez');
+  assert.doesNotMatch(tela.visivel, /Se precisar, peça/);
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
   assert.deepEqual(tela.audios[0].args, [cena.abertura, false, '/audio/cenas/terminal-abertura.mp3']);
 
@@ -342,11 +343,17 @@ test('gabarito fecha a marcação e permite prosseguir sem acerto', async () => 
 test('pedido de repetição, alternativa e paráfrase não reconhecida ficam na etapa e permitem praticar', async () => {
   const tela = fixture();
   await abrir(tela);
+  const escritas = tela.escritas.length;
   await tela.texto('Could you say that again?');
-  assert.match(tela.visivel, /Ouça de novo/);
-  assert.equal(tela.no('textarea').value, 'Could you say that again?');
+  assert.equal(tela.escritas.length, escritas + 1);
+  assert.equal(tela.audios.length, 2);
+  assert.equal(tela.marcado.textContent, 'Parar');
+  assert.equal(tela.no('textarea'), undefined);
   assert.equal(tela.ctx.dados.pendentes.terminal.estrategia, true);
-  await tela.tocar('Ouvir novamente');
+  tela.audios[1].resolve(true);
+  await setImmediate();
+  assert.equal(tela.no('textarea').value, 'Could you say that again?');
+  assert.equal(tela.marcado.textContent, 'Ouvir novamente');
   await tela.texto('Any other seats?');
   assert.match(tela.visivel, /escolher o lugar oferecido/);
   await tela.texto('Please could you move me to somewhere less busy?');
@@ -507,6 +514,9 @@ test('ocultar ou expirar invalida callbacks da voz e interrompe a reprodução',
   anterior.opcoes.aoExpirar();
   assert.equal(tela.expirou, 0);
   assert.equal(tela.avaliacoes.length, 0);
+  await abrir(tela);
+  assert.equal(tela.no('textarea'), undefined);
+  assert.doesNotMatch(tela.visivel, /Você praticou em voz alta/);
   tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
   assert.equal(nova.desmontada, true);
   tela.vozes.at(-1).opcoes.aoExpirar();
@@ -534,10 +544,12 @@ test('desmontagem cancela som e voz e ignora ação e feedback antigos', async (
   assert.equal(expirada.vozes.length, 0);
 });
 
-test('não toca a fala por cima da gravação', async () => {
-  const tela = fixture();
+test('não toca a fala por cima da gravação nem sai sem consentimento', async () => {
+  const tela = fixture({ decidir: () => false });
   await abrir(tela);
   tela.clique('Gravar minha resposta');
+  tela.ctx.ir('inicio');
+  assert.deepEqual(tela.rotas, []);
   tela.clique('Ouvir novamente');
   assert.equal(tela.audios.length, 1);
   assert.match(tela.avisos.at(-1), /Conclua ou descarte a gravação/);
@@ -566,7 +578,7 @@ test('o desfecho espera a escrita confirmada e reage a um ACK recuperado sem nov
   const tela = fixture({ salvar: () => rede });
   await virar(tela);
   await tela.texto('A window seat in the back.');
-  assert.match(tela.visivel, /Faltou uma informação.*Ouça de novo/);
+  assert.match(tela.visivel, /Faltou uma informação. Que detalhe você pode acrescentar/);
   rede = false;
   await tela.texto(frases.confirmacao);
   assert.equal(tela.no('h1').textContent, 'Confirme o combinado');
@@ -893,4 +905,21 @@ test('limpa o conteúdo do campo uma vez ao desmontar com um rascunho escrito', 
   tela.desmontar();
   assert.equal(campo.value, '');
   assert.equal(limpar.mock.callCount(), 1);
+});
+
+
+test('pedir repetição na confirmação toca a mesma fala e salva a estratégia sem aceitar o combinado', async () => {
+  const tela = fixture();
+  await virar(tela);
+  const quantidade = tela.escritas.length;
+  await tela.texto('Could you say that again?');
+  assert.equal(tela.marcado.textContent, 'Parar');
+  assert.equal(tela.audios.at(-1).args[2], '/audio/cenas/terminal-confirmacao.mp3');
+  assert.equal(tela.escritas.length, quantidade + 1);
+  assert.equal(tela.ctx.dados.progresso, undefined);
+  assert.equal(tela.ctx.dados.pendentes.terminal.estrategia, true);
+  tela.clique('Parar');
+  tela.audios.at(-1).resolve(false);
+  await setImmediate();
+  assert.equal(tela.no('textarea').value, 'Could you say that again?');
 });

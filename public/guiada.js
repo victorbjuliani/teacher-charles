@@ -183,17 +183,15 @@ export function guiada(ctx, cena) {
   }
   function prepararEscuta(cartao) {
     const { opcoes: alternativas, correta } = cena.escuta;
-    escolha = criar('div');
-    escolha.append(acoes(...alternativas.map((texto, opcao) => botao(texto, () => {
+    escolha = acoes(...alternativas.map((texto, opcao) => botao(texto, () => {
       if (aplicar('escuta', { opcao })) {
         atualizarEscuta();
         foco(estado.acertou ? resposta.querySelector('h2') : cartao.querySelector('.principal'));
         void salvar();
       }
-    }, 'apoio'))));
+    }, 'apoio')));
     acertou = status();
-    const gabarito = criar('p', alternativas[correta]);
-    gabarito.hidden = true;
+    const gabarito = Object.assign(criar('p', alternativas[correta]), { hidden: true });
     prosseguir = botao('Ver a resposta e seguir', () => {
       parar();
       aplicar('gabarito');
@@ -253,8 +251,14 @@ export function guiada(ctx, cena) {
         painel.replaceChildren(cartao);
         tentar.focus();
       } else montar();
+    } else if (estado.feedback.estado === 'repetir') {
+      nota.textContent = '';
+      const controle = painel.querySelector('.guiada-cena').querySelector('.principal');
+      controle.focus();
+      void reproduzir(controle, etapa);
+      if (etapa === 'abertura') return;
     } else nota.textContent = estado.feedback.feedback === cena.tarefas[etapa]
-      ? 'Faltou uma informação para confirmar sua resposta. Ouça de novo e tente outra vez.'
+      ? 'Faltou uma informação. Que detalhe você pode acrescentar?'
       : estado.feedback.feedback;
     void salvar();
   }
@@ -265,11 +269,9 @@ export function guiada(ctx, cena) {
     nota.textContent = estado.feedback?.feedback ?? '';
     voz = criar('div');
     const campoRotulado = criar('label', 'Sua resposta em inglês');
-    campo = ingles('textarea', '');
-    Object.assign(campo, { rows: 3, maxLength: 600 });
+    campo = Object.assign(ingles('textarea', ''), { rows: 3, maxLength: 600 });
     campoRotulado.append(campo);
-    editor = criar('div');
-    editor.hidden = true;
+    editor = Object.assign(criar('div'), { hidden: true });
     editor.append(campoRotulado, botao('Responder', () => {
       if (campo.value.trim()) responder(etapa, 'responder', { texto: campo.value, modo: 'escrita' });
       else campo.focus();
@@ -289,16 +291,15 @@ export function guiada(ctx, cena) {
   }
   function montar() {
     const { etapa } = estado, fala = cena[etapa];
-    escolha = null;
-    podeInteragir = false;
+    escolha = podeInteragir = null;
     const turno = criar('div', '', 'dupla guiada-cena');
     const arte = criar('div', '', `cena ${cena.arte}`);
     const cartao = criar('section', '', 'papel');
     cartao.append(criar('p', cena.titulo, 'guiada-titulo'));
     const titulo = { abertura: cena.escuta.pergunta, virada: 'Mudança de planos', confirmacao: 'Confirme o combinado' };
     cartao.append(criar('h1', titulo[etapa]));
-    const texto = ingles('p', fala.en), traducao = criar('p', fala.pt);
-    texto.hidden = traducao.hidden = true;
+    const texto = Object.assign(ingles('p', fala.en), { hidden: true });
+    const traducao = Object.assign(criar('p', fala.pt), { hidden: true });
     const ritmo = acoes(
       botao(etapa === 'abertura' ? 'Ouvir o Charles' : 'Ouvir', no => reproduzir(no, etapa), 'principal'),
       botao('Devagar', no => reproduzir(no, etapa, true), 'apoio'));
