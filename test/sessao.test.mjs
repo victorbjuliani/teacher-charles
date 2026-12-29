@@ -1,0 +1,736 @@
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { setImmediate, setTimeout } from 'node:timers/promises';
+import { test } from 'node:test';
+import { abrirSessao, montarConta } from '../public/sessao.js';
+import { fonteWorker } from '../scripts/empacotar.mjs';
+import { abrirBancoLocal } from './support/sqlite-conta.mjs';
+
+const fonte = Buffer.from(fonteWorker({})).toString('base64');
+const { default: worker } = await import('data:text/javascript;base64,' + fonte);
+
+const origem = 'https://charles.example';
+const dona = 'conta-dona-sintetica';
+const aluna = 'conta-aluna-sintetica';
+const migracoes = fileURLToPath(new URL('../drizzle/', import.meta.url));
+
+function fixture(t) {
+  const { DB, sqlite } = abrirBancoLocal(migracoes);
+  const env = { DB, CHARLES_OWNER_ID: dona };
+  t.after(() => sqlite.close());
+  let pessoa = dona;
+  const chamadas = [], respostas = [], eventos = [], sessoes = [];
+  t.after(() => sessoes.forEach(sessao => sessao.fechar()));
+  t.mock.method(globalThis, 'fetch', async (url, opcoes) => {
+    const { method = 'GET', body, signal, cache } = opcoes;
+    assert.equal(url, '/api/conta');
+    assert.equal(cache, 'no-store');
+    const headers = new Headers(opcoes.headers);
+    headers.set('origin', origem);
+    if (pessoa) headers.set('oai-authenticated-user-id', pessoa);
+    const pedido = new Request(origem + url, { method, body, headers, signal });
+    chamadas.push({ method, body, signal });
+    const efetuar = () => worker.fetch(pedido, env);
+    return respostas.length ? respostas.shift()(efetuar) : efetuar();
+  });
+  return {
+    sqlite, chamadas, respostas, eventos,
+    trocar: id => { pessoa = id; },
+    async abrir() {
+      const sessao = await abrirSessao({
+        aoMudar: motivo => eventos.push(['mudou', motivo]),
+        aoInvalidar: () => eventos.push(['invalidou']),
+        aoErro: (mensagem, repetivel) => eventos.push(['erro', mensagem, repetivel]),
+        aoExpirar: () => eventos.push(['expirou'])
+      });
+      sessoes.push(sessao);
+      return sessao;
+    }
+  };
+}
+
+async function esperar(predicado) {
+  for (let i = 0; i < 100 && !predicado(); i++) await setTimeout(2);
+  assert.ok(predicado(), 'Evento da sessão não chegou');
+}
+
+function suspender(respostas, executar = false) {
+  const { promise: terminou, resolve: soltar } = Promise.withResolvers();
+  const { promise: pronto, resolve: iniciar } = Promise.withResolvers();
+  respostas.push(async efetuar => {
+    const resposta = executar ? await efetuar() : undefined;
+    iniciar(resposta);
+    const substituta = await terminou;
+    return substituta ?? resposta ?? efetuar();
+  });
+  return { pronto, soltar };
+}
+
+test('fila congela snapshots, compõe ações rápidas e confirma só a revisão persistida', async t => {
+  const { abrir, chamadas, respostas, eventos } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(sessao.dona, true);
+  const primeira = suspender(respostas, true);
+  const rascunho = { tema: 'Tema escolhido' };
+  const salvarTema = sessao.salvar(rascunho);
+  rascunho.tema = 'Alteração externa';
+  await primeira.pronto;
+  const copia = sessao.dados;
+  const salvarLetra = sessao.salvar({ ...copia, preferencias: { grande: true } });
+  copia.tema = 'Outra alteração externa';
+  let confirmado = false;
+  salvarLetra.then(() => { confirmado = true; });
+  await setImmediate();
+  assert.equal(confirmado, false);
+  assert.equal(chamadas.length, 2);
+  assert.deepEqual(sessao.dados, { tema: 'Tema escolhido', preferencias: { grande: true } });
+  assert.deepEqual(JSON.parse(sessao.exportar()), {});
+  assert.deepEqual(eventos, [['mudou', undefined]]);
+  primeira.soltar();
+  assert.deepEqual(await Promise.all([salvarTema, salvarLetra]), [true, true]);
+  const [, put1, put2] = chamadas;
+  const um = JSON.parse(put1.body), dois = JSON.parse(put2.body);
+  assert.equal(um.conta, sessao.conta);
+  assert.equal(um.revisao, 0);
+  assert.equal(dois.revisao, 1);
+  assert.notEqual(um.operacao, dois.operacao);
+  assert.deepEqual(dois.dados, { tema: 'Tema escolhido', preferencias: { grande: true } });
+  assert.deepEqual(JSON.parse(sessao.exportar()), dois.dados);
+  assert.equal(await sessao.salvar({ ...sessao.dados, tema: 'Depois do ACK' }), true);
+});
+
+test('ACK perdido pausa a fila e repete o mesmo UUID, revisão e corpo', async t => {
+  const { abrir, chamadas, respostas, sqlite, eventos } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(async executar => {
+    assert.equal((await executar()).status, 200);
+    throw new Error('Resposta perdida');
+  });
+  const primeira = sessao.salvar({ tema: 'Tema confirmado no servidor' });
+  const segunda = sessao.salvar({ ...sessao.dados, preferencias: { boasVindas: true } });
+  assert.deepEqual(await Promise.all([primeira, segunda]), [false, false]);
+  assert.deepEqual(eventos.at(-1), ['erro', 'Ainda não foi salvo.', true]);
+  assert.equal(chamadas.length, 2);
+  assert.equal(await sessao.salvar({ tema: 'Durante a pausa' }), false);
+  assert.deepEqual(JSON.parse(sessao.exportar()), {});
+  assert.equal(await sessao.conferir(), true);
+  assert.equal(await sessao.repetir(), true);
+  assert.equal(chamadas[1].body, chamadas[3].body);
+  assert.equal(JSON.parse(chamadas[4].body).revisao, 1);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 2);
+  assert.deepEqual(sessao.dados, { tema: 'Tema confirmado no servidor', preferencias: { boasVindas: true } });
+});
+
+test('erro antes de persistir preserva corpo idêntico no retry', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(() => { throw new Error('Rede caiu'); });
+  assert.equal(await sessao.salvar({ tema: 'Tema' }), false);
+  assert.equal(await sessao.repetir(), true);
+  assert.equal(chamadas[1].body, chamadas[2].body);
+});
+
+test('duas abas e 409 descartam a fila inteira e invalidam ações capturadas', async t => {
+  const { abrir, chamadas, eventos } = fixture(t);
+  const primeira = await abrir(), segunda = await abrir();
+  const geracao = segunda.geracao;
+  assert.equal(await primeira.salvar({ tema: 'Primeira aba' }), true);
+  const um = segunda.salvar({ tema: 'Segunda aba' });
+  const dois = segunda.salvar({ ...segunda.dados, preferencias: { grande: true } });
+  assert.deepEqual(await Promise.all([um, dois]), [false, false]);
+  await esperar(() => eventos.at(-1)?.[1] === 'recarregada');
+  assert.equal(await segunda.salvar({ tema: 'Ação antiga' }, geracao), false);
+  assert.deepEqual(segunda.dados, { tema: 'Primeira aba' });
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'PUT', 'PUT', 'GET']);
+  assert.ok(eventos.some(([nome]) => nome === 'invalidou'));
+  assert.deepEqual(eventos.at(-1), ['mudou', 'recarregada']);
+});
+
+test('409 com GET indisponível expõe dados vazios até repetir a consulta', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir(), vizinha = await abrir();
+  assert.equal(await sessao.salvar({ tema: 'Antigo' }), true);
+  await vizinha.conferir();
+  assert.equal(await vizinha.apagar(), true);
+  respostas.push(executar => executar(), () => new Response(null, { status: 503 }));
+  assert.equal(await sessao.salvar({ tema: 'Não deve restaurar' }), false);
+  await setImmediate();
+  assert.deepEqual(sessao.dados, {});
+  assert.equal(sessao.dona, false);
+  assert.equal(sessao.podeReverLegado, false);
+  assert.equal(await sessao.salvar({ tema: 'Durante a recuperação' }), false);
+  assert.equal(await sessao.repetir(), true);
+  assert.equal(chamadas.at(-1).method, 'GET');
+  assert.deepEqual(sessao.dados, {});
+});
+
+test('retorno à aba adota revisão nova e descarta GET e PUT antigos', async t => {
+  const { abrir, respostas, eventos, chamadas } = fixture(t);
+  const sessao = await abrir(), vizinha = await abrir();
+  const getAntigo = suspender(respostas, true);
+  const conferirAntigo = sessao.conferir();
+  await getAntigo.pronto;
+  const putAntigo = suspender(respostas, true);
+  const escrever = sessao.salvar({ tema: 'A apagar' });
+  await putAntigo.pronto;
+  await vizinha.conferir();
+  assert.equal(await vizinha.apagar(), true);
+  assert.equal(await sessao.conferir(), true);
+  assert.equal(await escrever, false);
+  putAntigo.soltar();
+  getAntigo.soltar();
+  assert.equal(await conferirAntigo, false);
+  await setImmediate();
+  assert.equal(chamadas[3].signal.aborted, true);
+  assert.deepEqual(sessao.dados, {});
+  assert.deepEqual(JSON.parse(sessao.exportar()), {});
+  assert.deepEqual(eventos.at(-2), ['mudou', 'recarregada']);
+});
+
+test('GET anterior a um ACK não rebaixa a revisão e a consulta mais recente prevalece', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const antiga = suspender(respostas, true);
+  const primeira = sessao.conferir();
+  await antiga.pronto;
+  assert.equal(await sessao.salvar({ tema: 'Mais novo' }), true);
+  antiga.soltar();
+  assert.equal(await primeira, true);
+  assert.deepEqual(sessao.dados, { tema: 'Mais novo' });
+
+  const atrasada = suspender(respostas, true);
+  const segunda = sessao.conferir();
+  await atrasada.pronto;
+  assert.equal(await sessao.conferir(), true);
+  atrasada.soltar(new Response(null, { status: 401 }));
+  assert.equal(await segunda, false);
+  assert.ok(sessao.conta);
+  assert.equal(await sessao.salvar({ tema: 'Outra gravação' }), true);
+  assert.equal(JSON.parse(chamadas.at(-1).body).revisao, 1);
+});
+
+test('troca de conta durante PUT cancela a fila, ignora a resposta e reabre vazia', async t => {
+  const { abrir, respostas, trocar, eventos, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const donaAnterior = sessao.conta;
+  const antiga = suspender(respostas, true);
+  const primeira = sessao.salvar({ tema: 'Tema da dona' });
+  const segunda = sessao.salvar({ ...sessao.dados, preferencias: { grande: true } });
+  await antiga.pronto;
+  trocar(aluna);
+  assert.equal(await sessao.conferir(), false);
+  assert.deepEqual(await Promise.all([primeira, segunda]), [false, false]);
+  antiga.soltar();
+  await setImmediate();
+  assert.equal(chamadas[1].signal.aborted, true);
+  assert.deepEqual(eventos.at(-1), ['expirou']);
+  assert.equal(sessao.conta, undefined);
+  assert.equal(sessao.dona, false);
+  assert.deepEqual(sessao.dados, {});
+  assert.equal(await sessao.salvar({ tema: 'Ação velha' }), false);
+  assert.equal(await sessao.repetir(), false);
+  const nova = await abrir();
+  assert.notEqual(nova.conta, donaAnterior);
+  assert.equal(nova.dona, false);
+  assert.deepEqual(nova.dados, {});
+});
+
+test('resposta de mutação de outra conta ou com permissão diferente expira', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(() => Response.json({ conta: 'outra', dona: true, revisao: 1, dados: { tema: 'Outro tema' } }));
+  assert.equal(await sessao.salvar({ tema: 'Tema' }), false);
+  assert.equal(sessao.conta, undefined);
+  const segunda = await abrir();
+  respostas.push(() => Response.json({ conta: segunda.conta, dona: false, revisao: 0, dados: {} }));
+  assert.equal(await segunda.conferir(), false);
+  assert.equal(segunda.dona, false);
+});
+
+for (const status of [401, 403]) {
+  test(`${status} limpa o estado tanto no GET quanto no PUT`, async t => {
+    const { abrir, respostas, eventos } = fixture(t);
+    respostas.push(() => new Response(null, { status }));
+    const semConta = await abrir();
+    assert.equal(semConta.conta, undefined);
+    assert.deepEqual(eventos, [['expirou']]);
+    const sessao = await abrir();
+    assert.equal(await sessao.salvar({ tema: 'Salvo' }), true);
+    respostas.push(() => new Response(null, { status }));
+    assert.equal(await sessao.salvar({ tema: 'Pendente' }), false);
+    assert.deepEqual(sessao.dados, {});
+    assert.deepEqual(JSON.parse(sessao.exportar()), {});
+    assert.deepEqual(eventos.at(-1), ['expirou']);
+  });
+}
+
+test('fechar aborta mesmo durante JSON e não aceita o retorno atrasado', async t => {
+  const { abrir, respostas, eventos, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const { promise, resolve } = Promise.withResolvers();
+  respostas.push(() => ({ ok: true, json: () => promise }));
+  const pendente = sessao.salvar({ tema: 'Pendente' });
+  await setImmediate();
+  const conta = sessao.conta;
+  sessao.fechar();
+  assert.equal(await pendente, false);
+  assert.equal(chamadas.at(-1).signal.aborted, true);
+  resolve({ conta, dona: true, revisao: 1, dados: { tema: 'Atrasado' } });
+  await setImmediate();
+  assert.deepEqual(sessao.dados, {});
+  assert.deepEqual(eventos, [['mudou', undefined]]);
+  assert.equal(await sessao.conferir(), false);
+});
+
+test('excluir em fila serializa com o PUT ativo, descarta a cauda e bloqueia restauração', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir(), vizinha = await abrir();
+  const { geracao } = sessao;
+  const antiga = suspender(respostas, true);
+  const primeira = sessao.salvar({ tema: 'Anterior' });
+  const segunda = sessao.salvar({ ...sessao.dados, preferencias: { grande: true } });
+  await antiga.pronto;
+  const apagar = sessao.apagar();
+  assert.equal(await sessao.apagar(), false);
+  assert.equal(await sessao.salvar({ tema: 'Ainda apagando' }), false);
+  assert.deepEqual(await Promise.all([primeira, segunda]), [false, false]);
+  assert.deepEqual(JSON.parse(sessao.exportar()), {});
+  assert.deepEqual(sessao.dados, {});
+  antiga.soltar();
+  assert.equal(await apagar, true);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'PUT', 'DELETE']);
+  assert.equal(await sessao.salvar({ tema: 'Ação de antes' }, geracao), false);
+  await vizinha.conferir();
+  assert.deepEqual(vizinha.dados, {});
+  assert.equal(vizinha.podeReverLegado, false);
+});
+
+test('DELETE perdido repete o corpo exato e preserva o veto ao legado após novas sessões', async t => {
+  const { abrir, chamadas, respostas, sqlite, eventos } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(await sessao.salvar({ preferencias: { boasVindas: true } }), true);
+  assert.equal(sessao.podeReverLegado, true);
+  assert.equal(await sessao.salvar({ legado: { importado: true, tentativas: [{ id: 'cafe', fala: 1 }] } }), true);
+  respostas.push(async executar => {
+    assert.equal((await executar()).status, 200);
+    throw new Error('DELETE sem ACK');
+  });
+  assert.equal(await sessao.apagar(), false);
+  assert.deepEqual(eventos.at(-1), ['erro', 'A exclusão ainda não foi confirmada.', true]);
+  assert.equal(sessao.podeReverLegado, false);
+  assert.equal(await sessao.repetir(), true);
+  assert.deepEqual(eventos.at(-1), ['mudou', 'apagada']);
+  assert.equal(chamadas[3].body, chamadas[4].body);
+  assert.equal(Object.hasOwn(JSON.parse(chamadas[3].body), 'dados'), false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 3);
+  sessao.fechar();
+  const depois = await abrir();
+  assert.deepEqual(JSON.parse(depois.exportar()), {});
+  assert.equal(depois.podeReverLegado, false);
+  assert.equal(await depois.salvar({ preferencias: { grande: true } }), true);
+  assert.deepEqual(depois.dados, { preferencias: { grande: true }, legado: { ignorado: true } });
+  depois.fechar();
+  const recarregada = await abrir();
+  assert.equal(recarregada.podeReverLegado, false);
+  assert.deepEqual(recarregada.dados, { preferencias: { grande: true }, legado: { ignorado: true } });
+});
+
+test('limites reais do servidor rejeitam campos e bytes sem reaplicar a cauda', async t => {
+  const { abrir, chamadas, eventos } = fixture(t);
+  const sessao = await abrir();
+  const geracao = sessao.geracao;
+  const gravacao = sessao.salvar({ tema: 'x'.repeat(401) });
+  const cauda = sessao.salvar({ tema: 'Ignorar junto após rejeitar' });
+  assert.deepEqual(await Promise.all([gravacao, cauda]), [false, false]);
+  assert.equal(chamadas.length, 2);
+  assert.deepEqual(sessao.dados, {});
+  assert.deepEqual(eventos.at(-1), ['erro', 'Não foi possível salvar estes dados. Confira e tente de novo.', false]);
+  assert.equal(await sessao.salvar({ tema: 'Obsoleto' }, geracao), false);
+  assert.equal(await sessao.salvar({ tema: 'x'.repeat(130 * 1024) }), false);
+  assert.deepEqual(eventos.at(-1), ['erro', 'Os dados excedem o tamanho permitido.', false]);
+  assert.equal(await sessao.salvar({ tema: 'x'.repeat(400) }), true);
+});
+
+test('apagar prossegue após rejeição definitiva de um PUT já em voo', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir();
+  const primeira = suspender(respostas, true);
+  const salvar = sessao.salvar({ tema: 'x'.repeat(401) });
+  await primeira.pronto;
+  const apagar = sessao.apagar();
+  primeira.soltar();
+  assert.equal(await salvar, false);
+  assert.equal(await apagar, true);
+  assert.equal(chamadas.at(-1).method, 'DELETE');
+  assert.deepEqual(sessao.dados, {});
+});
+
+for (const [rotulo, alterar] of [
+  ['nulo', () => null],
+  ['identificador ausente', valor => ({ ...valor, conta: undefined })],
+  ['identificador vazio', valor => ({ ...valor, conta: '' })],
+  ['papel malformado', valor => ({ ...valor, dona: 'true' })],
+  ['revisão fracionária', valor => ({ ...valor, revisao: 0.5 })],
+  ['revisão negativa', valor => ({ ...valor, revisao: -1 })],
+  ['dados malformados', valor => ({ ...valor, dados: [] })]
+]) {
+  test('GET rejeita envelope com ' + rotulo, async t => {
+    const { abrir, respostas, eventos } = fixture(t);
+    respostas.push(() => Response.json(alterar({ conta: 'conta', dona: true, revisao: 0, dados: {} })));
+    const sessao = await abrir();
+    assert.equal(sessao.conta, undefined);
+    assert.equal(sessao.podeReverLegado, false);
+    assert.equal(eventos.at(-1)?.[0], 'erro');
+    assert.equal(await sessao.repetir(), true);
+    assert.ok(sessao.conta);
+  });
+}
+
+test('ACK com revisão incorreta não descarta o corpo e a resposta 5xx também permite repetir', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(() => new Response(null, { status: 503 }));
+  assert.equal(await sessao.salvar({ tema: 'Tema' }), false);
+  respostas.push(() => Response.json({ conta: sessao.conta, dona: true, revisao: 3, dados: { tema: 'Falso ACK' } }));
+  assert.equal(await sessao.repetir(), false);
+  assert.deepEqual(JSON.parse(sessao.exportar()), {});
+  assert.equal(await sessao.repetir(), true);
+  assert.equal(chamadas[1].body, chamadas[2].body);
+  assert.equal(chamadas[2].body, chamadas[3].body);
+  assert.deepEqual(sessao.dados, { tema: 'Tema' });
+});
+
+test('fechamento torna exclusão inelegível e PUT ainda sem envio não atravessa DELETE', async t => {
+  const { abrir, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const salvar = sessao.salvar({ tema: 'Ainda sem envio' });
+  const apagar = sessao.apagar();
+  assert.equal(await salvar, false);
+  assert.equal(await apagar, true);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'DELETE']);
+  sessao.fechar();
+  assert.equal(await sessao.apagar(), false);
+  assert.equal(chamadas.length, 2);
+});
+
+test('erro ao preparar snapshot avisa e não envia nem dados cíclicos nem arrays', async t => {
+  const { abrir, eventos, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const dados = {};
+  dados.ciclo = dados;
+  assert.equal(await sessao.salvar(dados), false);
+  assert.deepEqual(eventos.at(-1), ['erro', 'Não foi possível preparar os dados para salvar.', false]);
+  eventos.length = 0;
+  assert.equal(await sessao.salvar([]), false);
+  assert.deepEqual(eventos.at(-1), ['erro', 'Não foi possível preparar os dados para salvar.', false]);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET']);
+});
+
+class No {
+  constructor(tipo, foco) {
+    this.tipo = tipo;
+    this.foco = foco;
+    this.filhos = [];
+    this.ouvintes = {};
+    this.textContent = '';
+  }
+  get isConnected() { return Boolean(this.raiz || this.pai?.isConnected); }
+  set innerHTML(_) { assert.fail('A tela deve montar textos e elementos sem HTML interpolado'); }
+  append(no) { this.filhos.push(no); if (typeof no === 'object') no.pai = this; }
+  remove() {
+    this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1);
+    this.pai = undefined;
+  }
+  addEventListener(tipo, fn) { this.ouvintes[tipo] = fn; }
+  click() {
+    if (!this.disabled && !this.pai?.hidden) return this.ouvintes.click?.();
+  }
+  focus() { this.foco.atual = this; }
+}
+
+function montar(t, sessao, armazenamento = new Map()) {
+  const foco = {};
+  const raiz = new No('main', foco);
+  raiz.raiz = true;
+  const registro = [], avisos = [];
+  const criar = tipo => new No(tipo, foco);
+  const globais = { document: { createElement: criar }, localStorage: {
+    getItem(chave) { registro.push(chave); return armazenamento.get(chave) ?? null; }
+  }, falas: [['Can I book a room?', 'Posso reservar um quarto?']] };
+  for (const [chave, valor] of Object.entries(globais)) {
+    const anterior = Object.getOwnPropertyDescriptor(globalThis, chave);
+    Object.defineProperty(globalThis, chave, { configurable: true, value: valor });
+    t.after(() => anterior ? Object.defineProperty(globalThis, chave, anterior) : delete globalThis[chave]);
+  }
+  const remover = montarConta(raiz, sessao, aviso => avisos.push(aviso));
+  function descendentes(no) {
+    return [no, ...no.filhos.filter(f => typeof f === 'object').flatMap(descendentes)];
+  }
+  const todos = () => descendentes(raiz);
+  return { foco, registro, avisos, remover, todos, achar: texto => todos().find(no => no.textContent === texto) };
+}
+
+test('não consulta legado de aluna e ao sair da tela remove todos os controles', async t => {
+  const { abrir, trocar } = fixture(t);
+  trocar(aluna);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Assunto sintético']]));
+  assert.equal(tela.achar('Revisar registros'), undefined);
+  assert.equal(tela.achar('Ignorar importação'), undefined);
+  assert.deepEqual(tela.registro, []);
+  tela.remover();
+  assert.equal(tela.todos().length, 1);
+});
+
+test('a dona revisa texto literal e importa só os itens marcados, uma única vez', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir();
+  const armazenamento = new Map([
+    ['charles.plano', JSON.stringify([[{ quando: 0, escuta: true, fala: 1, dias: 1, rever: 1 }], [], []])],
+    ['charles.assunto', '<tema de exemplo>'],
+    ['charles.frases', '[0, 0, -1, 84, "0"]']
+  ]);
+  const originais = [...armazenamento];
+  const tela = montar(t, sessao, armazenamento);
+  assert.deepEqual(tela.registro, []);
+  assert.equal(tela.foco.atual.tipo, 'h1');
+  const revisar = tela.achar('Revisar registros');
+  await revisar.click();
+  const marcar = tela.todos().filter(({ tipo }) => tipo === 'input');
+  assert.equal(marcar.length, 3);
+  assert.equal(tela.foco.atual, marcar[0]);
+  assert.ok(tela.todos().some(no => no.filhos.includes(' Tema guardado: <tema de exemplo>')));
+  const importar = tela.achar('Importar selecionados');
+  importar.click();
+  assert.equal(tela.avisos.at(-1), 'Marque os registros que quer importar.');
+  assert.equal(chamadas.length, 2);
+  marcar[1].checked = true;
+  const envio = suspender(respostas, true);
+  importar.click();
+  await envio.pronto;
+  importar.click();
+  tela.achar('Ignorar importação').click();
+  assert.equal(chamadas.length, 3);
+  envio.soltar();
+  await esperar(() => tela.avisos.at(-1) === 'Registros importados.');
+  assert.equal(tela.achar('Importar selecionados'), undefined);
+  assert.deepEqual([...armazenamento], originais);
+  assert.deepEqual(sessao.dados, {
+    frases: [{ id: 'legado-frase-0', en: 'Can I book a room?', pt: 'Posso reservar um quarto?', origem: 'cinema' }],
+    legado: { importado: true, tentativas: [] }
+  });
+  assert.equal(sessao.podeReverLegado, false);
+});
+
+test('ignorar é explícito, dispensa leitura e fica salvo em outro carregamento', async t => {
+  const { abrir } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema anterior']]));
+  await tela.achar('Ignorar importação').click();
+  assert.deepEqual(tela.registro, []);
+  assert.equal(tela.avisos.at(-1), 'Importação descartada.');
+  assert.deepEqual(sessao.dados, { legado: { ignorado: true } });
+  const nova = await abrir();
+  assert.equal(nova.podeReverLegado, false);
+});
+
+test('catálogo legado opcional com vazio e leitura impedida oferece a escolha de ignorar', async t => {
+  const { abrir } = fixture(t);
+  const sessao = await abrir();
+  const mapa = new Map();
+  const tela = montar(t, sessao, mapa);
+  const revisar = tela.achar('Revisar registros');
+  mapa.get = () => { throw new Error('Armazenamento indisponível'); };
+  await revisar.click();
+  assert.equal(tela.avisos.at(-1), 'Este navegador não permitiu ler os registros anteriores.');
+  assert.equal(tela.achar('Revisar registros'), revisar);
+  mapa.get = Map.prototype.get;
+  await revisar.click();
+  assert.ok(tela.achar('Nenhum registro disponível para importar neste navegador.'));
+  assert.ok(tela.achar('Ignorar importação'));
+});
+
+test('troca de conta e desmontagem invalidam revisar, importar e excluir já visíveis', async t => {
+  const { abrir, trocar, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema da conta anterior']]));
+  const revisar = tela.achar('Revisar registros');
+  await revisar.click();
+  tela.todos().find(({ tipo }) => tipo === 'input').checked = true;
+  const ignorar = tela.achar('Ignorar importação');
+  const importar = tela.achar('Importar selecionados');
+  tela.achar('Apagar meus dados').click();
+  const excluir = tela.achar('Apagar da conta');
+  trocar(aluna);
+  assert.equal(await sessao.conferir(), false);
+  const leituras = tela.registro.length;
+  await revisar.ouvintes.click();
+  ignorar.click();
+  importar.click();
+  excluir.click();
+  assert.equal(tela.registro.length, leituras);
+  assert.equal(chamadas.length, 3);
+  tela.remover();
+  assert.equal(tela.todos().length, 1);
+});
+
+test('cancelar exclusão repõe foco, confirmar uma vez e exportar JSON confirmado', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(await sessao.salvar({ tema: 'Confirmado' }), true);
+  const tela = montar(t, sessao);
+  let blob;
+  t.mock.method(URL, 'createObjectURL', arquivo => { blob = arquivo; return 'blob:sintetico'; });
+  let revogada;
+  t.mock.method(URL, 'revokeObjectURL', url => { revogada = url; });
+  let baixou;
+  t.mock.method(No.prototype, 'click', function () {
+    if (this.tipo === 'a') { baixou = this.download; return; }
+    if (!this.disabled && !this.pai?.hidden) return this.ouvintes.click?.();
+  });
+  tela.achar('Baixar meus dados').click();
+  assert.equal(blob.type, 'application/json');
+  assert.deepEqual(JSON.parse(await blob.text()), { tema: 'Confirmado' });
+  assert.equal(baixou, 'teacher-charles.json');
+  await esperar(() => revogada === 'blob:sintetico');
+
+  const excluir = tela.achar('Apagar meus dados');
+  const cancelar = tela.achar('Cancelar');
+  const confirmar = tela.achar('Apagar da conta');
+  confirmar.ouvintes.click();
+  assert.equal(chamadas.length, 2);
+  excluir.click();
+  assert.equal(tela.foco.atual, cancelar);
+  cancelar.click();
+  assert.equal(tela.foco.atual, excluir);
+  assert.equal(chamadas.length, 2);
+  excluir.click();
+  const atrasada = suspender(respostas, true);
+  const apagar = confirmar.click();
+  await atrasada.pronto;
+  confirmar.ouvintes.click();
+  assert.equal(chamadas.filter(c => c.method === 'DELETE').length, 1);
+  atrasada.soltar();
+  await apagar;
+  assert.equal(tela.avisos.at(-1), 'Dados apagados da conta.');
+});
+
+test('revisão do legado confirma novamente a dona antes de ler o armazenamento', async t => {
+  const { abrir, trocar, eventos } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema reservado']]));
+  trocar(aluna);
+  await tela.achar('Revisar registros').click();
+  assert.deepEqual(tela.registro, []);
+  assert.deepEqual(eventos.at(-1), ['expirou']);
+  assert.equal(tela.achar('Importar selecionados'), undefined);
+});
+
+test('dona pode voltar à revisão se a confirmação de conta cair na rede', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema anterior']]));
+  const revisar = tela.achar('Revisar registros');
+  respostas.push(() => { throw new Error('Rede caiu'); });
+  await revisar.click();
+  assert.deepEqual(tela.registro, []);
+  assert.equal(revisar.disabled, false);
+  await revisar.click();
+  assert.ok(tela.achar('Importar selecionados'));
+});
+
+test('erros HTTP com envelope válido continuam sem autorização ou ACK', async t => {
+  const { abrir, respostas } = fixture(t);
+  respostas.push(() => Response.json({ conta: 'opaca', dona: true, revisao: 0, dados: {} }, { status: 503 }));
+  const prematura = await abrir();
+  assert.equal(prematura.conta, undefined);
+  const sessao = await abrir();
+  respostas.push(() => Response.json({ conta: sessao.conta, dona: true, revisao: 1, dados: {} }, { status: 503 }));
+  assert.equal(await sessao.salvar({}), false);
+});
+
+test('fechar invalida GET pendente mesmo sem consulta posterior', async t => {
+  const { abrir, respostas, eventos } = fixture(t);
+  const sessao = await abrir();
+  const atrasada = suspender(respostas, true);
+  const conferir = sessao.conferir();
+  await atrasada.pronto;
+  sessao.fechar();
+  atrasada.soltar(new Response(null, { status: 401 }));
+  assert.equal(await conferir, false);
+  assert.deepEqual(eventos, [['mudou', undefined]]);
+});
+
+test('aluna que exclui e cria uma preferência não escreve marcador de legado', async t => {
+  const { abrir, trocar, chamadas } = fixture(t);
+  trocar(aluna);
+  const sessao = await abrir();
+  assert.equal(await sessao.apagar(), true);
+  assert.equal(await sessao.salvar({ preferencias: { grande: true } }), true);
+  assert.deepEqual(JSON.parse(chamadas.at(-1).body).dados, { preferencias: { grande: true } });
+});
+
+test('não anuncia sucesso de importação sem ACK e conserva seleção para tentar de novo', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema antigo']]));
+  await tela.achar('Revisar registros').click();
+  const campo = tela.todos().find(({ tipo }) => tipo === 'input');
+  campo.checked = true;
+  respostas.push(() => { throw new Error('Rede indisponível'); });
+  tela.achar('Importar selecionados').click();
+  await setImmediate();
+  assert.deepEqual(tela.avisos, []);
+  assert.equal(campo.checked, true);
+  assert.ok(tela.achar('Importar selecionados'));
+  assert.equal(await sessao.repetir(), true);
+  assert.deepEqual(sessao.dados, { tema: 'Tema antigo', legado: { importado: true, tentativas: [] } });
+});
+
+test('formato 415 é uma rejeição definitiva e novo snapshot pode ser enviado', async t => {
+  const { abrir, respostas, chamadas, eventos } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(() => new Response(null, { status: 415 }));
+  assert.equal(await sessao.salvar({ tema: 'Formato não aceito' }), false);
+  assert.equal(eventos.at(-1)?.[2], false);
+  assert.equal(await sessao.salvar({ tema: 'Nova tentativa' }), true);
+  assert.deepEqual(JSON.parse(chamadas.at(-1).body).dados, { tema: 'Nova tentativa' });
+});
+
+test('abrir a revisão funciona antes de carregar o catálogo de frases', async t => {
+  const { abrir } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema anterior'], ['charles.frases', '[0]']]));
+  delete globalThis.falas;
+  await tela.achar('Revisar registros').click();
+  assert.equal(tela.todos().filter(({ tipo }) => tipo === 'input').length, 1);
+});
+
+test('ao desmontar durante um ACK de importação nenhum aviso da tela antiga reaparece', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema anterior']]));
+  await tela.achar('Revisar registros').click();
+  tela.todos().find(({ tipo }) => tipo === 'input').checked = true;
+  const atraso = suspender(respostas, true);
+  tela.achar('Importar selecionados').click();
+  await atraso.pronto;
+  tela.remover();
+  atraso.soltar();
+  await esperar(() => sessao.dados.legado?.importado && JSON.parse(sessao.exportar()).legado?.importado);
+  assert.deepEqual(tela.avisos, []);
+});
+
+test('tentar de novo em duplo clique compartilha um único envio pendente', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(() => { throw new Error('Rede'); });
+  assert.equal(await sessao.salvar({ tema: 'Tema' }), false);
+  const atraso = suspender(respostas, true);
+  const repeticao = sessao.repetir();
+  const outra = sessao.repetir();
+  await atraso.pronto;
+  assert.equal(chamadas.length, 3);
+  atraso.soltar();
+  assert.deepEqual(await Promise.all([repeticao, outra]), [true, true]);
+});
