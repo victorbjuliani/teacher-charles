@@ -183,7 +183,9 @@ test('avaliador aceita paráfrases naturais sem aceitar uma pergunta como confir
   assert.equal(avaliar(aeroporto, 'confirmacao', 'An aisle seat near the front?').estado, 'esclarecer');
   assert.equal(avaliar(cena('cafe'), 'confirmacao', 'See you on Friday at 11:00.').estado, 'avancar');
   for (const pergunta of ['See you Friday at eleven?', 'Friday at eleven?!', 'Friday at eleven？']) {
-    assert.equal(avaliar(cena('cafe'), 'confirmacao', pergunta).estado, 'esclarecer');
+    const resultado = avaliar(cena('cafe'), 'confirmacao', pergunta);
+    assert.equal(resultado.estado, 'esclarecer');
+    assert.equal(resultado.estrategia, false);
   }
   assert.equal(avaliar(cena('troca-blusa'), 'abertura', "My blouse's too small.").estado, 'avancar');
   assert.equal(avaliar(cena('sanduba'), 'virada', 'No cheese on the chicken sandwich, please.').estado, 'avancar');
