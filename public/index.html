@@ -25,9 +25,9 @@
     <div class="bar">
       <span class="brand" translate="no"><img src="img/oculos.svg" width="76" height="52" alt="">Teacher Charles</span>
       <div class="navegacao" id="navegacao" hidden>
-        <button type="button" id="letter" aria-pressed="false" aria-label="Letra maior">Aa</button>
+        <button type="button" id="letter" aria-pressed="false" aria-label="Letra maior"><span aria-hidden="true">Aa</span><span class="type-label" aria-hidden="true">Letra maior</span></button>
         <details id="menu">
-          <summary>Menu</summary>
+          <summary aria-label="Menu"><svg class="icone" aria-hidden="true"><use href="img/icones.svg#menu"></use></svg></summary>
           <div class="papel menu-paginas">
             <button type="button" data-pagina="ajuda">Ajuda</button>
             <button type="button" data-pagina="ajustes">Ajustes</button>
@@ -36,9 +36,9 @@
           </div>
         </details>
         <nav aria-label="Navegação principal">
-          <button type="button" data-pagina="inicio">Meu plano</button>
-          <button type="button" data-pagina="livre">Prática livre</button>
-          <button type="button" data-pagina="frases">Frases</button>
+          <button type="button" data-pagina="inicio"><svg class="icone" aria-hidden="true"><use href="img/icones.svg#cafe"></use></svg>Meu plano</button>
+          <button type="button" data-pagina="livre"><svg class="icone" aria-hidden="true"><use href="img/icones.svg#conversa"></use></svg>Prática livre</button>
+          <button type="button" data-pagina="frases"><svg class="icone" aria-hidden="true"><use href="img/icones.svg#caderno"></use></svg>Frases</button>
         </nav>
       </div>
     </div>

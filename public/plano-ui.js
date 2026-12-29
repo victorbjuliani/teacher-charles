@@ -1,3 +1,5 @@
+import { inserirIcone, montarMesa } from './mesa-ui.js';
+
 function elemento(pai, tag, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tag);
   no.className = classe;
@@ -13,10 +15,10 @@ function botao(pai, texto, classe, agir) {
   return no;
 }
 
-function montar(ctx, tela, titulo) {
+function montar(ctx, tela, titulo, preventScroll = true) {
   ctx.raiz.replaceChildren(tela);
   titulo.tabIndex = -1;
-  titulo.focus({ preventScroll: true });
+  titulo.focus({ preventScroll });
   return () => tela.remove();
 }
 
@@ -26,36 +28,47 @@ function pagina(ctx, classe = '') {
   return tela;
 }
 
+const objetos = { 'Dia a dia': 1, 'Viagens': 2, 'Outras conversas': 0 };
+
+function ilustrar(pai, grupo) {
+  const objeto = pai.ownerDocument.createElement('span');
+  objeto.className = 'object object-' + objetos[grupo];
+  objeto.setAttribute('aria-hidden', 'true');
+  pai.prepend(objeto);
+}
+
 export function inicio(ctx) {
   if (!ctx.confirmados.preferencias?.boasVindas) return preferencias(ctx, true);
 
   const { cena, motivo, retomar } = ctx.recomendar(ctx.confirmados, ctx.cenas);
   const tela = pagina(ctx, 'plano-inicio');
-  const destaque = elemento(tela, 'div', '', 'dupla plano-destaque');
-  elemento(destaque, 'div', '', 'cena ' + (cena?.arte ?? 'charles'));
-  const papel = elemento(destaque, 'div', '', 'papel');
-  const titulo = elemento(papel, 'h1', cena?.titulo ?? 'Meu plano');
-  elemento(papel, 'p', motivo);
-  const acoes = elemento(papel, 'div', '', 'acoes');
+  const balao = montarMesa(tela, cena?.arte ?? 'charles');
+  const titulo = elemento(balao, 'h1', cena?.titulo ?? 'Meu plano');
+  elemento(balao, 'p', motivo);
   if (cena) {
-    botao(acoes, retomar ? 'Retomar a conversa' : 'Começar a conversa', 'principal', () => {
+    const acao = botao(balao, retomar ? 'Retomar a conversa' : 'Começar a conversa', 'principal', () => {
       ctx.ir('cena', cena.id);
     });
+    inserirIcone(acao, 'ondas');
   }
-  botao(acoes, 'Escolher outra conversa', 'simples', () => ctx.ir('catalogo'));
 
-  const atalhos = elemento(tela, 'div', '', 'plano-atalhos');
-  const progresso = botao(atalhos, '', 'plano-progresso', () => ctx.ir('progresso'));
-  const resumo = elemento(progresso, 'span');
-  elemento(resumo, 'strong', 'Meu progresso');
-  botao(atalhos, 'Ajustar som e letra', 'simples', () => ctx.ir('ajustes'));
+  const atalhos = elemento(tela, 'section', '', 'plano-atalhos faixa-xadrez');
+  elemento(atalhos, 'h2', 'Seu plano de conversas');
+  const areas = elemento(atalhos, 'div', '', 'plano-areas');
+  for (const nome of new Set(ctx.habilidades.map(item => item.grupo))) {
+    const atalho = botao(areas, nome, 'plano-area', () => ctx.ir('catalogo', nome));
+    ilustrar(atalho, nome);
+  }
+  const progresso = botao(atalhos, 'Meu progresso', 'simples plano-progresso', () => ctx.ir('progresso'));
+  inserirIcone(progresso, 'caderno');
   return montar(ctx, tela, titulo);
 }
 
-export function catalogo(ctx, habilidadeId = '') {
-  const habilidade = ctx.habilidades.find(item => item.id === habilidadeId);
+export function catalogo(ctx, destino = '') {
+  const habilidade = ctx.habilidades.find(item => item.id === destino);
   const tela = pagina(ctx, 'plano-catalogo');
   const titulo = elemento(tela, 'h1', habilidade?.titulo ?? 'O que você quer fazer?');
+  let foco = titulo;
   if (habilidade) {
     elemento(tela, 'p', habilidade.descritor);
     const lista = elemento(tela, 'ul', '', 'plano-lista');
@@ -67,15 +80,20 @@ export function catalogo(ctx, habilidadeId = '') {
     const areas = elemento(tela, 'div', '', 'plano-grupos');
     for (const [nome, itens] of grupos) {
       const grupo = elemento(areas, 'section', '', 'plano-grupo');
-      elemento(grupo, 'h2', nome);
+      const subtitulo = elemento(grupo, 'h2', nome);
+      ilustrar(subtitulo, nome);
+      if (nome === destino) foco = subtitulo;
       const lista = elemento(grupo, 'ul', '', 'plano-lista');
       for (const item of itens) {
         botao(elemento(lista, 'li'), item.titulo, 'plano-escolha', () => ctx.ir('catalogo', item.id));
       }
     }
   }
-  botao(tela, 'Voltar', 'simples', () => ctx.ir(habilidade ? 'catalogo' : 'inicio'));
-  return montar(ctx, tela, titulo);
+  botao(tela, 'Voltar', 'simples', () => {
+    if (habilidade) ctx.ir('catalogo', habilidade.grupo);
+    else ctx.ir('inicio');
+  });
+  return montar(ctx, tela, foco, false);
 }
 
 function escolha(pai, nome, rotulo, opcoes, atual) {
@@ -98,32 +116,35 @@ export function ajustes(ctx) {
 
 function preferencias(ctx, primeira) {
   const atual = ctx.confirmados.preferencias ?? {};
-  const tela = pagina(ctx, 'dupla plano-config');
-  elemento(tela, 'div', '', 'cena charles');
-  const papel = elemento(tela, 'div', '', 'papel');
-  const titulo = elemento(papel, 'h1', primeira ? 'Boas-vindas!' : 'Ajustes');
-  const estadoSom = elemento(papel, 'p', '', 'plano-estado');
+  const tela = pagina(ctx, 'plano-config');
+  const balao = montarMesa(tela, 'cafe');
+  const titulo = elemento(balao, 'h1', primeira ? 'Boas-vindas!' : 'Ajustes');
+  if (primeira) elemento(balao, 'p', 'Sou o Charles. Vamos praticar inglês juntos, no seu ritmo.');
+  const estadoSom = elemento(balao, 'p', '', 'plano-estado');
   estadoSom.setAttribute('role', 'status');
   let som;
   function pararSom() {
     som = undefined;
     ctx.pararAudio();
-    ouvir.textContent = 'Testar o som';
+    rotuloSom.textContent = 'Testar o som';
   }
-  const ouvir = botao(papel, 'Testar o som', 'apoio', async () => {
+  const ouvir = botao(balao, '', 'principal', async () => {
     if (som) return pararSom();
     estadoSom.textContent = '';
     const teste = ctx.falar({ en: '', pt: '' }, false, '/audio/3.mp3').catch(() => false);
     som = teste;
-    ouvir.textContent = 'Parar o som';
+    rotuloSom.textContent = 'Parar o som';
     const tocou = await teste;
     if (som !== teste) return;
     som = undefined;
-    ouvir.textContent = 'Testar o som';
+    rotuloSom.textContent = 'Testar o som';
     estadoSom.textContent = tocou ? 'O teste terminou.' : 'O som não tocou. Você pode tentar de novo.';
   });
-  papel.insertBefore(ouvir, estadoSom);
+  inserirIcone(ouvir, 'ondas');
+  const rotuloSom = elemento(ouvir, 'span', 'Testar o som');
+  balao.insertBefore(ouvir, estadoSom);
 
+  const papel = elemento(tela, 'div', '', 'plano-preferencias faixa-xadrez');
   const campos = elemento(papel, 'fieldset', '', 'plano-campos');
   const letra = escolha(campos, 'grande', 'Tamanho da letra', [['normal', 'Normal'], ['grande', 'Maior']],
     atual.grande ? 'grande' : 'normal');

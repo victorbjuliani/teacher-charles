@@ -33,6 +33,11 @@ class No extends EventTarget {
     for (const filho of filhos) filho.parent = this;
     this.children.push(...filhos);
   }
+  prepend(filho) {
+    filho.remove();
+    filho.parent = this;
+    this.children.unshift(filho);
+  }
   insertBefore(filho, referencia) {
     filho.remove();
     filho.parent = this;
@@ -75,7 +80,10 @@ const cenas = [
 }));
 
 function fixture(dadosIniciais = {}, opcoes = {}) {
-  const documento = { createElement: tag => new No(tag, documento) };
+  const documento = {
+    createElement: tag => new No(tag, documento),
+    createElementNS: (_, tag) => new No(tag, documento)
+  };
   const raiz = documento.createElement('main');
   const classes = new Set(dadosIniciais.preferencias?.grande ? ['large'] : []);
   documento.documentElement = documento.createElement('html');
@@ -160,9 +168,8 @@ test('início usa a recomendação injetada com dados da sessão e abre sua cena
   assert.ok(tela.todos('div').some(no => no.className === 'cena viagem'));
   assert.equal(tela.buscar('button', 'Começar a conversa').type, 'button');
   tela.buscar('button', 'Começar a conversa').click();
-  tela.buscar('button', 'Ajustar som e letra').click();
-  tela.buscar('strong', 'Meu progresso').parent.parent.click();
-  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'trem'], ['ajustes'], ['progresso']]);
+  tela.buscar('button', 'Meu progresso').click();
+  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'trem'], ['progresso']]);
   sair();
   assert.equal(tela.ctx.raiz.children.length, 0);
 });
@@ -177,14 +184,14 @@ test('retoma só o que o recomendador confirmou e preserva pendências ao trocar
   conferirTitulo(tela, 'Vamos tomar um café?');
   assert.match(tela.texto, /Volte à mudança que apareceu na conversa/);
   tela.buscar('button', 'Retomar a conversa').click();
-  tela.buscar('button', 'Escolher outra conversa').click();
+  tela.buscar('button', 'Viagens').click();
   sair();
   const sairCatalogo = catalogo(tela.ctx, 'transporte');
   tela.buscar('button', 'Uma passagem de trem').click();
   sairCatalogo();
   inicio(tela.ctx);
   assert.ok(tela.buscar('button', 'Retomar a conversa'));
-  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'cafe'], ['catalogo'], ['cena', 'trem']]);
+  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'cafe'], ['catalogo', 'Viagens'], ['cena', 'trem']]);
   assert.deepEqual(tela.ctx.dados, dados);
   assert.deepEqual(tela.chamadas.gravacoes, []);
 });
@@ -198,8 +205,8 @@ test('início aceita recomendação sem cena e mantém as alternativas', () => {
   assert.match(tela.texto, /Nenhuma conversa disponível agora/);
   assert.equal(tela.todos('button').some(no => no.className === 'principal'), false);
   assert.ok(tela.todos('div').some(no => no.className === 'cena charles'));
-  tela.buscar('button', 'Escolher outra conversa').click();
-  assert.deepEqual(tela.chamadas.navegacao, [['catalogo']]);
+  tela.buscar('button', 'Viagens').click();
+  assert.deepEqual(tela.chamadas.navegacao, [['catalogo', 'Viagens']]);
 });
 
 test('início coloca um título e um motivo longos inteiros no papel', () => {
@@ -210,7 +217,7 @@ test('início coloca um título e um motivo longos inteiros no papel', () => {
   });
   inicio(tela.ctx);
   conferirTitulo(tela, titulo);
-  assert.equal(tela.buscar('p', motivo)?.parent.className, 'papel');
+  assert.equal(tela.buscar('p', motivo)?.parent.className, 'balao');
 });
 
 test('catálogo agrupa seis habilidades por área e mostra somente títulos da habilidade escolhida', () => {
@@ -237,7 +244,7 @@ test('catálogo agrupa seis habilidades por área e mostra somente títulos da h
   tela.buscar('button', 'Caminhada no parque').click();
   tela.buscar('button', 'Voltar').click();
   assert.deepEqual(tela.chamadas.navegacao,
-    [['catalogo', 'combinar'], ['inicio'], ['cena', 'parque'], ['catalogo']]);
+    [['catalogo', 'combinar'], ['inicio'], ['cena', 'parque'], ['catalogo', 'Dia a dia']]);
 });
 
 test('primeira visita permite seguir sem som nem interesse e monta o plano só após confirmação', async () => {
@@ -517,16 +524,15 @@ test('a entrada aplica o tema e os alvos continuam restritos à classe da interf
 test('tema realça o catálogo e o progresso somente em dispositivos com hover', () => {
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   assert.equal([...css.matchAll(/\.charles-app [^{}]+:hover\s*{/g)].length, 1);
-  assert.match(css, /@media\s*\(hover:\s*hover\)\s*{\s*\.charles-app :is\(\.plano-escolha, \.plano-progresso\):hover\s*{/);
+  assert.match(css, /@media\s*\(hover:\s*hover\)\s*{\s*\.charles-app :is\(\.plano-escolha, \.plano-progresso, \.plano-area\):hover\s*{/);
 });
 
 test('tema deixa a opção quebrar linhas sobre a área clicável e mostra o foco do seletor', () => {
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   assert.match(css, /\.plano-campos label\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
   assert.match(css, /\.plano-campos :is\(select, \.plano-valor\)\s*{[^}]*grid-area:\s*2 \/ 1;/);
-  const cartao = css.match(/\.plano-config > \.papel\s*{([^}]*)}/g).join(' ');
-  assert.match(cartao, /margin-inline:\s*min\(4vw, 2rem\);/);
-  assert.match(cartao, /padding-inline:\s*min\(4vw, 2rem\);/);
+  assert.match(css, /\.plano-preferencias\s*{[^}]*padding-inline:\s*max\(1rem, 4vw\);/);
+  assert.match(css, /\.plano-preferencias > \*\s*{[^}]*max-inline-size:\s*36rem;/);
   const seletor = css.match(/\.plano-campos select\s*{([^}]*)}/)?.[1] ?? '';
   for (const regra of ['width: 100%;', 'height: 100%;', 'opacity: 0;', 'font: inherit;']) {
     assert.ok(seletor.includes(regra), regra);
@@ -536,4 +542,37 @@ test('tema deixa a opção quebrar linhas sobre a área clicável e mostra o foc
   assert.match(rotulo, /pointer-events:\s*none;/);
   assert.match(css, /\.charles-app select:focus-visible \+ \.plano-valor\s*{[^}]*outline:/);
   assert.match(css, /select:disabled \+ \.plano-valor\)\s*{[^}]*opacity:/);
+});
+
+test('os objetos do plano levam às áreas correspondentes e o catálogo recebe o foco na área escolhida', () => {
+  for (const [nome, sprite] of [['Dia a dia', 1], ['Viagens', 2], ['Outras conversas', 0]]) {
+    const tela = fixture({ preferencias: { boasVindas: true } });
+    inicio(tela.ctx);
+    const atalho = tela.buscar('button', nome);
+    assert.equal(atalho.children[0].className, 'object object-' + sprite);
+    assert.equal(atalho.children[0].getAttribute('aria-hidden'), 'true');
+    atalho.click();
+    assert.deepEqual(tela.chamadas.navegacao, [['catalogo', nome]]);
+    catalogo(tela.ctx, nome);
+    assert.equal(tela.documento.activeElement, tela.buscar('h2', nome));
+    assert.equal(tela.documento.activeElement.tabIndex, -1);
+    assert.equal(tela.todos('h2').length, 3);
+    assert.equal(tela.todos('li').length, 6);
+  }
+});
+
+test('plano e recepção montam cena e balão juntos, com ícones sem repetir os rótulos', () => {
+  for (const [boasVindas, texto] of [[true, 'Começar a conversa'], [false, 'Testar o som']]) {
+    const tela = fixture({ preferencias: { boasVindas } });
+    inicio(tela.ctx);
+    const controle = tela.buscar('button', texto);
+    const [cena, balao] = controle.parent.parent.children;
+    assert.equal(cena.className, 'cena cafe');
+    assert.equal(balao.className, 'balao');
+    assert.equal(controle.className, 'principal');
+    assert.equal(controle.children[0].getAttribute('aria-hidden'), 'true');
+    assert.match(controle.children[0].children[0].getAttribute('href'), /icones\.svg#ondas$/);
+    assert.equal(balao.children[0].getAttribute('class'), 'balao-ponta');
+    if (!boasVindas) assert.match(balao.textContent, /Sou o Charles\./);
+  }
 });

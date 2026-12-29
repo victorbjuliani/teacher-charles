@@ -17,9 +17,9 @@ const arquivos = {};
 function incluir(nome) {
   if (Object.hasOwn(arquivos, '/' + nome)) return;
   const texto = fonte(nome);
-  const tipo = { html: 'text/html', css: 'text/css', js: 'text/javascript' }[nome.split('.').at(-1)];
+  const tipo = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }[nome.split('.').at(-1)];
   arquivos['/' + nome] = [tipo + '; charset=utf-8', Buffer.from(texto).toString('base64')];
-  const padrao = nome.endsWith('.html') ? /(?:href|src)="([^"]+\.(?:css|js))"/g : /from '\.\/([^']+\.js)'/g;
+  const padrao = nome.endsWith('.html') ? /(?:href|src)="([^"]+\.(?:css|js|svg))(?:#[^"]+)?"/g : /from '\.\/([^']+\.js)'/g;
   for (const [, arquivo] of texto.matchAll(padrao)) incluir(arquivo);
 }
 
@@ -30,9 +30,9 @@ const empacotado = async caminho => (await worker.fetch(new Request(origem + cam
 const [html, entrada, navegacaoCss] = await Promise.all(['/', '/charles.js', '/navegacao.css'].map(empacotado));
 
 function botoesDaNavegacao(trecho) {
-  return [...trecho.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].flatMap(([, atributos, texto]) => {
+  return [...trecho.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].flatMap(([, atributos, texto]) => {
     const pagina = atributos.match(/\bdata-pagina=["']([^"']+)["']/)?.[1];
-    return pagina ? [[texto.trim(), pagina]] : [];
+    return pagina ? [[texto.replace(/<[^>]+>/g, '').trim(), pagina]] : [];
   });
 }
 
@@ -149,15 +149,15 @@ test('entrada empacotada resolve estilos, scripts clássicos e todos os imports 
   assert.match(html, /href="pratica\.css"[\s\S]+href="guiada\.css"/);
   assert.match(html, /<script src="conversas\.js" defer><\/script>\s*<script src="plano\.js" defer><\/script>\s*<script type="module" src="charles\.js">/);
   assert.doesNotMatch(html, /src="(?:app|livre|gravador)\.js"/);
-  assert.match(html, /<details id="menu">\s*<summary>Menu<\/summary>/);
+  assert.match(html, /<details id="menu">\s*<summary aria-label="Menu"><svg[^>]+aria-hidden="true"><use href="img\/icones\.svg#menu">/);
   for (const nome of [...origens, 'charles.js', 'perfil.css', 'guiada.css', 'voz.css', 'navegacao.css',
-    'avaliar.js', 'cenas.js', 'evolucao.js', 'guiada-evidencia.js', 'tema-livre.js', 'sessao.js']) {
+    'avaliar.js', 'cenas.js', 'evolucao.js', 'guiada-evidencia.js', 'tema-livre.js', 'sessao.js', 'mesa-ui.js', 'img/icones.svg']) {
     assert.ok(arquivos['/' + nome], nome);
   }
   for (const [caminho, [tipo]] of Object.entries(arquivos)) {
     const resposta = await worker.fetch(new Request(origem + caminho), {});
     assert.equal(resposta.status, 200, caminho);
-    assert.match(resposta.headers.get('content-type'), new RegExp(tipo));
+    assert.equal(resposta.headers.get('content-type'), tipo);
     assert.equal(await resposta.text(), fonte(caminho.slice(1)));
   }
 });
@@ -440,7 +440,9 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
   assert.match(css, /\.mast:has\(#menu\[open\]\)\s*{\s*z-index: 3;/);
   assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
-  assert.match(css, /@media \(max-width: 51rem\)\s*{[\s\S]*\.navegacao\s*{[^}]*display: contents/);
+  assert.match(css, /\.navegacao\s*{[^}]*display: contents/);
+  assert.match(css, /\.navegacao nav\s*{[^}]*display:\s*flex[^}]*grid-column:\s*1 \/ -1/);
+  assert.match(css, /@container mast \(max-width: 16rem\)[\s\S]*\.navegacao nav \{ grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
 
   assert.match(css, /\.avisos\s*{[^}]*position:\s*sticky[^}]*overflow:\s*auto/);
