@@ -75,6 +75,7 @@ test('o mesmo empacotador inclui somente os dois estáticos no build opcional', 
   assert.deepEqual(pacotePiloto, pacoteNormal);
   assert.deepEqual(arquivos(join(copia, 'public')), fontePublica);
   assert.deepEqual(readdirSync(temporarios), []);
+  assert.deepEqual(areasPublicacao(copia), []);
   assert.equal(executar('scripts/build.sh').status, 0);
   const workerDepois = separarWorker(readFileSync(join(dist, 'server/index.js')));
   assert.deepEqual(workerDepois, workerNormal);
@@ -88,6 +89,7 @@ test('copia migrações e manifesto sem incluir arquivos de ambiente na área de
   writeFileSync(join(copia, 'dist/.openai/drizzle/obsoleta.sql'), 'SELECT 0;\n');
   writeFileSync(join(copia, 'dist/.openai/anotacao.txt'), 'arquivo preservado');
   writeFileSync(join(copia, 'dist/nota.txt'), 'outro arquivo preservado');
+  symlinkSync('nota.txt', join(copia, 'dist/atalho.txt'));
   writeFileSync(join(copia, 'drizzle', 'teste.sql'), sql);
   writeFileSync(join(copia, '.env'), 'A=exemplo-sintetico\n');
   writeFileSync(join(copia, 'worker', '.dev.vars.test'), 'B=exemplo-sintetico\n');
@@ -109,13 +111,17 @@ cp drizzle/teste.sql dist/.openai/drizzle/teste.sql
   assert.equal(piloto.status, 0, piloto.stderr);
   assert.equal(readFileSync(join(copia, 'dist/.openai/drizzle/teste.sql'), 'utf8'), sql);
   assert.equal(existsSync(join(copia, 'dist/.openai/drizzle/obsoleta.sql')), false);
+  assert.ok(existsSync(join(copia, 'dist/.openai/anotacao.txt')), 'o arquivo em .openai deve permanecer');
   assert.equal(readFileSync(join(copia, 'dist/.openai/anotacao.txt'), 'utf8'), 'arquivo preservado');
   assert.equal(readFileSync(join(copia, 'dist/nota.txt'), 'utf8'), 'outro arquivo preservado');
+  assert.equal(lstatSync(join(copia, 'dist/atalho.txt')).isSymbolicLink(), true);
+  assert.equal(readFileSync(join(copia, 'dist/atalho.txt'), 'utf8'), 'outro arquivo preservado');
   assert.deepEqual(
     readFileSync(join(copia, 'dist/.openai/hosting.json')),
     readFileSync(join(copia, '.openai/hosting.json'))
   );
   assert.deepEqual(readdirSync(temporarios), []);
+  assert.deepEqual(areasPublicacao(copia), []);
 });
 
 test('limpa a cópia isolada e preserva o artefato anterior se o build falhar', t => {
@@ -191,9 +197,11 @@ function simularFalhaCopia(copia) {
   const executaveis = join(copia, 'bin');
   mkdirSync(executaveis);
   writeFileSync(join(executaveis, 'cp'), `#!/usr/bin/env bash
-if [[ "$1" == '-R' && "$3" == 'dist/' ]]; then
-  mkdir -p dist/.openai/drizzle
-  printf 'migração incompleta\\n' > dist/.openai/drizzle/incompleta.sql
+if [[ "$1" == '-R' && ( "$3" == 'dist/' || "$3" == .piloto-dist.*/novo/ ) ]]; then
+  mkdir -p "$3/server" "$3/.openai/drizzle"
+  /bin/cp "$2/server/index.js" "$3/server/index.js"
+  printf 'manifesto incompleto\\n' > "$3/.openai/hosting.json"
+  printf 'migração incompleta\\n' > "$3/.openai/drizzle/incompleta.sql"
   exit 8
 fi
 exec /bin/cp "$@"
@@ -201,42 +209,98 @@ exec /bin/cp "$@"
   return executaveis;
 }
 
-for (const anterior of [true, false]) {
-  const cenario = anterior ? 'com migrações anteriores' : 'sem migrações anteriores';
-  test('uma falha ao copiar o artefato não deixa migrações incompletas ' + cenario, t => {
-    const { copia, temporarios, executar } = fixture(t);
-    const migracoes = join(copia, 'dist/.openai/drizzle');
-    if (anterior) {
-      mkdirSync(migracoes, { recursive: true });
-      writeFileSync(join(migracoes, 'anterior.sql'), 'SELECT 0;\n');
-    }
-    const executaveis = simularFalhaCopia(copia);
-    const piloto = executar('scripts/build-piloto.sh', executaveis + ':' + process.env.PATH);
-    assert.equal(piloto.status, 1, piloto.stderr);
-    assert.equal(existsSync(join(migracoes, 'incompleta.sql')), false);
-    assert.equal(existsSync(migracoes), anterior);
-    if (anterior) assert.equal(readFileSync(join(migracoes, 'anterior.sql'), 'utf8'), 'SELECT 0;\n');
-    assert.deepEqual(readdirSync(temporarios), []);
-  });
+function pacoteAnterior(copia, executar) {
+  const dist = join(copia, 'dist');
+  assert.equal(executar('scripts/build.sh').status, 0);
+  mkdirSync(join(dist, '.openai/drizzle'), { recursive: true });
+  writeFileSync(join(dist, '.openai/drizzle/anterior.sql'), 'SELECT 0;\n');
+  writeFileSync(join(dist, '.openai/hosting.json'), '{"versao":"anterior"}\n');
+  writeFileSync(join(dist, 'nota.txt'), 'arquivo preservado');
+  return arquivos(dist);
 }
 
-test('mantém a cópia de segurança se não for possível restaurar as migrações', t => {
+function areasPublicacao(copia) {
+  return readdirSync(copia).filter(nome => nome.startsWith('.piloto-dist.'));
+}
+
+test('falha após copiar o worker preserva todos os arquivos do artefato anterior', t => {
   const { copia, temporarios, executar } = fixture(t);
-  const migracoes = join(copia, 'dist/.openai/drizzle');
-  mkdirSync(migracoes, { recursive: true });
-  writeFileSync(join(migracoes, 'anterior.sql'), 'SELECT 0;\n');
+  const anterior = pacoteAnterior(copia, executar);
   const executaveis = simularFalhaCopia(copia);
-  writeFileSync(join(executaveis, 'mv'), `#!/usr/bin/env bash
-if [[ "$2" == */migracoes-anteriores ]]; then
-  exit 7
-fi
-exec /bin/mv "$@"
-`, { mode: 0o755 });
   const piloto = executar('scripts/build-piloto.sh', executaveis + ':' + process.env.PATH);
-  assert.equal(piloto.status, 7, piloto.stderr);
-  assert.equal(existsSync(migracoes), false);
-  const [area] = readdirSync(temporarios);
-  assert.ok(area, 'a cópia de segurança deve continuar disponível');
-  const anterior = join(temporarios, area, 'migracoes-anteriores/anterior.sql');
-  assert.equal(readFileSync(anterior, 'utf8'), 'SELECT 0;\n');
+  assert.notEqual(piloto.status, 0, piloto.stderr);
+  const atuais = arquivos(join(copia, 'dist'));
+  assert.ok(atuais['server/index.js'].equals(anterior['server/index.js']), 'server/index.js foi alterado');
+  assert.deepEqual(Object.keys(atuais), Object.keys(anterior));
+  for (const [nome, conteudo] of Object.entries(anterior)) {
+    assert.ok(atuais[nome].equals(conteudo), nome + ' foi alterado');
+  }
+  assert.deepEqual(readdirSync(temporarios), []);
+  assert.deepEqual(areasPublicacao(copia), []);
 });
+
+test('falha na primeira cópia não publica um artefato incompleto', t => {
+  const { copia, temporarios, executar } = fixture(t);
+  const executaveis = simularFalhaCopia(copia);
+  const piloto = executar('scripts/build-piloto.sh', executaveis + ':' + process.env.PATH);
+  assert.notEqual(piloto.status, 0, piloto.stderr);
+  assert.equal(existsSync(join(copia, 'dist')), false);
+  assert.deepEqual(readdirSync(temporarios), []);
+  assert.deepEqual(areasPublicacao(copia), []);
+});
+
+function simularFalhaMovimento(copia, movimentos) {
+  const executaveis = join(copia, 'bin');
+  mkdirSync(executaveis);
+  writeFileSync(join(executaveis, 'node'), `#!/usr/bin/env bash
+if [[ "$1" == '-e' ]]; then
+  case "${'$'}{3##*/}:${'$'}{4##*/}" in
+    ${movimentos.join('|')}) exit 8 ;;
+  esac
+fi
+exec "${process.execPath}" "$@"
+`, { mode: 0o755 });
+  return executaveis + ':' + process.env.PATH;
+}
+
+test('falha ao guardar o artefato anterior mantém todos os arquivos publicados', t => {
+  const { copia, executar } = fixture(t);
+  const anterior = pacoteAnterior(copia, executar);
+  const path = simularFalhaMovimento(copia, ['dist:anterior']);
+  const piloto = executar('scripts/build-piloto.sh', path);
+  assert.notEqual(piloto.status, 0, piloto.stderr);
+  assert.deepEqual(arquivos(join(copia, 'dist')), anterior);
+  assert.deepEqual(areasPublicacao(copia), []);
+});
+
+test('falha ao mover a primeira saída não deixa uma área de publicação', t => {
+  const { copia, executar } = fixture(t);
+  const path = simularFalhaMovimento(copia, ['novo:dist']);
+  const piloto = executar('scripts/build-piloto.sh', path);
+  assert.notEqual(piloto.status, 0, piloto.stderr);
+  assert.equal(existsSync(join(copia, 'dist')), false);
+  assert.deepEqual(areasPublicacao(copia), []);
+});
+
+for (const restauravel of [true, false]) {
+  const cenario = restauravel ? 'restaura todo o artefato anterior' : 'mantém o backup se a restauração falhar';
+  test('falha ao mover a nova saída ' + cenario, t => {
+    const { copia, temporarios, executar } = fixture(t);
+    const anterior = pacoteAnterior(copia, executar);
+    const movimentos = restauravel ? ['novo:dist'] : ['novo:dist', 'anterior:dist'];
+    const path = simularFalhaMovimento(copia, movimentos);
+    const piloto = executar('scripts/build-piloto.sh', path);
+    assert.notEqual(piloto.status, 0, piloto.stderr);
+    assert.deepEqual(readdirSync(temporarios), []);
+    if (restauravel) {
+      assert.ok(existsSync(join(copia, 'dist')), 'a versão anterior deve voltar para dist');
+      assert.deepEqual(arquivos(join(copia, 'dist')), anterior);
+      assert.deepEqual(areasPublicacao(copia), []);
+    } else {
+      assert.equal(existsSync(join(copia, 'dist')), false);
+      const [area] = areasPublicacao(copia);
+      assert.ok(area, 'a cópia de segurança deve continuar disponível');
+      assert.deepEqual(arquivos(join(copia, area, 'anterior')), anterior);
+    }
+  });
+}

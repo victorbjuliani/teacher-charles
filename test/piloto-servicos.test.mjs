@@ -351,3 +351,144 @@ test('resultados da API e avisos aparecem literalmente como texto', async () => 
   assert.equal(finalidade.innerHTML, undefined);
   assert.equal(pratica.saidas[0].innerHTML, undefined);
 });
+
+const sessaoEncerrada = 'A sessão de teste foi encerrada. Abra a página novamente.';
+
+for (const [primeiro, segundo] of [['transcricao', 'pratica'], ['pratica', 'transcricao']]) {
+  for (const [status, cenario, respostaConta] of [
+    [401, 'sessão expirada', Response.json({ conta: contaSintetica })],
+    [403, 'troca de conta', Response.json({ conta: 'outra-conta-sintetica' })],
+    [403, 'sessão sem confirmação', Response.json({ conta: contaSintetica }, { status: 401 })]
+  ]) {
+    test(primeiro + ' encerra os dois envios em caso de ' + cenario, async () => {
+      let consultasConta = 0;
+      const piloto = await iniciar({
+        substituir: {
+          'GET /api/conta': () => ++consultasConta === 1 ? Response.json(consultas['/api/conta']) : respostaConta,
+          ['POST /api/' + primeiro]: () => Response.json({ erro: 'texto privado' }, { status })
+        }
+      });
+      await piloto[primeiro].botao.clicar();
+      assert.equal(consultasConta, status === 403 ? 2 : 1);
+      assert.match(piloto[primeiro].estado.textContent, new RegExp('Falha no teste. HTTP ' + status));
+      assert.ok(piloto[primeiro].estado.textContent.endsWith(sessaoEncerrada));
+      assert.equal(piloto[segundo].estado.textContent, sessaoEncerrada);
+      for (const id of [primeiro, segundo]) {
+        assert.equal(piloto[id].botao.disabled, true);
+        const estadoAoEncerrar = piloto[id].estado.textContent;
+        await piloto[id].botao.disparar();
+        assert.equal(piloto[id].estado.textContent, estadoAoEncerrar);
+      }
+      assert.deepEqual(piloto.chamadas.filter(({ metodo }) => metodo === 'POST').map(({ caminho }) => caminho),
+        ['/api/' + primeiro]);
+      assert.doesNotMatch(JSON.stringify([piloto[primeiro], piloto[segundo]]), /texto privado|outra-conta-sintetica/);
+    });
+  }
+
+  test(primeiro + ' mantém a outra modalidade após HTTP 403 com a mesma conta', async () => {
+    const piloto = await iniciar({
+      substituir: { ['POST /api/' + primeiro]: () => new Response(null, { status: 403 }) }
+    });
+    await piloto[primeiro].botao.clicar();
+    assert.equal(piloto[primeiro].botao.disabled, true);
+    assert.match(piloto[primeiro].estado.textContent, /Falha no teste.*HTTP 403.*leia o aviso novamente/);
+    assert.equal(piloto.chamadas.filter(({ caminho }) => caminho === '/api/conta').length, 2);
+    assert.equal(piloto[segundo].botao.disabled, false);
+    await piloto[segundo].botao.clicar();
+    assert.match(piloto[segundo].estado.textContent, /Teste concluído. HTTP 200/);
+  });
+}
+
+test('a transcrição que prepara o WAV aguarda a conferência de conta após HTTP 403', async () => {
+  let entregarAudio;
+  let entregarConta;
+  let consultasConta = 0;
+  const audio = new Promise(resolve => { entregarAudio = resolve; });
+  const contaAtual = new Promise(resolve => { entregarConta = resolve; });
+  const { transcricao, pratica, chamadas } = await iniciar({
+    substituir: {
+      'GET /audio/8.mp3': () => audio,
+      'GET /api/conta': () => ++consultasConta === 1 ? Response.json(consultas['/api/conta']) : contaAtual,
+      'POST /api/pratica': () => new Response(null, { status: 403 })
+    }
+  });
+  const transcrever = transcricao.botao.clicar();
+  const praticar = pratica.botao.clicar();
+  await setImmediate();
+  assert.equal(consultasConta, 2);
+  entregarAudio(new Response(gravacao));
+  await setImmediate();
+  assert.deepEqual(chamadas.filter(({ metodo }) => metodo === 'POST').map(({ caminho }) => caminho), ['/api/pratica']);
+  entregarConta(Response.json({ conta: 'outra-conta-sintetica' }));
+  await Promise.all([praticar, transcrever]);
+  assert.deepEqual(chamadas.filter(({ metodo }) => metodo === 'POST').map(({ caminho }) => caminho), ['/api/pratica']);
+  assert.equal(transcricao.estado.textContent, sessaoEncerrada);
+});
+
+for (const cenario of ['disponível', 'indisponível']) {
+  test('sessão encerrada impede reativação após consulta de aviso ' + cenario, async () => {
+    let entregarAviso;
+    const avisoPendente = new Promise(resolve => { entregarAviso = resolve; });
+    const { transcricao, pratica } = await iniciar({
+      substituir: {
+        'GET /api/transcricao': () => avisoPendente,
+        'POST /api/pratica': () => new Response(null, { status: 401 })
+      }
+    });
+    await pratica.botao.clicar();
+    entregarAviso(cenario === 'disponível' ? Response.json(aviso) : new Response(null, { status: 503 }));
+    await setImmediate();
+    assert.equal(transcricao.botao.disabled, true);
+    assert.equal(transcricao.estado.textContent, sessaoEncerrada);
+  });
+}
+
+test('ignora resposta HTTP 403 que chega após encerrar a sessão', async () => {
+  let entregarResposta;
+  const pendente = new Promise(resolve => { entregarResposta = resolve; });
+  const { transcricao, pratica, chamadas } = await iniciar({
+    substituir: {
+      'POST /api/transcricao': () => pendente,
+      'POST /api/pratica': () => new Response(null, { status: 401 })
+    }
+  });
+  const transcrever = transcricao.botao.clicar();
+  await setImmediate();
+  assert.ok(chamadas.some(({ metodo, caminho }) => metodo === 'POST' && caminho === '/api/transcricao'));
+  await pratica.botao.clicar();
+  entregarResposta(new Response(null, { status: 403 }));
+  await transcrever;
+  assert.equal(chamadas.filter(({ caminho }) => caminho === '/api/conta').length, 1);
+  assert.equal(transcricao.estado.textContent, sessaoEncerrada);
+});
+
+test('a sessão encerrada descarta a resposta que ainda estava sendo lida', async () => {
+  let entregarDados;
+  const dados = new Promise(resolve => { entregarDados = resolve; });
+  let lendo = false;
+  const { transcricao, pratica } = await iniciar({
+    substituir: {
+      'POST /api/transcricao': () => ({ status: 200, json() { lendo = true; return dados; } }),
+      'POST /api/pratica': () => new Response(null, { status: 401 })
+    }
+  });
+  const transcrever = transcricao.botao.clicar();
+  await setImmediate();
+  assert.equal(lendo, true);
+  await pratica.botao.clicar();
+  entregarDados(resultados['/api/transcricao']);
+  await transcrever;
+  assert.equal(transcricao.estado.textContent, sessaoEncerrada);
+  assert.deepEqual(transcricao.saidas, [{ hidden: true, textContent: '' }]);
+});
+
+test('a sessão encerrada limpa o resultado exibido antes do HTTP 401', async () => {
+  const { transcricao, pratica } = await iniciar({
+    substituir: { 'POST /api/pratica': () => new Response(null, { status: 401 }) }
+  });
+  await transcricao.botao.clicar();
+  assert.equal(transcricao.saidas[0].hidden, false);
+  assert.notEqual(transcricao.saidas[0].textContent, '');
+  await pratica.botao.clicar();
+  assert.deepEqual(transcricao.saidas, [{ hidden: true, textContent: '' }]);
+});

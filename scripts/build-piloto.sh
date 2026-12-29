@@ -26,18 +26,29 @@ if [[ -e "$migracoes" && ! -d "$migracoes" ]]; then
   exit 1
 fi
 
-mkdir -p dist
-anteriores="$copia/migracoes-anteriores"
-if [[ -d "$migracoes" ]]; then
-  mv -- "$migracoes" "$anteriores"
+publicacao=$(mktemp -d .piloto-dist.XXXXXXXX)
+novo="$publicacao/novo"
+anterior="$publicacao/anterior"
+trap 'rm -rf -- "$copia"; if [[ ! -e "$anterior" ]]; then rm -rf -- "$publicacao"; fi' EXIT
+
+mkdir "$novo"
+if [[ -e dist ]]; then
+  cp -RPp dist/. "$novo/"
 fi
-if ! cp -R "$copia/dist/." dist/; then
-  # Preserve a cópia anterior caso a restauração também falhe.
-  trap - EXIT
-  rm -rf -- "$migracoes"
-  if [[ -d "$anteriores" ]]; then
-    mv -- "$anteriores" "$migracoes"
+rm -rf -- "$novo/.openai/drizzle"
+cp -R "$copia/dist/." "$novo/"
+
+renomear() {
+  node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$@"
+}
+
+if [[ -e dist ]]; then
+  renomear dist "$anterior"
+fi
+if ! renomear "$novo" dist; then
+  if [[ -e "$anterior" ]]; then
+    renomear "$anterior" dist
   fi
-  rm -rf -- "$copia"
   exit 1
 fi
+rm -rf -- "$anterior"

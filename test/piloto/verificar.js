@@ -3,6 +3,9 @@ const dadosAviso = ['processador', 'finalidade', 'retencao'];
 const versaoValida = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const taxa = 16_000;
 const cabecalhoWav = 44;
+const mensagemSessao = 'A sessão de teste foi encerrada. Abra a página novamente.';
+let sessaoEncerrada = false;
+let conferenciaConta;
 
 function requisitar(caminho, opcoes) {
   return fetch(caminho, { cache: 'no-store', mode: 'same-origin', redirect: 'error', ...opcoes });
@@ -20,6 +23,28 @@ async function consultar(caminho) {
   const resposta = await requisitar(caminho);
   exigir(resposta.ok);
   return resposta.json();
+}
+
+function encerrarSessao() {
+  sessaoEncerrada = true;
+  for (const id of ['transcricao', 'pratica']) {
+    const secao = document.getElementById(id);
+    secao.querySelector('button').disabled = true;
+    secao.querySelector('[data-status]').textContent = mensagemSessao;
+    for (const saida of secao.querySelectorAll('[data-resultado]')) {
+      saida.textContent = '';
+      saida.hidden = true;
+    }
+  }
+}
+
+async function conferirConta(contaAnterior) {
+  try {
+    const dados = await consultar('/api/conta');
+    exigir(dados.conta === contaAnterior);
+  } catch {
+    encerrarSessao();
+  }
 }
 
 async function prepararWav({ maxMs }) {
@@ -67,6 +92,7 @@ async function prepararTeste(id, conta, { tipo, corpo, campos, validarLimite = (
   const resultados = secao.querySelectorAll('[data-resultado]');
   try {
     const [contaAtual, aviso] = await Promise.all([conta, consultar(caminho)]);
+    if (sessaoEncerrada) return;
     exigir(aviso.ativo === true && dadosAviso.every(campo => textoValido(aviso[campo])));
     exigir(typeof aviso.versaoAviso === 'string' && versaoValida.test(aviso.versaoAviso));
     exigir(validarLimite(aviso));
@@ -77,13 +103,16 @@ async function prepararTeste(id, conta, { tipo, corpo, campos, validarLimite = (
     estado.textContent = 'Disponível para teste.';
     let enviado = false;
     botao.addEventListener('click', async () => {
-      if (enviado) return;
+      if (enviado || sessaoEncerrada) return;
       enviado = true;
       botao.disabled = true;
       estado.textContent = 'Teste em andamento.';
       const inicio = performance.now();
       let http = 'Sem resposta HTTP do serviço';
       try {
+        const conteudo = await corpo(aviso);
+        if (conferenciaConta) await conferenciaConta;
+        if (sessaoEncerrada) return;
         const resposta = await requisitar(caminho, {
           method: 'POST',
           headers: {
@@ -92,11 +121,18 @@ async function prepararTeste(id, conta, { tipo, corpo, campos, validarLimite = (
             'X-Charles-Conta': contaAtual,
             'X-Charles-Aviso': aviso.versaoAviso
           },
-          body: await corpo(aviso)
+          body: conteudo
         });
+        if (sessaoEncerrada) return;
         http = 'HTTP ' + resposta.status;
+        if (resposta.status === 401) encerrarSessao();
+        if (resposta.status === 403) {
+          conferenciaConta = conferirConta(contaAtual);
+          await conferenciaConta;
+        }
         exigir(resposta.status === 200);
         const dados = await resposta.json();
+        if (sessaoEncerrada) return;
         exigir(campos.every(campo => textoValido(dados[campo])));
         resultados.forEach((elemento, indice) => {
           elemento.textContent = dados[campos[indice]].trim();
@@ -107,10 +143,15 @@ async function prepararTeste(id, conta, { tipo, corpo, campos, validarLimite = (
         estado.textContent = 'Falha no teste. ';
       }
       estado.textContent += http + ' em ' + Math.round(performance.now() - inicio) + ' ms.';
-      if (http === 'HTTP 403') estado.textContent += ' Confira a sessão e leia o aviso novamente.';
+      if (sessaoEncerrada) {
+        estado.textContent += ' ' + mensagemSessao;
+      } else if (http === 'HTTP 403') {
+        estado.textContent += ' Recarregue a página e leia o aviso novamente.';
+      }
     });
     botao.disabled = false;
   } catch {
+    if (sessaoEncerrada) return;
     estado.textContent = 'Teste indisponível. Confira a sessão e a disponibilidade do serviço.';
   }
 }
