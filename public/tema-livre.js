@@ -76,7 +76,8 @@ const respostaDireta = /^(?:(?:yes|no|sim|nao)(?:[,!. ]|$)|combinado\b|sounds go
 const detalhe = new RegExp(`\\d|\\b(?:${dias}|quartos?|rooms?|cafe da manha|breakfast|preco|price|bilhetes?|tickets?|assentos?|seats?)\\b`);
 
 function frases(texto) {
-  return [...segFrases.segment(texto)].map(({ segment }) => segment.trim().replace(/\s*\n\s*/g, ' ')).filter(Boolean);
+  const linha = texto.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  return [...segFrases.segment(linha)].map(({ segment }) => segment.trim());
 }
 
 function citar({ papel, texto }) {

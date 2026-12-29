@@ -133,6 +133,10 @@ test('cita proposta e resposta curta de quem falou sem convertê-las em um acord
   const quarto = resumo('Quero um quarto tranquilo.', 'What time will you arrive?',
     charles('Would you like a quiet room?'), aluna('Yes'));
   assert.match(quarto, /Charles: “Would you like a quiet room\?”\nAluna: “Yes”/);
+  const linhas = resumo('Quero trocar de quarto.', 'What time can you arrive?',
+    charles('Sunday\r\nis confirmed.  Do you need parking?'));
+  assert.match(linhas, /Charles: “Sunday is confirmed\.”/);
+  assert.doesNotMatch(linhas, /Charles: “is confirmed/);
 });
 
 test('negação, interesse, perguntas e silêncio permanecem no contexto em que ocorreram', () => {
@@ -233,4 +237,21 @@ test('favorece o trecho da revisão mais recente quando vários trechos não cab
   assert.match(proposto, /Última fala: “Can you arrive before noon\?”/);
   assert.doesNotMatch(proposto, /Your room change is confirmed/);
   assert.ok(proposto.length <= 400);
+});
+
+
+test('o espaço exato conserva os trechos e contabiliza uma mesma fala uma única vez', () => {
+  const sufixo = [
+    '',
+    'Para conferir:',
+    'Charles: “Breakfast is included.”',
+    'Charles: “Sunday is confirmed.”',
+    'Aluna: “Yes, please.”',
+    'Última fala: “What time?”'
+  ].join('\n');
+  const contexto = 'x'.repeat(400 - sufixo.length);
+  const falas = [charles('Breakfast is included.'), charles('Sunday is confirmed.'), aluna('Yes, please.')];
+  assert.equal(resumo(contexto, 'What time?', ...falas), contexto + sufixo);
+  const semEspacoParaTexto = 'x'.repeat(400 - '\nÚltima fala: “”'.length);
+  assert.equal(resumo(semEspacoParaTexto, 'What time?'), semEspacoParaTexto);
 });
