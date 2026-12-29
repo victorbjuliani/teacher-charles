@@ -108,10 +108,6 @@ section.retorno-oral .retorno-oral__privacidade {
 }
 
 @media (hover: hover) {
-  .retorno-oral :is(.apoio, .voz .principal:not(.voz-parar)):hover:not(:disabled) {
-    background: var(--deep);
-    color: var(--white);
-  }
   section.retorno-oral .retorno-oral__ensaio > summary:hover {
     text-decoration: underline;
     text-underline-offset: .2em;

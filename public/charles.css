@@ -20,7 +20,7 @@ button,a{display:inline-flex;align-items:center;justify-content:center;gap:.5rem
   text-decoration:none;transition:background-color .15s,color .15s,transform .15s var(--ease);
   -webkit-tap-highlight-color:transparent;border-radius:.875rem}
 button:disabled{opacity:.56;cursor:default}
-button:active:not(:disabled),a:active{transform:translateY(2px)}
+body:not(.charles-app) :is(button:active:not(:disabled),a:active){transform:translateY(2px)}
 a:focus-visible,button:focus-visible{outline:3px solid var(--rust);outline-offset:4px}
 h1:focus{outline:none}
 svg{flex:none;width:1.35em;height:1.35em}
@@ -166,7 +166,7 @@ nav a[aria-current]{color:var(--green);background:var(--mint)}
   .set{padding-left:2rem}
 }
 @media (hover:hover) and (pointer:fine){
-  button:hover:not(:disabled),nav a:hover,.light:hover:not(:disabled){background-color:var(--mint);color:var(--deep)}
+  body:not(.charles-app) :is(button:hover:not(:disabled),nav a:hover,.light:hover:not(:disabled)){background-color:var(--mint);color:var(--deep)}
   .main-action:hover:not(:disabled){background:var(--deep);color:var(--white);transform:translateY(-2px)}
   .topics a:hover .object{transform:translateY(-5px) rotate(-4deg)}
   .topics a:hover,.bookmark:hover{color:var(--rust)}

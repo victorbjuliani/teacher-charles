@@ -8,7 +8,11 @@
 }
 .charles-app .bar { position: relative; border-bottom: 1px solid var(--line); }
 .charles-app .mast:has(#menu[open]) { z-index: 3; }
-.charles-app .brand { flex-shrink: 1; }
+.charles-app .brand {
+  flex-shrink: 1;
+  min-inline-size: 0;
+  font-size: clamp(1.32rem, 2.5vw, 2rem);
+}
 .charles-app .navegacao { justify-content: flex-end; }
 .charles-app .navegacao nav { border: 0; margin: 0; padding: 0; }
 .charles-app .navegacao [aria-current] { background: var(--mint); color: var(--green); }
@@ -17,6 +21,7 @@
   color: var(--green);
   font-size: 1rem;
   font-weight: 800;
+  border-radius: .875rem;
   cursor: pointer;
 }
 .charles-app .menu-paginas {
@@ -27,6 +32,19 @@
   padding: .4rem;
 }
 .charles-app .menu-paginas button { justify-content: flex-start; text-align: start; }
+
+.charles-app :is(button, a, summary):where(:not(:disabled, [aria-disabled="true"])):active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+@media (hover: hover) and (pointer: fine) {
+  .charles-app :is(button, a, summary):where(:not(:disabled, [aria-disabled="true"], .principal, .apoio, [aria-current], [aria-pressed="true"])):hover {
+    background-color: var(--mint);
+  }
+  .charles-app :is(.principal, .apoio, [aria-current], [aria-pressed="true"]):where(:not(:disabled, [aria-disabled="true"])):hover {
+    filter: brightness(.94);
+  }
+}
+.charles-app #menu[open] > summary { background: var(--mint); }
 .charles-app :is(.avisos, #app > section[class=""]) {
   width: min(100% - 2rem, 46rem); margin-inline: auto;
 }
@@ -75,13 +93,18 @@
 .charles-app .pratica-aviso dt { font-weight: 800; }
 .charles-app .pratica-aviso dd { margin: 0; }
 @media (max-width: 51rem) {
-  .charles-app .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .charles-app .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding-inline: min(4vw, 1rem);
+  }
+  .charles-app .menu-paginas { inset-inline-end: min(4vw, 1rem); }
   .charles-app .navegacao { display: contents; }
   .charles-app .brand img { max-inline-size: 25%; }
   .charles-app .navegacao nav {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
   }
-  .charles-app .navegacao nav button { padding-inline: .2rem; }
+  .charles-app .navegacao nav button { padding-inline: .25rem; text-wrap: balance; }
 }
