@@ -47,50 +47,56 @@ function reproduzir(arquivo, ritmo, signal) {
 export async function falar({ en }, lento = false, arquivo = '') {
   const signal = novoSom();
   const ritmo = lento ? lenta : 1;
-  if (/^\/audio\/(?:cenas\/[a-z0-9-]+|\d+)\.mp3$/.test(arquivo)) {
-    if (await reproduzir(arquivo, ritmo, signal)) return true;
-  }
-  if (signal.aborted || !textoValido(en)) return false;
+  const mp3 = /^\/audio\/(?:cenas\/[a-z0-9-]+|\d+)\.mp3$/.test(arquivo);
+  if (mp3 && await reproduzir(arquivo, ritmo, signal)) return true;
+  const sintetizador = globalThis.speechSynthesis;
+  if (signal.aborted || !textoValido(en) || !sintetizador || !globalThis.SpeechSynthesisUtterance) return false;
   return new Promise(resolve => {
-    const sintetizador = globalThis.speechSynthesis;
-    const voz = sintetizador?.getVoices().find(voz => voz.localService === true && /^en(?:-|$)/i.test(voz.lang));
-    if (!voz || !globalThis.SpeechSynthesisUtterance) return resolve(false);
-    const fala = new SpeechSynthesisUtterance(en);
-    const parar = () => {
+    let fala;
+    const prazo = setTimeout(() => terminar(false), 1_200);
+    function concluirEspera() {
+      clearTimeout(prazo);
+      sintetizador.removeEventListener('voiceschanged', tentar);
+    }
+    function parar() {
       terminar(false);
-      sintetizador.cancel();
-    };
+      if (fala) sintetizador.cancel();
+    }
     function terminar(concluiu) {
-      fala.onend = fala.onerror = null;
+      concluirEspera();
+      if (fala) fala.onend = fala.onerror = null;
       signal.removeEventListener('abort', parar);
       resolve(concluiu);
     }
-    fala.lang = voz.lang;
-    fala.voice = voz;
-    fala.rate = ritmo;
-    fala.onend = () => terminar(true);
-    fala.onerror = () => terminar(false);
-    signal.addEventListener('abort', parar, { once: true });
-    try {
-      sintetizador.speak(fala);
-    } catch {
-      terminar(false);
+    function tentar() {
+      try {
+        const voz = sintetizador.getVoices().find(voz => voz.localService === true && /^en(?:-|$)/i.test(voz.lang));
+        if (!voz) return;
+        concluirEspera();
+        fala = new SpeechSynthesisUtterance(en);
+        Object.assign(fala, {
+          lang: voz.lang, voice: voz, rate: ritmo,
+          onend: () => terminar(true), onerror: () => terminar(false)
+        });
+        sintetizador.speak(fala);
+      } catch {
+        terminar(false);
+      }
     }
-  }).catch(() => false);
+    signal.addEventListener('abort', parar, { once: true });
+    // As vozes podem ficar disponíveis enquanto o evento é registrado.
+    sintetizador.addEventListener('voiceschanged', tentar);
+    tentar();
+  });
 }
 
 export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, aoEnsaio, aoExpirar,
-  rotulo = 'Gravar minha resposta', avisoTexto = '' }) {
+  rotulo = 'Gravar minha resposta', avisoTexto = '', copiarTexto = false }) {
   const doc = container.ownerDocument;
-  const janela = doc.defaultView;
   const vida = new AbortController();
   let vez, gravacao, wav, chave;
 
-  const criar = (tipo, texto = '') => {
-    const elemento = doc.createElement(tipo);
-    elemento.textContent = texto;
-    return elemento;
-  };
+  const criar = (tipo, texto = '') => Object.assign(doc.createElement(tipo), { textContent: texto });
   const painel = criar('section');
   painel.className = 'voz';
   const status = criar('p');
@@ -138,8 +144,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     limpar();
     pararAudio();
     if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) {
-      inicio('Este navegador não permite gravar. Você pode escrever.');
-      return;
+      return inicio('Este navegador não permite gravar. Você pode escrever.');
     }
     vez = new AbortController();
     const sinal = vez.signal;
@@ -269,13 +274,10 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       if (!resposta.ok) throw new Error('Transcrição indisponível');
       const dados = await resposta.json();
       pedido.throwIfAborted();
-      if (aviso) {
-        if (!textoValido(dados?.texto)) return local('Não apareceu texto na transcrição. Você pode regravar ou escrever.');
-        gravacao = wav = null;
-        conferir(dados.texto.trim());
-      } else {
-        mostrarAviso(dados);
-      }
+      if (!aviso) return mostrarAviso(dados);
+      if (!textoValido(dados?.texto)) return local('Não apareceu texto na transcrição. Você pode regravar ou escrever.');
+      gravacao = wav = null;
+      conferir(dados.texto.trim());
     } catch {
       if (!sinal.aborted) local('Não consegui transcrever agora. Você pode tentar de novo, regravar ou escrever.');
     }
@@ -284,8 +286,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   function mostrarAviso(aviso) {
     if (!textoValido(conta) || aviso?.ativo !== true || aviso.maxMs !== maxMs ||
         !avisos.every(([, campo]) => textoValido(aviso[campo]))) {
-      local('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
-      return;
+      return local('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
     }
     const detalhes = criar('dl');
     for (const [rotulo, campo] of avisos) {
@@ -299,10 +300,8 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   }
 
   function conferir(texto) {
-    const resposta = criar('textarea');
-    resposta.value = texto;
-    resposta.readOnly = true;
-    const campo = criar('label', 'Sua resposta');
+    const resposta = Object.assign(criar('textarea'), { value: texto, readOnly: true });
+    const campo = criar('label', copiarTexto ? 'Sua transcrição' : 'Sua resposta');
     campo.append(resposta);
     let editada = false;
     const editar = botao('Editar texto', controle => {
@@ -310,7 +309,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       controle.remove();
       resposta.focus();
     }, 'apoio');
-    const confirmar = botao('Enviar resposta', () => {
+    const confirmar = botao(copiarTexto ? 'Usar este texto' : 'Enviar resposta', () => {
       const frase = resposta.value.trim();
       if (!frase) return;
       inicio();
@@ -340,9 +339,10 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   doc.addEventListener('visibilitychange', () => {
     if (doc.hidden) aoOcultar();
   }, { signal: vida.signal });
-  janela.addEventListener('pagehide', aoOcultar, { signal: vida.signal });
+  doc.defaultView.addEventListener('pagehide', aoOcultar, { signal: vida.signal });
   signal?.addEventListener('abort', desmontar, { signal: vida.signal });
   inicio('', false);
   if (signal?.aborted) desmontar();
+  desmontar.pendente = () => Boolean(vez);
   return desmontar;
 }

@@ -165,7 +165,7 @@ function navegador(t, opcoes = {}) {
     return 'blob:teste-' + blobs.length;
   });
   substituir(t, URL, 'revokeObjectURL', url => revogados.push(url));
-  const sintetizador = {
+  const sintetizador = Object.assign(new EventTarget(), {
     cancelamentos: 0,
     getVoices: () => opcoes.vozes ?? [vozInglesa],
     speak: fala => {
@@ -173,7 +173,7 @@ function navegador(t, opcoes = {}) {
       falas.push(fala);
     },
     cancel() { this.cancelamentos++; }
-  };
+  });
   substituir(t, globalThis, 'speechSynthesis', opcoes.semSintese ? undefined : sintetizador);
   substituir(t, globalThis, 'SpeechSynthesisUtterance', opcoes.semFala ? undefined : class {
     constructor(texto) {
@@ -315,9 +315,8 @@ test('síntese dinâmica seleciona voz inglesa local, respeita ritmo e espera o 
 
 test('falta de voz local, APIs, erro ou texto vazio retorna falso', async t => {
   const esperados = [
-    [{ vozes: [{ lang: 'en', localService: false }] }, frase],
-    [{ vozes: [{ lang: 'pt', localService: true }] }, frase],
-    [{ semSintese: true }, frase], [{ semFala: true }, frase], [{ erroSintese: true }, frase],
+    [{ semSintese: true }, frase], [{ semFala: true }, frase], [{ semFala: true, vozes: [] }, frase],
+    [{ erroSintese: true }, frase],
     [{ erroNovaFala: true }, frase], [{}, '   '], [{}, undefined]
   ];
   for (const [opcoes, en] of esperados) await t.test(JSON.stringify(opcoes) + ' ' + String(en), async t => {
@@ -325,6 +324,90 @@ test('falta de voz local, APIs, erro ou texto vazio retorna falso', async t => {
     assert.equal(await resultado(falar({ en })), false);
     assert.deepEqual(tela.falas, []);
     assert.deepEqual(tela.audios, []);
+  });
+});
+
+test('o primeiro clique aguarda voz inglesa local e resolve só ao terminar', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const vozes = [];
+  const tela = navegador(t, { vozes });
+  const atualizar = () => tela.sintetizador.dispatchEvent(new Event('voiceschanged'));
+  atualizar();
+  assert.deepEqual(tela.falas, []);
+  const falas = falar({ en: frase }, true);
+  let concluiu = false;
+  falas.then(() => { concluiu = true; });
+  vozes.push({ lang: 'en-GB', localService: false }, { lang: 'pt-BR', localService: true });
+  atualizar();
+  await setImmediate();
+  assert.equal(concluiu, false);
+  assert.deepEqual(tela.falas, []);
+  vozes.push(vozInglesa);
+  atualizar();
+  atualizar();
+  assert.equal(tela.falas.length, 1);
+  const [fala] = tela.falas;
+  assert.equal(fala.voice, vozInglesa);
+  assert.equal(fala.rate, .78);
+  t.mock.timers.tick(1_200);
+  await setImmediate();
+  assert.equal(concluiu, false);
+  fala.onend();
+  assert.equal(await resultado(falas), true);
+});
+
+test('a leitura após escutar voiceschanged cobre a carga na hora de assinar', async t => {
+  const vozes = [];
+  const tela = navegador(t, { vozes });
+  const assinar = tela.sintetizador.addEventListener.bind(tela.sintetizador);
+  tela.sintetizador.addEventListener = (...args) => {
+    vozes.push(vozInglesa);
+    tela.sintetizador.dispatchEvent(new Event('voiceschanged'));
+    assinar(...args);
+  };
+  const promessa = falar({ en: frase });
+  assert.equal(tela.falas.length, 1);
+  tela.falas[0].onend();
+  assert.equal(await resultado(promessa), true);
+});
+
+test('cancelar, substituir ou expirar a espera desliga a escuta sem sintetizar tarde', async t => {
+  for (const fim of ['cancelar', 'substituir', 'gravar', 'expirar']) await t.test(fim, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const tela = navegador(t);
+    const vozes = [{ lang: 'en-GB', localService: false }, { lang: 'pt-BR', localService: true }];
+    let leituras = 0;
+    tela.sintetizador.getVoices = () => {
+      leituras++;
+      return vozes;
+    };
+    let concluiu = false;
+    const promessa = falar({ en: frase }).then(ok => {
+      concluiu = true;
+      return ok;
+    });
+    t.mock.timers.tick(1_199);
+    await setImmediate();
+    assert.equal(concluiu, false);
+    assert.deepEqual(tela.falas, []);
+    let sucessora;
+    const fluxo = montar(tela);
+    if (fim === 'cancelar') pararAudio();
+    if (fim === 'substituir') sucessora = falar({ en: frase }, false, arquivo);
+    if (fim === 'gravar') await tela.clicar('Gravar minha resposta');
+    if (fim === 'expirar') t.mock.timers.tick(1);
+    assert.equal(await resultado(promessa), false);
+    const leiturasDuranteEspera = leituras;
+    vozes.push(vozInglesa);
+    tela.sintetizador.dispatchEvent(new Event('voiceschanged'));
+    assert.equal(leituras, leiturasDuranteEspera);
+    assert.deepEqual(tela.falas, []);
+    assert.equal(tela.sintetizador.cancelamentos, 0);
+    if (sucessora) {
+      tela.audios[0].onended();
+      assert.equal(await resultado(sucessora), true);
+    }
+    fluxo.desmontar();
   });
 });
 
@@ -348,7 +431,7 @@ test('falha síncrona ou rejeição do player recupera sem exceção', async t =
     { tocar: () => { throw new Error('Falha do player'); } },
     { tocar: () => Promise.reject(new Error('Reproduzir falhou')) }
   ]) await t.test(Object.keys(opcoes)[0], async t => {
-    const tela = navegador(t, { ...opcoes, vozes: [] });
+    const tela = navegador(t, { ...opcoes, semSintese: true });
     assert.equal(await resultado(falar({ en: frase }, false, arquivo)), false);
     if (tela.audios.length) assert.equal(tela.audios[0].pausas, 1);
   });
@@ -614,6 +697,65 @@ test('espera do último trecho pode ser descartada, numa parada assíncrona', as
   tela.botao('Gravar minha resposta');
 });
 
+test('a pendência acompanha a tentativa até confirmar ou voltar ao início', async t => {
+  const permissao = pendente();
+  const metadados = pendente();
+  const transcricao = pendente();
+  const tela = navegador(t, {
+    paradaManual: true, permissao: () => permissao.promise,
+    fetch: ({ method }) => method === 'POST' ? transcricao.promise : metadados.promise
+  });
+  const { desmontar, eventos } = montar(tela);
+  assert.equal(desmontar.pendente(), false, 'tela inicial');
+  await tela.clicar('Gravar minha resposta');
+  assert.equal(desmontar.pendente(), true, 'espera da permissão');
+  permissao.resolver(tela.fluxo());
+  await setImmediate();
+  assert.equal(desmontar.pendente(), true, 'captura');
+  await tela.clicar('Parar gravação');
+  assert.equal(desmontar.pendente(), true, 'espera do último trecho');
+  tela.gravadores[0].finalizar();
+  assert.equal(desmontar.pendente(), true, 'ensaio local');
+  await tela.clicar('Ver como transcrever');
+  assert.equal(desmontar.pendente(), true, 'consulta do aviso');
+  metadados.resolver(resposta(aviso));
+  await setImmediate();
+  assert.equal(desmontar.pendente(), true, 'aviso');
+  await tela.clicar('Enviar áudio para transcrever');
+  assert.equal(desmontar.pendente(), true, 'espera da transcrição');
+  transcricao.resolver(resposta({ texto: frase }));
+  await setImmediate();
+  assert.equal(desmontar.pendente(), true, 'conferência da transcrição');
+  await tela.clicar('Enviar resposta');
+  assert.equal(desmontar.pendente(), false, 'confirmação');
+  assert.deepEqual(eventos, [[frase, 'fala']]);
+  await tela.clicar('Gravar minha resposta');
+  assert.equal(desmontar.pendente(), true);
+  await tela.clicar('Descartar gravação');
+  assert.equal(desmontar.pendente(), false, 'descarte');
+});
+
+test('ocultar, desmontar e expirar limpam a pendência sem confirmar', async t => {
+  for (const fim of ['ocultar', 'desmontar', 'abortar', 'expirar']) await t.test(fim, async t => {
+    const tela = navegador(t, fim === 'expirar' ? { fetch: () => resposta(null, 401) } : {});
+    const fluxo = montar(tela);
+    await gravar(tela);
+    assert.equal(fluxo.desmontar.pendente(), true);
+    if (fim === 'ocultar') tela.ocultar();
+    if (fim === 'desmontar') fluxo.desmontar();
+    if (fim === 'abortar') fluxo.vida.abort();
+    if (fim === 'expirar') await tela.clicar('Ver como transcrever');
+    assert.equal(fluxo.desmontar.pendente(), false);
+    assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+    assert.deepEqual(fluxo.eventos, fim === 'expirar' ? [['expirar']] : []);
+    if (fim === 'ocultar') {
+      tela.mostrar();
+      assert.equal(fluxo.desmontar.pendente(), false);
+      tela.botao('Gravar minha resposta');
+    }
+  });
+});
+
 test('aviso antecede POST explícito e texto só sai após confirmação explícita', async t => {
   const tela = navegador(t);
   const { eventos } = montar(tela);
@@ -653,6 +795,7 @@ test('aviso antecede POST explícito e texto só sai após confirmação explíc
   assert.equal(campo.tagName, 'TEXTAREA');
   assert.equal(campo.value, frase);
   assert.equal(campo.readOnly, true);
+  assert.equal(campo.pai.textContent, 'Sua resposta');
   assert.ok(tela.buscar(assunto, 'P'));
   const enviarTexto = tela.botao('Enviar resposta');
   enviarTexto.click();
@@ -660,6 +803,40 @@ test('aviso antecede POST explícito e texto só sai após confirmação explíc
   assert.deepEqual(eventos, [[frase, 'fala']]);
   assert.equal(tela.pedidos.length, 2);
   tela.botao('Gravar minha resposta');
+});
+
+test('copiarTexto distingue a transcrição e entrega o texto para preencher a resposta', async t => {
+  const tela = navegador(t);
+  const respostaLivre = tela.doc.createElement('textarea');
+  tela.raiz.append(respostaLivre);
+  const eventos = [];
+  const { desmontar } = montar(tela, {
+    copiarTexto: true,
+    aoConfirmar(texto, modo) {
+      assert.equal(desmontar.pendente(), false);
+      respostaLivre.value = texto;
+      respostaLivre.focus();
+      eventos.push(modo);
+    }
+  });
+  await gravar(tela);
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Enviar áudio para transcrever');
+  const transcricao = tela.doc.activeElement;
+  assert.equal(transcricao.pai.textContent, 'Sua transcrição');
+  assert.equal(tela.buscar('Enviar resposta'), undefined);
+  assert.equal(respostaLivre.value, undefined);
+  assert.deepEqual(eventos, []);
+  await tela.clicar('Editar texto');
+  transcricao.value = 'Could I have a window seat?';
+  transcricao.oninput();
+  await tela.clicar('Usar este texto');
+  assert.equal(respostaLivre.value, transcricao.value);
+  assert.equal(tela.doc.activeElement, respostaLivre);
+  assert.deepEqual(eventos, ['editada']);
+  assert.deepEqual(tela.pedidos.map(pedido => [pedido.destino, pedido.method]), [
+    ['/api/transcricao', undefined], ['/api/transcricao', 'POST']
+  ]);
 });
 
 test('aviso incompleto ou inválido só deixa ensaiar e escrever', async t => {
