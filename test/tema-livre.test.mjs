@@ -88,7 +88,7 @@ test('retém a confirmação no meio da rodada antes da pergunta atual', () => {
     contexto,
     'Para conferir:',
     'Charles: “Sunday is confirmed for your room change.”',
-    'Aluna: “Yes, and I have another question.”',
+    'Você: “Yes, and I have another question.”',
     'Última fala: “What time can you arrive?”'
   ].join('\n'));
   assert.doesNotMatch(proposto, /Friday|parking/);
@@ -114,7 +114,7 @@ test('carrega o contexto conferido e as correções por três blocos sem encadea
   assert.doesNotMatch(segundo, /What time can you arrive/);
   assert.doesNotMatch(terceiro, /Que horas você chega/);
   assert.match(terceiro, /Preciso de um quarto acessível/);
-  assert.match(terceiro, /Aluna: “Actually, I can’t do Sunday\.”[\s\S]*Charles: “Your room change is confirmed for Monday\.”/);
+  assert.match(terceiro, /Você: “Actually, I can’t do Sunday\.”[\s\S]*Charles: “Your room change is confirmed for Monday\.”/);
   assert.match(terceiro, /Breakfast is included\./);
   assert.match(terceiro, /Última fala: “Do you need a parking spot\?”/);
 });
@@ -123,16 +123,16 @@ test('cita proposta e resposta curta de quem falou sem convertê-las em um acord
   const proposta = 'What about Sunday at 3 p.m.?';
   const proposto = resumo('Mudar de quarto.', 'What name should I put down?',
     charles(proposta), aluna('That works for me.'));
-  assert.match(proposto, /Charles: “What about Sunday at 3 p\.m\.\?”\nAluna: “That works for me\.”/);
+  assert.match(proposto, /Charles: “What about Sunday at 3 p\.m\.\?”\nVocê: “That works for me\.”/);
   assert.doesNotMatch(proposto, /Combinado:|Confirmado:/);
 
   const alternativa = resumo('Quero trocar o horário.', 'What is your name?',
     charles('Which day works for you?'), aluna('Yes, Tuesday.'));
-  assert.match(alternativa, /Aluna: “Yes, Tuesday\.”/);
+  assert.match(alternativa, /Você: “Yes, Tuesday\.”/);
 
   const quarto = resumo('Quero um quarto tranquilo.', 'What time will you arrive?',
     charles('Would you like a quiet room?'), aluna('Yes'));
-  assert.match(quarto, /Charles: “Would you like a quiet room\?”\nAluna: “Yes”/);
+  assert.match(quarto, /Charles: “Would you like a quiet room\?”\nVocê: “Yes”/);
   const linhas = resumo('Quero trocar de quarto.', 'What time can you arrive?',
     charles('Sunday\r\nis confirmed.  Do you need parking?'));
   assert.match(linhas, /Charles: “Sunday is confirmed\.”/);
@@ -145,14 +145,14 @@ test('negação, interesse, perguntas e silêncio permanecem no contexto em que 
   const recusa = resumo(tema, pendencia,
     charles('Your room change is confirmed for Sunday.'), aluna('No.'),
     charles('Sunday is not confirmed anymore.'), aluna('Maybe Monday, mas não tenho certeza.'));
-  assert.match(recusa, /Charles: “Your room change is confirmed for Sunday\.”\nAluna: “No\.”/);
+  assert.match(recusa, /Charles: “Your room change is confirmed for Sunday\.”\nVocê: “No\.”/);
   assert.match(recusa, /Charles: “Sunday is not confirmed anymore\.”/);
-  assert.match(recusa, /Aluna: “Maybe Monday, mas não tenho certeza\.”/);
+  assert.match(recusa, /Você: “Maybe Monday, mas não tenho certeza\.”/);
   assert.doesNotMatch(recusa, /Combinado:|Confirmado:/);
 
   const mudanca = resumo(tema, pendencia, charles('Sunday is confirmed.'),
     aluna('Não vai dar.'), charles('It is no longer available.'), aluna('I am not interested.'));
-  assert.match(mudanca, /Aluna: “Não vai dar\.”\nCharles: “It is no longer available\.”\nAluna: “I am not interested\.”/);
+  assert.match(mudanca, /Você: “Não vai dar\.”\nCharles: “It is no longer available\.”\nVocê: “I am not interested\.”/);
 
   const semCombinado = resumo(tema, pendencia, charles('Sunday is confirmed?'),
     aluna('I’m interested.'), charles('Would you like the room on Monday?'), aluna(''));
@@ -233,7 +233,7 @@ test('favorece o trecho da revisão mais recente quando vários trechos não cab
   const proposto = resumo(contexto, 'Can you arrive before noon?',
     charles(antiga), aluna(recente));
   assert.ok(proposto.startsWith(contexto));
-  assert.match(proposto, /Aluna: “Actually, I can’t do Sunday\.”/);
+  assert.match(proposto, /Você: “Actually, I can’t do Sunday\.”/);
   assert.match(proposto, /Última fala: “Can you arrive before noon\?”/);
   assert.doesNotMatch(proposto, /Your room change is confirmed/);
   assert.ok(proposto.length <= 400);
@@ -246,7 +246,7 @@ test('o espaço exato conserva os trechos e contabiliza uma mesma fala uma únic
     'Para conferir:',
     'Charles: “Breakfast is included.”',
     'Charles: “Sunday is confirmed.”',
-    'Aluna: “Yes, please.”',
+    'Você: “Yes, please.”',
     'Última fala: “What time?”'
   ].join('\n');
   const contexto = 'x'.repeat(400 - sufixo.length);
@@ -254,4 +254,48 @@ test('o espaço exato conserva os trechos e contabiliza uma mesma fala uma únic
   assert.equal(resumo(contexto, 'What time?', ...falas), contexto + sufixo);
   const semEspacoParaTexto = 'x'.repeat(400 - '\nÚltima fala: “”'.length);
   assert.equal(resumo(semEspacoParaTexto, 'What time?'), semEspacoParaTexto);
+});
+
+
+test('retoma a confirmação de domingo e a opção do jantar no diálogo completo', () => {
+  const contexto = 'Quero pedir um quarto mais silencioso no hotel.';
+  const proposto = resumo(contexto, 'Can you bring your key to reception?',
+    charles('Good evening! How can I help you?'),
+    aluna('Can you check my reservation for Sunday?'),
+    charles('I confirm your booking for Sunday. Is your room facing the street?'),
+    aluna('Yes, it is too noisy.'),
+    charles('Would a room on the fourth floor work for you?'),
+    aluna('The fourth floor works for me.'),
+    charles('Could you wait ten minutes while I check?'),
+    aluna('Sim, I can wait.'),
+    charles('Do you need help moving your bags?'),
+    aluna('No, thank you.'),
+    charles('Would you prefer to change rooms now or after dinner?'),
+    aluna('After dinner, please.'));
+  assert.ok(proposto.startsWith(contexto));
+  assert.match(proposto, /Charles: “I confirm your booking for Sunday\.”/);
+  assert.match(proposto, /Você: “The fourth floor works for me\.”/);
+  assert.match(proposto, /Charles: “Would you prefer to change rooms now or after dinner\?”\nVocê: “After dinner, please\.”/);
+  assert.match(proposto, /Última fala: “Can you bring your key to reception\?”/);
+  assert.ok(proposto.length <= 400);
+});
+
+test('leva a opção repetida literalmente para conferência, com ou sem pontuação na resposta', () => {
+  const contexto = 'Quero remarcar a chegada.';
+  const pendente = 'Precisa de algo mais?';
+  const pergunta = 'Prefere trocar agora ou depois do jantar?';
+  const proposto = resumo(contexto, pendente,
+    charles('Confirmo a reserva para terça.'),
+    charles(pergunta), aluna('Depois do jantar, por favor'));
+  assert.match(proposto, /Charles: “Confirmo a reserva para terça\.”/);
+  assert.match(proposto, /Charles: “Prefere trocar agora ou depois do jantar\?”\nVocê: “Depois do jantar, por favor”/);
+  for (const [fala, resposta] of [
+    ['Do you prefer to change rooms now or after dinner?', 'Inn'],
+    ['Quero trocar depois do jantar.', 'Depois do jantar.'],
+    [pergunta, 'Ainda cedo.'],
+    [pergunta, ''],
+  ]) {
+    assert.equal(resumo(contexto, pendente, charles(fala), aluna(resposta)),
+      `${contexto}\nÚltima fala: “${pendente}”`);
+  }
 });

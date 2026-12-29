@@ -65,14 +65,18 @@ const segFrases = new Intl.Segmenter('en', { granularity: 'sentence' });
 const segCaracteres = new Intl.Segmenter('pt', { granularity: 'grapheme' });
 
 const confirmacao = [
-  /\b(combinad[oa]s?|confirmad[oa]s?|fechad[oa]s?|acertad[oa]s?|marcad[oa]s?|incluid[oa]s?|o total (?:e|fica)|funciona para mim|serve para mim)\b/,
-  /\b(confirmed|booked|all set|is included|(?:the )?total is|works for me|we have a deal|see you (?:at|on))\b/
+  /\b(combinad[oa]s?|confirmad[oa]s?|confirmo|confirmamos|fechad[oa]s?|acertad[oa]s?|marcad[oa]s?|incluid[oa]s?|o total (?:e|fica)|funciona para mim|serve para mim)\b/,
+  /\b((?:i|we) (?:can )?confirm|confirmed|booked|all set|is included|(?:the )?total is|works for me|we have a deal|see you (?:at|on))\b/
 ];
 const mudancaOuDuvida = [
   /\b(na verdade|mudei de ideia|em vez de|pode ser outro|prefiro|nao (?:posso|consigo|quero|tenho certeza|concordo|aceito|esta|foi|vai dar)|deixou de|sem confirmar|cancelad[oa]s?|foi um engano|talvez)\b/,
-  /\b(actually|changed my mind|instead|i(?: would|'d|’d) rather|i prefer|not sure|not interested|no longer|maybe|cannot|(?:can|could|is|was|does|won)['’]t|(?:do not|don['’]t) (?:agree|want|know)|cancell?ed)\b/
+  /\b(actually|changed my mind|instead|i(?: would|'d|’d) rather|i prefer|not sure|not interested|no longer|maybe|might work|cannot|(?:can|could|is|was|does|won)['’]t|(?:do not|don['’]t) (?:agree|want|know)|cancell?ed)\b/
 ];
 const respostaDireta = /^(?:(?:yes|no|sim|nao)(?:[,!. ]|$)|combinado\b|sounds good\b|that works\b|works for me\b|agreed\b)/;
+const ofereceEscolha = [
+  /\b(prefere|preferiria|quer|gostaria de)\b.+\bou\b.*\?$/,
+  /\b(prefer|rather|would you like|do you want)\b.+\bor\b.*\?$/
+];
 const detalhe = new RegExp(`\\d|\\b(?:${dias}|quartos?|rooms?|cafe da manha|breakfast|preco|price|bilhetes?|tickets?|assentos?|seats?)\\b`);
 
 function frases(texto) {
@@ -81,8 +85,15 @@ function frases(texto) {
 }
 
 function citar({ papel, texto }) {
-  const autor = papel === 'charles' ? 'Charles' : 'Aluna';
+  const autor = papel === 'charles' ? 'Charles' : 'Você';
   return `${autor}: “${texto}”`;
+}
+
+function repeteOpcao(resposta, pergunta) {
+  if (!ofereceEscolha.some(expressao => expressao.test(pergunta))) return false;
+  const semCortesia = resposta.replace(/[.!?]+$/, '').replace(/[, ]+(?:please|por favor)$/, '');
+  const palavras = texto => ` ${texto.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  return palavras(pergunta).includes(palavras(semCortesia));
 }
 
 // Os sinais escolhem falas para conferência. A citação mantém quem falou, a ordem e as ressalvas.
@@ -94,10 +105,13 @@ function selecionarTrechos(falas, limite) {
         (!texto.endsWith('?') && confirmacao.some(expressao => expressao.test(texto)))) {
       grupos.push([atual]);
     }
+    const direta = respostaDireta.test(texto);
+    if (direta && detalhe.test(texto)) grupos.push([atual]);
+
     const anterior = falas[i - 1];
-    if (!respostaDireta.test(texto)) continue;
-    if (detalhe.test(texto)) grupos.push([atual]);
-    if (anterior && anterior.papel !== atual.papel && detalhe.test(normalizar(anterior.texto))) {
+    if (!anterior || anterior.papel === atual.papel) continue;
+    const textoAnterior = normalizar(anterior.texto);
+    if ((direta && detalhe.test(textoAnterior)) || repeteOpcao(texto, textoAnterior)) {
       grupos.push([anterior, atual]);
     }
   }
