@@ -182,7 +182,9 @@ test('avaliador aceita paráfrases naturais sem aceitar uma pergunta como confir
   assert.equal(avaliar(aeroporto, 'confirmacao', "I'll take an aisle seat up front.").estado, 'avancar');
   assert.equal(avaliar(aeroporto, 'confirmacao', 'An aisle seat near the front?').estado, 'esclarecer');
   assert.equal(avaliar(cena('cafe'), 'confirmacao', 'See you on Friday at 11:00.').estado, 'avancar');
-  for (const pergunta of ['See you Friday at eleven?', 'Friday at eleven?!', 'Friday at eleven？']) {
+  for (const pergunta of ['See you Friday at eleven?', 'Friday at eleven?!', 'Friday at eleven？',
+    'Friday at eleven?…', 'Friday at eleven⁇', 'Friday at eleven?,', 'Friday at eleven?;',
+    'Friday at eleven? …']) {
     const resultado = avaliar(cena('cafe'), 'confirmacao', pergunta);
     assert.equal(resultado.estado, 'esclarecer');
     assert.equal(resultado.estrategia, false);
@@ -195,6 +197,12 @@ test('avaliador aceita paráfrases naturais sem aceitar uma pergunta como confir
   const pedido = { ...cafe, criterios: { confirmacao: /could i have another coffee/ } };
   assert.equal(avaliar(pedido, 'confirmacao', 'Could I have another coffee?').estado, 'esclarecer');
   assert.equal(avaliar(cena('cinema'), 'confirmacao', "I wouldn't watch it again even though I liked the music.").estado, 'avancar');
+});
+
+test('avaliador mantém a confirmação aberta com interrogação e exclamação de largura inteira', () => {
+  const resultado = avaliar(cena('cafe'), 'confirmacao', 'Friday at eleven？！');
+  assert.equal(resultado.estado, 'esclarecer');
+  assert.equal(resultado.estrategia, false);
 });
 
 test('avaliador preserva opções de opinião e formulações simples que mantêm o sentido', () => {
@@ -241,10 +249,24 @@ test('avaliador aceita concordância com oferta única e pede os dados ao fechar
   assert.equal(avaliar(fimComOferta, 'confirmacao', 'That works for me.').estado, 'esclarecer');
 });
 
+test('avaliador aceita “See you then” só para um encontro ou uma chamada', () => {
+  const encontros = ['cafe', 'caminhada', 'visita-museu', 'video-chamada'];
+  for (const item of cenas) {
+    for (const etapa of etapas) {
+      const encontro = encontros.includes(item.id) && etapa !== 'confirmacao';
+      const voltaAoHotel = item.id === 'hotel' && etapa === 'virada';
+      const esperado = encontro || voltaAoHotel ? 'avancar' : 'esclarecer';
+      assert.equal(avaliar(item, etapa, 'Sure, see you then.').estado, esperado, `${item.id} ${etapa}`);
+    }
+  }
+  assert.equal(avaliar(cena('cafe'), 'virada', 'See you then?').estado, 'esclarecer');
+  assert.equal(avaliar(cena('cafe'), 'virada', 'Thanks, see you soon.').estado, 'esclarecer');
+});
+
 test('avaliador registra estratégia de escuta sem avançar por dúvida', () => {
   const cafe = cena('cafe');
   for (const frase of ['Could you say that again, please?', 'Please, could you speak more slowly?', 'I didn’t catch that.',
-    'Did you say eleven?', 'Do you mean Friday?', 'Can you speak slower?', 'Could you repeat the question?']) {
+    'Did you say eleven?', 'Do you mean Friday?', 'Was that eleven?', 'Can you speak slower?', 'Could you repeat the question?']) {
     const resultado = avaliar(cafe, 'confirmacao', frase);
     assert.deepEqual(resultado, {
       estado: 'repetir', feedback: 'Ouça essa parte de novo. Depois, responda quando quiser.',
@@ -286,6 +308,22 @@ test('avaliador distingue cópia, palavras próprias e texto de outra etapa', ()
   const aeroporto = cena('aeroporto');
   assert.equal(avaliar(aeroporto, 'abertura', '  Could I have an AISLE seat, please?  ').copia, true);
   assert.equal(avaliar(aeroporto, 'abertura', 'Can I have an aisle seat?').copia, false);
+  for (const [id, etapa, frase, copia, estado = 'avancar'] of [
+    ['aeroporto', 'abertura', 'No, could I have an aisle seat?', true],
+    ['aeroporto', 'abertura', 'No, could I have an aisle seat, please?', true],
+    ['aeroporto', 'abertura', 'No, please, could I have an aisle seat?', true, 'esclarecer'],
+    ['aeroporto', 'abertura', 'No, can I have an aisle seat?', false],
+    ['fruta-feira', 'virada', "No, I'd like two apples.", true],
+    ['fruta-feira', 'virada', "No, I'd like just two apples.", false]
+  ]) {
+    const resultado = avaliar(cena(id), etapa, frase);
+    assert.equal(resultado.estado, estado, frase);
+    assert.equal(resultado.copia, copia, frase);
+  }
+  const recusaSemPedido = avaliar(aeroporto, 'abertura', 'No, an aisle seat?');
+  assert.equal(recusaSemPedido.estado, 'esclarecer');
+  assert.equal(recusaSemPedido.copia, false);
+  assert.equal(avaliar(cena('cafe'), 'confirmacao', 'No, Friday at eleven.').estado, 'esclarecer');
   const copiaComIntroducao = avaliar(cena('cafe'), 'abertura', 'Just to confirm, I can meet on Friday at ten.');
   assert.equal(copiaComIntroducao.copia, true);
   assert.equal(copiaComIntroducao.estado, 'avancar');
@@ -298,12 +336,50 @@ test('avaliador distingue cópia, palavras próprias e texto de outra etapa', ()
 
 test('avaliador usa só a correção explícita e preserva o sentido dos números', () => {
   const cafe = cena('cafe');
-  assert.equal(avaliar(cafe, 'confirmacao', 'Friday at ten. Sorry, Friday at eleven.').estado, 'avancar');
-  assert.equal(avaliar(cafe, 'confirmacao', 'Friday at ten. Friday at eleven.').estado, 'esclarecer');
-  assert.equal(avaliar(cafe, 'confirmacao', 'I do not mean Friday at eleven.').estado, 'esclarecer');
+  for (const frase of ['Friday at ten. Sorry, Friday at eleven.', 'Friday at ten. Actually, Friday at eleven.',
+    'Friday at ten, I mean Friday at eleven.', 'Friday at ten. Correction: Friday at eleven.',
+    'Friday at ten. Actually, I mean Friday at eleven.', 'Friday at ten; sorry, I mean Friday at eleven.',
+    'Friday at ten; sorry I mean Friday at eleven.', 'Friday at ten! Sorry, Friday at eleven.', 'Actually, Friday at eleven.', 'Sorry, Friday at eleven.',
+    "I'm not sure. Actually, Friday at eleven."]) {
+    assert.equal(avaliar(cafe, 'confirmacao', frase).estado, 'avancar', frase);
+  }
+  for (const frase of ['Friday at ten. Friday at eleven.', 'I do not mean Friday at eleven.',
+    "I'm not sure, sorry, Friday at eleven.", 'I am not sure if I mean Friday at eleven.',
+    "I'm not sure. Sorry, Friday at eleven.", 'Friday at ten. Actually, maybe Friday at eleven.',
+    'Friday at ten. I mean Friday at eleven?…', "I don't know. Sorry, Friday at eleven.",
+    'I do not know. Sorry, Friday at eleven.', 'Maybe ten. Sorry, Friday at eleven.',
+    'Perhaps ten. Sorry, Friday at eleven.', 'It might be ten. Sorry, Friday at eleven.',
+    'I think ten. Sorry, Friday at eleven.', 'I guess ten. Sorry, Friday at eleven.',
+    'I am unsure. Sorry, Friday at eleven.', 'I am not certain. Sorry, Friday at eleven.',
+    'Could you repeat that, sorry, Friday at eleven.',
+    "Friday at ten. Actually, I'm not sure if I mean Friday at eleven."]) {
+    assert.equal(avaliar(cafe, 'confirmacao', frase).estado, 'esclarecer', frase);
+  }
   assert.equal(avaliar(cena('cha-padaria'), 'confirmacao', 'Small black tea for 3:00 pounds.').estado, 'esclarecer');
   assert.equal(avaliar(cena('fruta-feira'), 'confirmacao', '2:00 apples.').estado, 'esclarecer');
 });
+
+const respostasCurtas = [
+  ['fruta-feira', 'abertura', 'Two, please.', 'Three, please.'],
+  ['fruta-feira', 'virada', 'No, just two, please.', 'No, just three, please.'],
+  ['fruta-feira', 'confirmacao', 'Two, please.', 'Three, please.'],
+  ['trem-oxford', 'virada', 'Four.', 'Five.'],
+  ['onibus-centro', 'virada', 'Eight.', 'Six.'],
+  ['mesa-restaurante', 'abertura', 'Two people.', 'Three people.'],
+  ['passeio-barco', 'virada', 'Three.', 'Two.'],
+  ['biblioteca', 'abertura', 'Ana Lima.', 'Ana.'],
+  ['troca-blusa', 'confirmacao', 'Medium, please.', 'Large, please.'],
+  ['chave-quarto', 'confirmacao', 'Reception.', 'My room.']
+];
+
+for (const [id, etapa, certa, errada] of respostasCurtas) {
+  test(`resposta curta em ${id} ${etapa}`, () => {
+    assert.equal(avaliar(cena(id), etapa, certa).estado, 'avancar', certa);
+    assert.equal(avaliar(cena(id), etapa, errada).estado, 'esclarecer', errada);
+    const pergunta = certa.replace(/\.$/, '?');
+    assert.equal(avaliar(cena(id), etapa, pergunta).estado, 'esclarecer', pergunta);
+  });
+}
 
 test('avaliador orienta resposta ausente, cena inválida e etapa inexistente', () => {
   const cafe = cena('cafe');

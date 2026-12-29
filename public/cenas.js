@@ -19,7 +19,7 @@ const colecao = (habilidade, itens) => itens.map(item => ({
 export const cenas = [
   ...colecao(habilidades[0], [
     {
-      id: 'cafe', oferta: ['abertura', 'virada'], tipo: 'base', arte: 'cafe', titulo: 'Vamos tomar um café?',
+      id: 'cafe', encontro: true, oferta: ['abertura', 'virada'], tipo: 'base', arte: 'cafe', titulo: 'Vamos tomar um café?',
       objetivo: 'Combine um café com Charles.', papel: 'Charles, seu amigo',
       abertura: fala('Are you free for coffee on Friday at ten?', 'Você está livre para tomar um café na sexta às dez?'),
       virada: fala('I have a call at ten now. Could we meet at eleven instead?', 'Surgiu uma ligação às dez. Podemos nos encontrar às onze?'),
@@ -33,7 +33,7 @@ export const cenas = [
         /(?:(?:see you|let's meet|we(?:'ll| will) meet) (?:on )?friday at (?:eleven|11(?::00)?)(?: o'clock)?|friday at (?:eleven|11(?::00)?)(?: o'clock)?)(?: then)?/]
     },
     {
-      id: 'caminhada', oferta: ['abertura', 'virada'], tipo: 'mudanca', arte: 'charles', titulo: 'Caminhada no parque',
+      id: 'caminhada', encontro: true, oferta: ['abertura', 'virada'], tipo: 'mudanca', arte: 'charles', titulo: 'Caminhada no parque',
       objetivo: 'Combine um ponto de encontro coberto antes de caminhar com uma amiga.', papel: 'Amiga',
       abertura: fala('Shall we walk in the park on Saturday?', 'Vamos caminhar no parque no sábado?'),
       virada: fala("It's going to rain. How about we meet inside the station?", 'Vai chover. Que tal nos encontrarmos dentro da estação?'),
@@ -45,7 +45,7 @@ export const cenas = [
       criterios: [/(?:saturday (?:works? for me|is (?:fine|good|great))|i(?:'m| am) free (?:on )?saturday|i can (?:go|walk|meet) (?:on )?saturday)/, /(?:(?:inside the station) (?:works? for me|is (?:fine|good|great))|(?:i can|let's|we can) meet inside the station)/, /(?:(?:see you|let's meet|we(?:'ll| will) meet) inside the station (?:on )?saturday|inside the station (?:on )?saturday|(?:on )?saturday inside the station)/]
     },
     {
-      id: 'visita-museu', oferta: ['abertura', 'virada'], tipo: 'transferencia', arte: 'viagem', titulo: 'Uma visita ao museu',
+      id: 'visita-museu', encontro: true, oferta: ['abertura', 'virada'], tipo: 'transferencia', arte: 'viagem', titulo: 'Uma visita ao museu',
       objetivo: 'Combine com seu amigo quando vocês vão ao museu.', papel: 'Amigo de viagem',
       abertura: fala('Would you like to go to the museum on Sunday morning?', 'Você quer ir ao museu no domingo de manhã?'),
       virada: fala("It doesn't open until noon. Can you meet at twelve thirty?", 'Ele só abre ao meio-dia. Você pode me encontrar às doze e meia?'),
@@ -57,7 +57,7 @@ export const cenas = [
       criterios: [/(?:i can (?:go|meet) (?:on )?sunday morning|sunday morning (?:works? for me|is (?:fine|good|great)))/, /(?:(?:twelve thirty|12:30|half past twelve) (?:works? for me|is (?:fine|good|great))|i can meet at (?:twelve thirty|12:30|half past twelve))/, /(?:(?:see you |we'll meet |let's meet )?(?:on )?sunday at (?:twelve thirty|12:30|half past twelve)|(?:twelve thirty|12:30|half past twelve) on sunday)/]
     },
     {
-      id: 'video-chamada', oferta: ['abertura', 'virada'], tipo: 'reserva', arte: 'charles', titulo: 'Uma chamada com sua amiga',
+      id: 'video-chamada', encontro: true, oferta: ['abertura', 'virada'], tipo: 'reserva', arte: 'charles', titulo: 'Uma chamada com sua amiga',
       objetivo: 'Combine uma chamada de vídeo com sua amiga para depois do trabalho.', papel: 'Amiga que mora longe',
       abertura: fala('Do you have time for a video call on Tuesday?', 'Você tem tempo para uma chamada de vídeo na terça?'),
       virada: fala("I'm at work until six. Could we call at seven in the evening?", 'Estou no trabalho até as seis. Podemos falar às sete da noite?'),
@@ -92,7 +92,7 @@ export const cenas = [
       tarefas: ['Peça duas maçãs.', 'Confira a quantidade na sacola e corrija o pedido se precisar.', 'Diga quantas maçãs vai levar.'],
       pista: '“Only” ajuda a deixar claro que você quer só duas.', exemplo: fala("I'd like two apples.", 'Eu gostaria de duas maçãs.'),
       desfecho: 'A feirante tirou uma maçã da sacola. Você ficou com duas.',
-      criterios: [/(?:i'd like |i want |(?:can|could) i have )?(?:two|2) apples/, /(?:no )?(?:(?:i (?:asked for|said|want|only wanted)|i'd like) (?:only |just )?(?:two|2)(?: apples)?|(?:only|just) (?:two|2) apples|(?:can|could) you take one (?:apple )?out)/, /(?:(?:i'm paying for |i'll take )?(?:two|2) apples|(?:i'll take|i'm paying for) (?:two|2))/]
+      criterios: [/(?:(?:i'd like |i want |(?:can|could) i have )?(?:two|2) apples|two|2)/, /(?:no )?(?:(?:i (?:asked for|said|want|only wanted)|i'd like) (?:only |just )?(?:two|2)(?: apples)?|(?:only|just) (?:two|2)(?: apples)?|(?:can|could) you take one (?:apple )?out)/, /(?:i'm paying for |i'll take )?(?:two|2)(?: apples)?/]
     },
     {
       id: 'sanduba', tipo: 'transferencia', arte: 'cafe', titulo: 'Almoço sem queijo',
@@ -144,7 +144,7 @@ export const cenas = [
       tarefas: ['Peça uma passagem de trem para Oxford.', 'Diga para qual plataforma o trem mudou.', 'Confirme o destino do trem e de onde ele vai sair.'],
       pista: '“Platform” é a área onde você espera o trem.', exemplo: fala("I'd like a ticket to Oxford.", 'Eu gostaria de uma passagem para Oxford.'),
       desfecho: 'Você descobriu que o trem para Oxford sai da plataforma quatro.',
-      criterios: [/(?:(?:i'd like|i want|(?:can|could) i (?:have|get|buy)) )?(?:(?:a |one )?(?:train )?ticket to oxford)/, /(?:(?:i heard|i'll go to|it's) )?platform (?:four|4)/, /(?:(?:the )?(?:train to )?oxford (?:train )?from platform (?:four|4)|platform (?:four|4) for (?:the train to )?oxford)/]
+      criterios: [/(?:(?:i'd like|i want|(?:can|could) i (?:have|get|buy)) )?(?:(?:a |one )?(?:train )?ticket to oxford)/, /(?:(?:(?:i heard|i'll go to|it's) )?platform )?(?:four|4)/, /(?:(?:the )?(?:train to )?oxford (?:train )?from platform (?:four|4)|platform (?:four|4) for (?:the train to )?oxford)/]
     },
     {
       id: 'onibus-centro', tipo: 'transferencia', arte: 'viagem', titulo: 'Ônibus para o centro',
@@ -156,7 +156,7 @@ export const cenas = [
       tarefas: ['Diga que quer ir para o centro.', 'Diga qual ônibus você vai pegar.', 'Confirme o número do ônibus e para onde você vai.'],
       pista: 'No inglês americano, “downtown” também serve para o centro.', exemplo: fala("I'm going to the city centre.", 'Estou indo para o centro.'),
       desfecho: 'Você descobriu que hoje precisa pegar o ônibus oito para o centro.',
-      criterios: [/(?:(?:i'm|i am) going|i (?:want|need) to go) (?:to (?:the )?city cent(?:re|er)|downtown)/, /(?:(?:i'll take|i'll catch|i need) (?:the )?(?:bus (?:number )?|number )?(?:eight|8)|(?:bus (?:number )?|number )(?:eight|8))/, /(?:(?:i'll (?:take|catch) )?(?:the )?(?:bus (?:number )?|number )(?:eight|8) (?:to (?:the )?city cent(?:re|er)|downtown))/]
+      criterios: [/(?:(?:i'm|i am) going|i (?:want|need) to go) (?:to (?:the )?city cent(?:re|er)|downtown)/, /(?:(?:i'll take|i'll catch|i need) (?:the )?(?:bus (?:number )?|number )?(?:eight|8)|(?:bus (?:number )?|number )?(?:eight|8))/, /(?:(?:i'll (?:take|catch) )?(?:the )?(?:bus (?:number )?|number )(?:eight|8) (?:to (?:the )?city cent(?:re|er)|downtown))/]
     },
     {
       id: 'metro-a-pe', tipo: 'reserva', arte: 'viagem', titulo: 'A caminho do metrô',
@@ -173,7 +173,7 @@ export const cenas = [
   ]),
   ...colecao(habilidades[3], [
     {
-      id: 'hotel', oferta: ['virada'], tipo: 'base', arte: 'viagem', titulo: 'Chegada ao hotel',
+      id: 'hotel', encontro: true, oferta: ['virada'], tipo: 'base', arte: 'viagem', titulo: 'Chegada ao hotel',
       objetivo: 'Confirme sua reserva em nome de Ana Lima e combine quando pegar a chave.', papel: 'Recepcionista do hotel',
       abertura: fala('Welcome. Check-in normally starts at two. Do you have a reservation?', 'Bem-vinda. A entrada costuma ser a partir das duas. Você tem reserva?'),
       virada: fala('I found your reservation. The room will be ready at three. Can you collect the key then?', 'Achei sua reserva. O quarto estará pronto às três. Você pode pegar a chave nesse horário?'),
@@ -194,7 +194,7 @@ export const cenas = [
       tarefas: ['Informe que sua reserva é para duas pessoas.', 'Diga se a nova mesa serve para vocês.', 'Confira para quantas pessoas é a mesa e se fica dentro ou fora.'],
       pista: '“A table for two” é a forma comum de pedir uma mesa para duas pessoas.', exemplo: fala('I have a reservation for two.', 'Tenho uma reserva para duas pessoas.'),
       desfecho: 'A reserva ficou em uma mesa para duas, dentro do restaurante.',
-      criterios: [/(?:(?:i have|we have) (?:a )?(?:reservation|booking) for (?:two|2)(?: people)?|(?:a )?table for (?:two|2)|(?:it's|we're) (?:for )?(?:two|2)(?: people)?)/, /(?:(?:i'll take|we'll take|i'd like|we can take) (?:the|a) table inside|(?:the table )?inside (?:works for (?:me|us)|is fine))/, /(?:(?:a |the )?table (?:for (?:two|2)(?: people)? inside|inside for (?:two|2)(?: people)?)|(?:two|2)(?: people)? inside)/]
+      criterios: [/(?:(?:i have|we have) (?:a )?(?:reservation|booking) for (?:two|2)(?: people)?|(?:a )?table for (?:two|2)|(?:it's|we're) (?:for )?(?:two|2)(?: people)?|(?:two|2) people)/, /(?:(?:i'll take|we'll take|i'd like|we can take) (?:the|a) table inside|(?:the table )?inside (?:works for (?:me|us)|is fine))/, /(?:(?:a |the )?table (?:for (?:two|2)(?: people)? inside|inside for (?:two|2)(?: people)?)|(?:two|2)(?: people)? inside)/]
     },
     {
       id: 'passeio-barco', tipo: 'transferencia', arte: 'viagem', titulo: 'Passeio de barco',
@@ -206,7 +206,7 @@ export const cenas = [
       tarefas: ['Informe que tem reserva e diga o horário do seu passeio.', 'Diga para qual píer você vai.', 'Confirme a hora de saída e o píer.'],
       pista: '“Leaving from” apresenta o lugar de onde sai o barco.', exemplo: fala("I'm booked on the ten o'clock tour.", 'Tenho reserva no passeio das dez.'),
       desfecho: 'Você confirmou o passeio das dez com saída do píer três.',
-      criterios: [/(?:(?:i'm|i am) booked (?:on|for) the (?:ten|10)(?: o'clock)? tour|i have a (?:booking|reservation) (?:at (?:ten|10)|for the (?:ten|10) tour))/, /(?:(?:i'll go|i need to go) to |(?:it's|it is) leaving from )?pier (?:three|3)/, /(?:(?:we leave from )?pier (?:three|3) at (?:ten|10)(?: o'clock)?|(?:ten|10)(?: o'clock)? (?:from|at) pier (?:three|3))/]
+      criterios: [/(?:(?:i'm|i am) booked (?:on|for) the (?:ten|10)(?: o'clock)? tour|i have a (?:booking|reservation) (?:at (?:ten|10)|for the (?:ten|10) tour))/, /(?:(?:(?:i'll go|i need to go) to |(?:it's|it is) leaving from )?pier )?(?:three|3)/, /(?:(?:we leave from )?pier (?:three|3) at (?:ten|10)(?: o'clock)?|(?:ten|10)(?: o'clock)? (?:from|at) pier (?:three|3))/]
     },
     {
       id: 'biblioteca', oferta: ['virada'], tipo: 'reserva', arte: 'charles', titulo: 'Buscar um livro',
@@ -218,7 +218,7 @@ export const cenas = [
       tarefas: ['Diga que o livro está reservado no nome de Ana Lima.', 'Responda à proposta da bibliotecária.', 'Confirme o balcão e onde ele fica.'],
       pista: 'Você pode começar com “I’ll pick it up” e dizer onde vai buscar o livro.', exemplo: fala("It's on hold under Ana Lima.", 'Está reservado no nome de Ana Lima.'),
       desfecho: 'Você vai retirar o livro no balcão de informações do andar de cima.',
-      criterios: [/(?:(?:it(?:'s| is)|the book is) on hold (?:under|for) ana lima|(?:under|for) ana lima)/, /(?:(?:i can|i'll|i will) (?:go upstairs|(?:collect|pick up|get) (?:it|the book) upstairs))/, /(?:(?:i'll (?:collect it|pick it up) at |at )?(?:the )?information desk upstairs|upstairs at the information desk)/]
+      criterios: [/(?:(?:it(?:'s| is)|the book is) on hold (?:under|for) |(?:under|for) )?ana lima/, /(?:(?:i can|i'll|i will) (?:go upstairs|(?:collect|pick up|get) (?:it|the book) upstairs))/, /(?:(?:i'll (?:collect it|pick it up) at |at )?(?:the )?information desk upstairs|upstairs at the information desk)/]
     }
   ]),
   ...colecao(habilidades[4], [
@@ -232,7 +232,7 @@ export const cenas = [
       tarefas: ['Diga que a blusa está pequena demais.', 'Diga se aceita a troca que ele ofereceu.', 'Confirme o tamanho que você vai levar.'],
       pista: '“Too small” indica que ficou menor do que você precisa.', exemplo: fala('The blouse is too small.', 'A blusa ficou pequena demais.'),
       desfecho: 'Você trocou a blusa por uma de tamanho médio.',
-      criterios: [/(?:(?:the |this |my )?blouse|it)(?: is|'s) too small/, /(?:(?:i'll take|i'd like|i can take) (?:a |the )?medium(?: one)?|(?:a )?medium (?:works for me|is fine))/, /(?:(?:i'm exchanging it|i'd like to exchange it|exchange it|i'll swap it) for (?:a |the )?(?:size )?medium|(?:a |the )?size medium|(?:a |the )?medium (?:one|blouse))/]
+      criterios: [/(?:(?:the |this |my )?blouse|it)(?: is|'s) too small/, /(?:(?:i'll take|i'd like|i can take) (?:a |the )?medium(?: one)?|(?:a )?medium (?:works for me|is fine))/, /(?:(?:i'm exchanging it|i'd like to exchange it|exchange it|i'll swap it) for (?:a |the )?(?:size )?medium|(?:a |the )?size medium|(?:a |the )?medium (?:one|blouse)|medium)/]
     },
     {
       id: 'bagagem-atrasada', oferta: ['virada'], tipo: 'mudanca', arte: 'viagem', titulo: 'A mala não chegou',
@@ -256,7 +256,7 @@ export const cenas = [
       tarefas: ['Diga que a chave do quarto não funciona.', 'Diga se pode esperar no lugar indicado.', 'Confirme onde você vai esperar.'],
       pista: '“It doesn’t work” serve para dizer que algo não funciona. Diga também o que deu problema.', exemplo: fala("My room key doesn't work.", 'A chave do meu quarto não funciona.'),
       desfecho: 'Um funcionário vai ao quarto e você vai esperar na recepção.',
-      criterios: [/(?:(?:my|the) (?:room )?(?:key(?: card)?|keycard) (?:does(?:n't| not) work|is(?:n't| not) working)|i (?:can't|cannot) open (?:my|the) (?:room|door) with (?:my|the) (?:key|key card))/, /(?:i(?:'ll| will| can) wait (?:here|at reception|here at reception)|waiting at reception (?:works for me|is fine))/, /(?:(?:i(?:'ll| will) wait )?(?:here )?at reception|(?:i'll|i will) wait in the lobby)/]
+      criterios: [/(?:(?:my|the) (?:room )?(?:key(?: card)?|keycard) (?:does(?:n't| not) work|is(?:n't| not) working)|i (?:can't|cannot) open (?:my|the) (?:room|door) with (?:my|the) (?:key|key card))/, /(?:i(?:'ll| will| can) wait (?:here|at reception|here at reception)|waiting at reception (?:works for me|is fine))/, /(?:(?:i(?:'ll| will) wait )?(?:here )?at reception|(?:i'll|i will) wait in the lobby|reception)/]
     },
     {
       id: 'cobranca-cafe', oferta: ['virada'], tipo: 'reserva', arte: 'cafe', titulo: 'Café cobrado duas vezes',
