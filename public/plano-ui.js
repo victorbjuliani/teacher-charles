@@ -108,11 +108,7 @@ function preferencias(ctx, primeira) {
     ouvir.textContent = 'Testar o som';
   }
   const ouvir = botao(papel, 'Testar o som', 'apoio', async () => {
-    if (som) {
-      pararSom();
-      estadoSom.textContent = '';
-      return;
-    }
+    if (som) return pararSom();
     estadoSom.textContent = '';
     const teste = ctx.falar({ en: '', pt: '' }, false, '/audio/3.mp3').catch(() => false);
     som = teste;
@@ -134,6 +130,13 @@ function preferencias(ctx, primeira) {
     [['normal', 'Quando eu pedir'], ['mais', 'Mais ajuda'], ['menos', 'Menos ajuda']], atual.ajuda ?? 'normal');
   const interesse = escolha(campos, 'interesse', 'O que você quer praticar?',
     [['', 'Deixar para depois'], ...ctx.habilidades.map(item => [item.id, item.titulo])], atual.interesse ?? '');
+  const escolhido = elemento(interesse.parentElement, 'span', '', 'plano-interesse');
+  escolhido.setAttribute('aria-hidden', 'true');
+  function mostrarInteresse() {
+    escolhido.textContent = ctx.habilidades.find(item => item.id === interesse.value)?.titulo ?? '';
+  }
+  interesse.addEventListener('change', mostrarInteresse);
+  mostrarInteresse();
 
   const estado = elemento(papel, 'p', '', 'plano-estado');
   estado.setAttribute('role', 'status');

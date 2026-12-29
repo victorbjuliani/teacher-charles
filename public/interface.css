@@ -4,7 +4,7 @@ body.charles-app {
   font: 560 1.125rem/1.5 Nunito, system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
-
+.charles-app main { container: charles / inline-size; }
 .charles-app :is(h1, h2, h3) {
   font-family: Fraunces, Georgia, serif;
   line-height: 1.12;
@@ -15,7 +15,6 @@ body.charles-app {
   min-height: 44px;
   max-width: 100%;
 }
-
 .charles-app :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 3px solid var(--rust, #923616);
   outline-offset: 3px;
@@ -27,12 +26,10 @@ body.charles-app {
   color: white;
   box-shadow: 0 3px var(--deep, #123d37);
 }
-
 .charles-app .apoio {
   background: var(--mint, #d5eee6);
   color: var(--ink, #123237);
 }
-
 .charles-app .simples {
   background: transparent;
   color: var(--green, #005b50);
@@ -57,12 +54,10 @@ body.charles-app {
   border-radius: 1.35rem;
   box-shadow: 0 3px 0 #76522312, 0 10px 24px #69522d0d;
 }
-
 .charles-app .dupla {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-
 .charles-app .erro {
   color: var(--red, #a32120);
 }
@@ -73,7 +68,6 @@ body.charles-app {
   overflow: hidden;
   background: #eedeca center 35% / cover no-repeat;
 }
-
 .charles-app .cena.charles { background-image: url(img/charles.webp); }
 .charles-app .cena.cinema { background-image: url(img/cinema.webp); background-position: 85% center; }
 
@@ -107,7 +101,6 @@ body.charles-app {
 .charles-app .plano-destaque > .papel { text-align: center; }
 .charles-app .plano-pagina h1 + p { margin-top: .6rem; }
 .charles-app .plano-config .apoio { margin-top: .85rem; }
-
 .charles-app .plano-destaque .acoes {
   display: grid;
   margin-top: 1rem;
@@ -205,8 +198,11 @@ body.charles-app {
   color: var(--ink, #123237);
   font: inherit;
 }
-
-@media (min-width: 48em) {
+.charles-app .plano-interesse { display: none; }
+@container charles (max-width: 23rem) {
+  .charles-app .plano-interesse:not(:empty) { display: block; }
+}
+@container charles (min-width: 48rem) {
   .charles-app .dupla { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
   .charles-app :is(.plano-inicio, .plano-config) { padding: 1rem var(--plano-borda) 2rem; }
   .charles-app .plano-destaque > .cena {

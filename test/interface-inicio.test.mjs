@@ -19,6 +19,7 @@ class No extends EventTarget {
 
   get textContent() { return this.texto + this.children.map(filho => filho.textContent).join(''); }
   set textContent(texto) { this.texto = texto; this.replaceChildren(); }
+  get parentElement() { return this.parent; }
   get isConnected() { return this === this.ownerDocument.documentElement || Boolean(this.parent?.isConnected); }
   append(...filhos) {
     for (const filho of filhos) filho.parent = this;
@@ -327,6 +328,19 @@ for (const modo of ['recusado', 'rejeitado']) {
   });
 }
 
+test('ajustes exibem o interesse selecionado por inteiro em telas estreitas', () => {
+  const tela = fixture({ preferencias: { boasVindas: true, interesse: 'problemas' } });
+  ajustes(tela.ctx);
+  const interesse = tela.campo('interesse');
+  const escolhido = interesse.parent.children[1];
+  assert.equal(escolhido.textContent, 'Resolver um problema');
+  assert.equal(escolhido.getAttribute('aria-hidden'), 'true');
+  mudar(interesse, 'conversar');
+  assert.equal(escolhido.textContent, 'Conversar por prazer');
+  mudar(interesse, '');
+  assert.equal(escolhido.textContent, '');
+});
+
 test('desmontar sem confirmação descarta a letra provisória e encerra o áudio', async () => {
   const audio = Promise.withResolvers();
   const tela = fixture({}, { falar: () => audio.promise });
@@ -421,7 +435,10 @@ test('tema restringe os alvos e o layout novo à classe de escopo', () => {
     assert.match(seletor.trim(), /^(body)?\.charles-app\b/);
   }
   assert.match(css, /:is\(button, a, select, summary\)\s*{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
+  assert.match(css, /\.charles-app main\s*{[^}]*container:\s*charles\s*\/\s*inline-size;/);
   assert.match(css, /\.principal\s*{[^}]*min-height:\s*56px;/);
   assert.match(css, /\.dupla\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
-  assert.match(css, /@media\s*\(min-width: 48em\)\s*{\s*\.charles-app \.dupla\s*{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.plano-interesse\s*{[^}]*display:\s*none;/);
+  assert.match(css, /@container charles\s*\(max-width: 23rem\)\s*{\s*\.charles-app \.plano-interesse:not\(:empty\)\s*{[^}]*display:\s*block;/);
+  assert.match(css, /@container charles\s*\(min-width: 48rem\)\s*{\s*\.charles-app \.dupla\s*{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
 });
