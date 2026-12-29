@@ -98,7 +98,7 @@ function avaliar(cena, etapa, texto) {
 }
 
 function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, catalogo = [cenaAtual], signal,
-  decidir, comCatalogo = true } = {}) {
+  decidir, comCatalogo = true, persistidos = dados, conta = 'conta-sintetica' } = {}) {
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
   const observadores = new Set();
@@ -118,10 +118,10 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
   const raiz = doc.raiz = doc.createElement('main');
   const controle = new AbortController();
   const vozes = [], escritas = [], audios = [], avisos = [], rotas = [], confirmacoes = [], avaliacoes = [], agendas = [];
-  let confirmados = dados, politicaSair, quandoConfirmar, expirou = 0, parado = 0;
+  let confirmados = persistidos, politicaSair, quandoConfirmar, expirou = 0, parado = 0;
 
   const ctx = {
-    raiz, conta: 'conta-sintetica', cenas: comCatalogo ? catalogo : undefined, signal: signal ?? controle.signal, registrar,
+    raiz, conta, cenas: comCatalogo ? catalogo : undefined, signal: signal ?? controle.signal, registrar,
     get dados() { return dados; },
     get confirmados() { return confirmados; },
     avaliar(...args) { avaliacoes.push(args); return avaliar(...args); },
@@ -237,10 +237,10 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.equal(tela.no('h1').tabIndex, -1);
   assert.equal(tela.audios.length, 0);
   assert.equal(tela.no('button').textContent, 'Ouvir o Charles');
-  assert.doesNotMatch(tela.visivel, /I have|Tenho um assento|Could I have|Janela no fundo|Escrever|Se precisar, peça/);
+  assert.doesNotMatch(tela.visivel, /I have|Tenho um assento|Could I have|Janela no fundo|Escrever/);
   await abrir(tela);
   assert.equal(tela.marcado.textContent, 'Sua vez');
-  assert.doesNotMatch(tela.visivel, /Se precisar, peça/);
+  assert.equal(tela.no('p', orientacaoInicial.resposta), undefined);
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
   assert.deepEqual(tela.audios[0].args, [cena.abertura, false, '/audio/cenas/terminal-abertura.mp3']);
 
@@ -437,7 +437,7 @@ test('na voz, só confirmações explícitas entram na avaliação e etapas anti
 test('modelo a pedido marca apoio e cópia; editar uma única transcrição muda o modo final', async () => {
   const tela = fixture({ dados: { preferencias: { ajuda: 'mais' } } });
   await abrir(tela);
-  assert.match(tela.visivel, /Se precisar, peça uma pista/);
+  assert.ok(tela.no('p', orientacaoInicial.resposta));
   assert.doesNotMatch(tela.visivel, /Aisle|Could I have/);
   assert.equal(tela.ctx.dados.pendentes.terminal.apoio, false);
   tela.alternar('Ver pista');
@@ -1080,4 +1080,245 @@ test('pedir repetição na confirmação toca a mesma fala e salva a estratégia
   tela.audios.at(-1).resolve(false);
   await setImmediate();
   assert.equal(tela.no('textarea').value, 'Could you say that again?');
+});
+
+const orientacaoInicial = {
+  escuta: 'Toque no botão de ouvir. Use Devagar se quiser mais tempo para acompanhar a fala.',
+  resposta: 'Se gravar, confira a transcrição antes de responder. Você também pode escrever.'
+};
+const orientacaoRitmo = 'Ouça com atenção ao detalhe que você precisa entender para responder.';
+const orientacaoLeitura = 'Se faltar um detalhe depois de ouvir, confira esse trecho em Ver texto.';
+const orientacaoModelo = 'Diga primeiro o que quer pedir ou confirmar. Se abrir o exemplo, adapte a frase à sua resposta.';
+const ajudaEscuta = 'Ajuda para ouvir';
+const ajudaResposta = 'Ajuda para responder';
+const progresso = (campos = {}) => ({
+  id: cena.id, versao: cena.versao, quando: 100, escuta: 'primeira', modo: 'fala', resolveu: true,
+  apoio: false, copia: false, estrategia: false, inedita: true, ...campos
+});
+const maisAjuda = (...historico) => ({ preferencias: { ajuda: 'mais' }, progresso: historico });
+
+test('primeira tarefa diferencia as três preferências e mantém os controles da conversa', async () => {
+  for (const ajuda of ['mais', 'normal', 'menos']) {
+    const tela = fixture({ dados: { preferencias: { ajuda } } });
+    const ouvir = tela.no('button', 'Ouvir o Charles');
+    assert.equal(tela.no('button'), ouvir);
+    assert.equal(tela.marcado, tela.no('h1'));
+    assert.ok(tela.no('button', 'Devagar'));
+    assert.ok(tela.no('button', 'Ver texto'));
+    assert.ok(tela.no('button', 'Traduzir'));
+    assert.ok(tela.no('button', 'Pausar'));
+    assert.equal(Boolean(tela.no('p', orientacaoInicial.escuta)), ajuda === 'mais', ajuda);
+    assert.equal(Boolean(tela.no('summary', ajudaEscuta)), ajuda === 'normal', ajuda);
+    assert.doesNotMatch(tela.visivel, /Tenho um assento|I have a window seat|Janela no fundo/);
+    assert.deepEqual(tela.audios, []);
+    assert.deepEqual(tela.escritas, []);
+
+    await abrir(tela);
+    assert.equal(tela.marcado.textContent, 'Sua vez');
+    assert.ok(tela.no('p', cena.tarefas.abertura));
+    assert.ok(tela.no('button', 'Gravar minha resposta'));
+    assert.ok(tela.no('button', 'Escrever'));
+    assert.ok(tela.no('summary', 'Ver pista'));
+    assert.ok(tela.no('summary', 'Ver exemplo de resposta'));
+    assert.equal(Boolean(tela.no('p', orientacaoInicial.resposta)), ajuda === 'mais', ajuda);
+    assert.equal(Boolean(tela.no('summary', ajudaResposta)), ajuda === 'normal', ajuda);
+    assert.doesNotMatch(tela.visivel, /Aisle|Could I have|Posso ficar/);
+    assert.equal(tela.audios.length, 1);
+  }
+});
+
+test('escuta e resposta recebem orientação automática só no eixo apoiado', async () => {
+  for (const [escuta, apoio, escutaEsperada, respostaEsperada] of [
+    ['primeira', true, null, orientacaoModelo],
+    ['repetida', false, orientacaoRitmo, null],
+    ['texto', true, orientacaoLeitura, orientacaoModelo],
+    ['primeira', false, null, null]
+  ]) {
+    const tela = fixture({ dados: maisAjuda(progresso({ escuta, apoio })) });
+    assert.equal(Boolean(tela.no('p', orientacaoRitmo)), escutaEsperada === orientacaoRitmo);
+    assert.equal(Boolean(tela.no('p', orientacaoLeitura)), escutaEsperada === orientacaoLeitura);
+    assert.equal(tela.no('p', orientacaoInicial.escuta), undefined);
+    assert.equal(tela.no('summary', ajudaEscuta), undefined);
+    await abrir(tela);
+    assert.equal(Boolean(tela.no('p', orientacaoModelo)), respostaEsperada === orientacaoModelo);
+    assert.equal(tela.no('p', orientacaoInicial.resposta), undefined);
+    assert.equal(tela.no('summary', ajudaResposta), undefined);
+  }
+});
+
+test('orientação a pedido usa o histórico e preserva foco, áudio, rascunho e evidência', async () => {
+  const tela = fixture({ dados: { progresso: [progresso({ escuta: 'repetida', apoio: true })] } });
+  const escuta = tela.no('summary', ajudaEscuta);
+  assert.equal(tela.no('p', orientacaoRitmo), undefined);
+  const espera = tela.clique('Ouvir o Charles');
+  const escritas = tela.escritas.length;
+  escuta.click();
+  assert.equal(tela.marcado, escuta);
+  assert.ok(tela.no('p', orientacaoRitmo));
+  escuta.click();
+  assert.equal(tela.no('p', orientacaoRitmo), undefined);
+  assert.ok(tela.no('button', 'Parar'));
+  assert.equal(tela.parado, 0);
+  assert.equal(tela.escritas.length, escritas);
+  assert.equal(tela.audios.length, 1);
+  tela.audios[0].resolve(true);
+  await espera;
+  tela.clique('Janela no fundo');
+  tela.clique('Escrever');
+  const campo = tela.no('textarea');
+  campo.value = 'A synthetic draft';
+  const resposta = tela.no('summary', ajudaResposta);
+  const antes = structuredClone(tela.ctx.confirmados);
+  const gravacoes = tela.escritas.length;
+  resposta.click();
+  assert.equal(tela.marcado, resposta);
+  assert.equal(tela.no('textarea'), campo);
+  assert.equal(campo.value, 'A synthetic draft');
+  assert.ok(tela.no('p', orientacaoModelo));
+  assert.doesNotMatch(tela.visivel, /Could I have|Posso ficar|quer dizer corredor/);
+  assert.deepEqual(tela.ctx.confirmados, antes);
+  assert.equal(tela.escritas.length, gravacoes);
+  assert.equal(tela.avaliacoes.length, 0);
+  assert.equal(tela.audios.length, 1);
+
+  const independente = fixture({ dados: { progresso: [progresso()] } });
+  independente.alternar(ajudaEscuta);
+  assert.ok(independente.no('p', 'Antes de ouvir, pense em qual informação a pergunta pede.'));
+  await abrir(independente);
+  independente.alternar(ajudaResposta);
+  assert.ok(independente.no('p', 'Leia a tarefa e responda em suas palavras.'));
+});
+
+test('cada eixo usa o resultado aplicável mais recente, de preferência na própria habilidade', async () => {
+  const parente = { ...cena, id: 'rodoviaria' };
+  const outra = { ...cena, id: 'cafe', habilidade: 'comprar' };
+  const tela = fixture({ catalogo: [cena, parente, outra], dados: maisAjuda(
+    progresso({ id: parente.id, quando: 250, escuta: 'pendente', apoio: true }),
+    progresso({ id: outra.id, quando: 300, escuta: 'primeira', apoio: false }),
+    progresso({ id: parente.id, quando: 90, escuta: 'primeira', apoio: false }),
+    progresso({ quando: 200, escuta: 'texto', apoio: false })
+  ) });
+  assert.ok(tela.no('p', orientacaoLeitura));
+  await abrir(tela);
+  assert.ok(tela.no('p', orientacaoModelo));
+
+  const depois = fixture({ catalogo: [cena, parente], dados: maisAjuda(
+    progresso({ quando: 120, escuta: 'repetida', apoio: true }),
+    progresso({ id: parente.id, quando: 150, escuta: 'primeira', apoio: false })
+  ) });
+  assert.equal(depois.no('p', orientacaoRitmo), undefined);
+  await abrir(depois);
+  assert.equal(depois.no('p', orientacaoModelo), undefined);
+});
+
+test('quando só há histórico de outra habilidade, a orientação lembra o uso das ferramentas', async () => {
+  const outra = { ...cena, id: 'cafe', habilidade: 'comprar' };
+  const dados = maisAjuda(progresso({ id: outra.id, escuta: 'repetida', copia: true }));
+  const tela = fixture({ catalogo: [cena, outra], dados });
+  assert.ok(tela.no('p', 'Use Devagar para repetir a fala em um ritmo mais lento.'));
+  assert.equal(tela.no('p', orientacaoRitmo), undefined);
+  await abrir(tela);
+  assert.ok(tela.no('p', 'Abra Ver exemplo de resposta se quiser um ponto de partida.'));
+  assert.equal(tela.no('p', orientacaoModelo), undefined);
+
+  const trecho = fixture({ catalogo: [cena, outra], dados: maisAjuda(
+    progresso({ id: outra.id, escuta: 'texto' })
+  ) });
+  assert.ok(trecho.no('p', 'Use Ver texto para acompanhar a fala por escrito.'));
+  await abrir(trecho);
+  assert.equal(trecho.no('p', orientacaoInicial.resposta), undefined);
+});
+
+test('versões incompatíveis, data futura, legado e pendência não orientam a conversa', async () => {
+  const cenaAtual = { ...cena, versao: 2 };
+  const outraVersao = { ...cena, id: 'outra-versao', versao: 1 };
+  const antigo = { ...cena, id: 'antigo', versao: 3 };
+  for (const registro of [
+    progresso({ escuta: 'repetida', apoio: true }),
+    progresso({ id: outraVersao.id, versao: 1, escuta: 'repetida', apoio: true }),
+    progresso({ id: antigo.id, versao: 2, escuta: 'repetida', apoio: true }),
+    progresso({ id: 'desconhecida', versao: 2, escuta: 'repetida', apoio: true }),
+    progresso({ versao: 2, quando: Date.now() + 60_000, escuta: 'repetida', apoio: true }),
+    progresso({ versao: 2, quando: -1, escuta: 'repetida', apoio: true }),
+    progresso({ versao: 2, quando: 2.5, escuta: 'repetida', apoio: true }),
+    progresso({ versao: undefined, escuta: 'repetida', apoio: true })
+  ]) {
+    const dados = {
+      ...maisAjuda(registro),
+      pendentes: { [cena.id]: { versao: 1, etapa: 'virada', quando: 100, escuta: 'texto', apoio: true } },
+      legado: { tentativas: [{ id: cena.id, quando: 100, escuta: true, fala: 1 }] }
+    };
+    const tela = fixture({ cenaAtual, catalogo: [cenaAtual, outraVersao, antigo], dados });
+    assert.ok(tela.no('p', orientacaoInicial.escuta), JSON.stringify(registro));
+    await abrir(tela);
+    assert.ok(tela.no('p', orientacaoInicial.resposta), JSON.stringify(registro));
+    assert.equal(tela.no('p', orientacaoModelo), undefined);
+  }
+});
+
+test('reentrada usa a preferência persistida e outra conta começa com seu próprio histórico', async () => {
+  const antiga = maisAjuda(progresso({ escuta: 'repetida', apoio: true }));
+  const tela = fixture({ dados: antiga });
+  assert.ok(tela.no('p', orientacaoRitmo));
+  tela.controle.abort();
+  assert.equal(tela.no('h1'), undefined);
+
+  const alterada = { ...antiga, preferencias: { ajuda: 'normal' },
+    pendentes: { [cena.id]: { versao: 1, etapa: 'virada', quando: 200, escuta: 'texto', apoio: true } } };
+  const mesmaConta = fixture({ dados: antiga, persistidos: alterada });
+  assert.equal(mesmaConta.marcado.textContent, 'Mudança de planos');
+  assert.equal(mesmaConta.no('p', orientacaoRitmo), undefined);
+  mesmaConta.alternar(ajudaEscuta);
+  assert.ok(mesmaConta.no('p', orientacaoRitmo));
+  await mesmaConta.tocar('Ouvir');
+  mesmaConta.alternar(ajudaResposta);
+  assert.ok(mesmaConta.no('p', orientacaoModelo));
+
+  const novaConta = fixture({ conta: 'outra-conta', dados: antiga, persistidos: maisAjuda() });
+  assert.ok(novaConta.no('p', orientacaoInicial.escuta));
+  assert.equal(novaConta.no('p', orientacaoRitmo), undefined);
+  await abrir(novaConta);
+  assert.ok(novaConta.no('p', orientacaoInicial.resposta));
+  assert.equal(novaConta.no('p', orientacaoModelo), undefined);
+});
+
+test('áudio falho, salto e resultado pendente deixam a escuta em aberto sem apagar evidência anterior', async () => {
+  for (const escuta of ['falha', 'praticar', 'pendente']) {
+    const dados = maisAjuda(progresso({ escuta, resolveu: true, apoio: true }));
+    const tela = fixture({ dados });
+    assert.ok(tela.no('p', orientacaoInicial.escuta), escuta);
+    await abrir(tela);
+    assert.ok(tela.no('p', orientacaoModelo), escuta);
+
+    const depois = fixture({ dados: maisAjuda(
+      progresso({ escuta: 'repetida' }),
+      progresso({ quando: 200, escuta, modo: 'ensaio', resolveu: false })
+    ) });
+    assert.ok(depois.no('p', orientacaoRitmo), escuta);
+    await abrir(depois);
+    assert.equal(depois.no('p', orientacaoInicial.resposta), undefined);
+  }
+});
+
+test('escrita, ensaio, edição sem exemplo e conversa interrompida não viram dificuldade na resposta', async () => {
+  for (const registro of [
+    progresso({ modo: 'escrita' }),
+    progresso({ modo: 'ensaio', apoio: true, resolveu: false }),
+    progresso({ modo: 'ensaio', apoio: true }),
+    progresso({ modo: undefined, apoio: true }),
+    progresso({ modo: 'fala', apoio: undefined }),
+    progresso({ modo: 'fala', copia: undefined }),
+    progresso({ modo: 'editada' }),
+    progresso({ resolveu: false, apoio: true })
+  ]) {
+    const tela = fixture({ dados: maisAjuda(registro) });
+    await abrir(tela);
+    assert.ok(tela.no('p', orientacaoInicial.resposta), JSON.stringify(registro));
+    assert.equal(tela.no('p', orientacaoModelo), undefined);
+  }
+  for (const modo of ['escrita', 'editada']) {
+    const tela = fixture({ dados: maisAjuda(progresso({ modo, apoio: true })) });
+    await abrir(tela);
+    assert.ok(tela.no('p', orientacaoModelo), modo);
+  }
 });
