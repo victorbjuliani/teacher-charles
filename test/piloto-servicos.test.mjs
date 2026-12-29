@@ -290,6 +290,7 @@ test('envia áudio no limite e preserva a versão válida de 64 caracteres', asy
   });
   await transcricao.botao.clicar();
   const envio = chamadas.find(({ metodo }) => metodo === 'POST');
+  assert.ok(envio, 'o áudio no limite deve produzir um POST');
   assert.equal(envio.opcoes.headers['X-Charles-Aviso'], versaoAviso);
   assert.equal(envio.opcoes.body.byteLength, 76);
   assert.match(transcricao.estado.textContent, /concluído/);
@@ -325,12 +326,14 @@ for (const [cenario, resposta, texto] of [
 }
 
 test('confirma a transcrição somente com texto legível', async () => {
-  const { transcricao } = await iniciar({
-    substituir: { 'POST /api/transcricao': () => Response.json({ texto: 42 }) }
-  });
-  await transcricao.botao.clicar();
-  assert.equal(transcricao.estado.textContent, 'Falha no teste. HTTP 200 em 23 ms.');
-  assert.deepEqual(transcricao.saidas, [{ hidden: true, textContent: '' }]);
+  for (const texto of [42, '', '   ']) {
+    const { transcricao } = await iniciar({
+      substituir: { 'POST /api/transcricao': () => Response.json({ texto }) }
+    });
+    await transcricao.botao.clicar();
+    assert.equal(transcricao.estado.textContent, 'Falha no teste. HTTP 200 em 23 ms.');
+    assert.deepEqual(transcricao.saidas, [{ hidden: true, textContent: '' }]);
+  }
 });
 
 test('resultados da API e avisos aparecem literalmente como texto', async () => {
