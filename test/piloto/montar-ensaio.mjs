@@ -31,6 +31,9 @@ const painel = `
         <option value="confirmo">Escolha de assento</option>
         <option value="hotel">Pedido no hotel com ruído</option>
         <option value="bilingue">Tema em português e inglês</option>
+        <option value="treze">Ônibus 13</option>
+        <option value="trinta">Ônibus 30</option>
+        <option value="quinta">Passagem para quinta-feira</option>
         <option value="silencio">Silêncio</option>
         <option value="recusa">Recusa de gravação</option>
       </select>

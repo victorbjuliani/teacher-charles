@@ -170,10 +170,14 @@ test('somente o clique de gravação seleciona o arquivo, sem saída audível ne
     aeroporto: '/audio/8.mp3',
     confirmo: '/piloto/amostras/confirmo.mp3',
     hotel: '/piloto/amostras/hotel.mp3',
-    bilingue: '/piloto/amostras/bilingue.mp3'
+    bilingue: '/piloto/amostras/bilingue.mp3',
+    treze: '/piloto/amostras/treze.mp3',
+    trinta: '/piloto/amostras/trinta.mp3',
+    quinta: '/piloto/amostras/quinta.mp3'
   };
   // Falas de teste geradas localmente pelo PMO com Kokoro-82M v1.0.
-  // Voz af_heart nas três falas em inglês e pf_dora na bilíngue.
+  // Voz af_heart em aceito, confirmo e hotel. Voz pf_dora em bilingue.
+  // Voz bf_emma em treze, trinta e quinta.
   for (const [entrada, caminho] of Object.entries(sons)) {
     f.entrada.value = entrada;
     await setImmediate();

@@ -8,7 +8,10 @@ const amostrasPiloto = new Map([
   ['aceito', '/piloto/amostras/aceito.mp3'],
   ['confirmo', '/piloto/amostras/confirmo.mp3'],
   ['hotel', '/piloto/amostras/hotel.mp3'],
-  ['bilingue', '/piloto/amostras/bilingue.mp3']
+  ['bilingue', '/piloto/amostras/bilingue.mp3'],
+  ['treze', '/piloto/amostras/treze.mp3'],
+  ['trinta', '/piloto/amostras/trinta.mp3'],
+  ['quinta', '/piloto/amostras/quinta.mp3']
 ]);
 
 function fixarPiloto(alvo, nome, valor) {

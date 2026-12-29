@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const raiz = fileURLToPath(new URL('../', import.meta.url));
-const amostras = ['aceito', 'bilingue', 'confirmo', 'hotel'];
+const amostras = ['aceito', 'bilingue', 'confirmo', 'hotel', 'quinta', 'treze', 'trinta'];
 const estaticos = ['ensaio.html', 'piloto/ensaio.js', 'verificar.html', 'verificar.js',
   ...amostras.map(nome => 'piloto/amostras/' + nome + '.mp3')];
 const entradaIntegrada = `<!doctype html>
@@ -103,6 +103,13 @@ test('o mesmo empacotador inclui apenas os arquivos de ensaio e verificação', 
       assert.deepEqual([...html.matchAll(/<span data-src="\/([^"]+)" data-tipo="([^"]+)"><\/span>/g)]
         .map(([, ...referencia]) => referencia), scripts);
       assert.match(html, /<\/aside>[\s\S]*<main id="app" hidden><\/main>/);
+      assert.deepEqual([...html.matchAll(/<option value="([a-z]+)">([^<]+)<\/option>/g)]
+        .map(([, valor, rotulo]) => [valor, rotulo]), [
+        ['aceito', 'Resposta curta'], ['aeroporto', 'Abertura do aeroporto'], ['confirmo', 'Escolha de assento'],
+        ['hotel', 'Pedido no hotel com ruído'], ['bilingue', 'Tema em português e inglês'],
+        ['treze', 'Ônibus 13'], ['trinta', 'Ônibus 30'], ['quinta', 'Passagem para quinta-feira'],
+        ['silencio', 'Silêncio'], ['recusa', 'Recusa de gravação']
+      ]);
       assert.equal(html.replace(/  <script src="\/piloto\/ensaio.js" defer><\/script>\n/, '')
         .replace(/\n  <aside aria-label="Ensaio do aplicativo"[\s\S]*?<\/template>/, ''),
         original.replace(/^[ \t]*<script[^>]*><\/script>\r?\n/gm, ''));
@@ -368,7 +375,7 @@ for (const [cenario, alterar] of [
   });
 }
 
-for (const caminho of ['ensaio.js', 'amostras/hotel.mp3']) {
+for (const caminho of ['ensaio.js', ...amostras.map(nome => `amostras/${nome}.mp3`)]) {
   test('não substitui o build anterior se faltar ' + caminho, t => {
     const { copia, executar } = fixture(t);
     const anterior = pacoteAnterior(copia, executar);
