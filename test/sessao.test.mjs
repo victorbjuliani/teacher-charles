@@ -124,7 +124,7 @@ test('ACK perdido pausa a fila e repete o mesmo UUID, revisão e corpo', async t
   assert.equal(await sessao.salvar({ tema: 'Durante a pausa' }), false);
   assert.deepEqual(JSON.parse(sessao.exportar()), {});
   assert.equal(await sessao.conferir(), true);
-  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'PUT', 'GET', 'PUT', 'PUT']);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'PUT', 'GET', 'PUT', 'PUT', 'GET']);
   assert.equal(chamadas[1].body, chamadas[3].body);
   assert.equal(JSON.parse(chamadas[4].body).revisao, 1);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 2);
@@ -927,6 +927,144 @@ test('prévia resolve PUT incerto antes de ler legado ignorado em outra aba', as
   assert.equal(chamadas.at(-2).body, incerto);
   assert.deepEqual(sessao.dados, { legado: { ignorado: true } });
   assert.equal(sessao.podeReverLegado, false);
+});
+
+async function perderAck(sessao, respostas) {
+  respostas.push(async efetuar => {
+    assert.equal((await efetuar()).status, 200);
+    throw new Error('ACK perdido');
+  });
+  assert.equal(await sessao.salvar({ tema: 'Tema sintético' }), false);
+}
+
+function suspenderAckDoReenvio(respostas) {
+  respostas.push(efetuar => efetuar());
+  return suspender(respostas, true);
+}
+
+test('download confere a exclusão confirmada enquanto o ACK do reenvio está em trânsito', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir(), vizinha = await abrir();
+  await perderAck(sessao, respostas);
+  const incerto = chamadas.at(-1).body;
+  const tela = montar(t, sessao);
+  const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+  const ack = suspenderAckDoReenvio(respostas);
+  const download = tela.achar('Baixar meus dados').click();
+  assert.equal((await ack.pronto).status, 200);
+  assert.equal(chamadas.at(-1).body, incerto);
+  assert.equal(await vizinha.conferir(), true);
+  assert.equal(await vizinha.apagar(), true);
+  ack.soltar();
+  await concluiu(download);
+  assert.equal(baixar.mock.callCount(), 0);
+  assert.equal(chamadas.at(-1).method, 'GET');
+  assert.deepEqual(sessao.dados, {});
+});
+
+test('prévia confere a decisão de ignorar confirmada enquanto o ACK do reenvio está em trânsito', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir(), vizinha = await abrir();
+  await perderAck(sessao, respostas);
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const ack = suspenderAckDoReenvio(respostas);
+  const previa = tela.achar('Revisar registros').click();
+  assert.equal((await ack.pronto).status, 200);
+  assert.equal(await vizinha.conferir(), true);
+  assert.equal(await vizinha.salvar({ ...vizinha.dados, legado: { ignorado: true } }), true);
+  ack.soltar();
+  await concluiu(previa);
+  assert.deepEqual(tela.registro, []);
+  assert.equal(chamadas.at(-1).method, 'GET');
+  assert.equal(sessao.podeReverLegado, false);
+});
+
+for (const acao of ['Baixar meus dados', 'Revisar registros']) {
+  test(`${acao} aguarda nova conferência se a conta mudar com o ACK em trânsito`, async t => {
+    const { abrir, respostas, trocar, eventos } = fixture(t);
+    const sessao = await abrir();
+    await perderAck(sessao, respostas);
+    const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+    const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+    const ack = suspenderAckDoReenvio(respostas);
+    const pendente = tela.achar(acao).click();
+    assert.equal((await ack.pronto).status, 200);
+    trocar(aluna);
+    ack.soltar();
+    await concluiu(pendente);
+    assert.deepEqual(eventos.at(-1), ['expirou']);
+    assert.deepEqual(tela.registro, []);
+    assert.equal(baixar.mock.callCount(), 0);
+    assert.deepEqual(sessao.dados, {});
+  });
+
+  test(`${acao} pode tentar de novo se o GET após o ACK falhar`, async t => {
+    const { abrir, chamadas, respostas, eventos } = fixture(t);
+    const sessao = await abrir();
+    await perderAck(sessao, respostas);
+    const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+    const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+    const botao = tela.achar(acao);
+    const ack = suspenderAckDoReenvio(respostas);
+    const pendente = botao.click();
+    assert.equal((await ack.pronto).status, 200);
+    respostas.push(() => { throw new Error('Rede indisponível'); });
+    ack.soltar();
+    await concluiu(pendente);
+    assert.deepEqual(eventos.at(-1), ['erro', 'Não foi possível conferir a conta. Tente de novo.', true]);
+    assert.equal(baixar.mock.callCount(), 0);
+    assert.deepEqual(tela.registro, []);
+    const feitas = chamadas.length;
+    await concluiu(botao.click());
+    assert.deepEqual(chamadas.slice(feitas).map(({ method }) => method), ['GET']);
+    if (acao === 'Baixar meus dados') {
+      assert.equal(baixar.mock.callCount(), 1);
+      assert.deepEqual(JSON.parse(await baixar.mock.calls[0].arguments[0].text()), { tema: 'Tema sintético' });
+    } else {
+      assert.ok(tela.achar('Importar selecionados'));
+    }
+  });
+}
+
+test('GET após reenvio não repete nem descarta uma nova gravação com ACK em trânsito', async t => {
+  const { abrir, chamadas, respostas } = fixture(t);
+  const sessao = await abrir();
+  await perderAck(sessao, respostas);
+  respostas.push(efetuar => efetuar(), efetuar => efetuar());
+  const get = suspender(respostas);
+  const conferida = sessao.conferir();
+  await concluiu(get.pronto);
+  const ack = suspender(respostas, true);
+  const dados = { tema: 'Alteração posterior' };
+  const gravacao = sessao.salvar(dados);
+  try {
+    assert.equal((await ack.pronto).status, 200);
+    get.soltar();
+    assert.equal(await concluiu(conferida), false);
+    assert.deepEqual(chamadas.slice(2).map(({ method }) => method), ['GET', 'PUT', 'GET', 'PUT']);
+    assert.deepEqual(sessao.dados, dados);
+  } finally {
+    get.soltar();
+    ack.soltar();
+  }
+  assert.equal(await concluiu(gravacao), true);
+  assert.equal(await sessao.conferir(), true);
+  assert.deepEqual(JSON.parse(sessao.exportar()), dados);
+});
+
+test('GET iniciado após reenvio não sobrescreve a gravação confirmada enquanto espera', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  await perderAck(sessao, respostas);
+  respostas.push(efetuar => efetuar(), efetuar => efetuar());
+  const get = suspender(respostas, true);
+  const conferida = sessao.conferir();
+  assert.equal((await concluiu(get.pronto)).status, 200);
+  const dados = { tema: 'Alteração confirmada depois da leitura' };
+  assert.equal(await sessao.salvar(dados), true);
+  get.soltar();
+  assert.equal(await conferida, true);
+  assert.deepEqual(JSON.parse(sessao.exportar()), dados);
 });
 
 test('revisão ainda incerta impede download e prévia até confirmar o PUT', async t => {

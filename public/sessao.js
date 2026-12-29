@@ -22,7 +22,6 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
   function liberar(itens) {
     for (const item of itens) item.resolver(false);
   }
-
   function invalidar() {
     geracao++;
     controle.abort();
@@ -37,7 +36,6 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
     invalidar();
     estado = undefined;
   }
-
   function expirar() {
     fechar();
     aoExpirar();
@@ -45,7 +43,6 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
   }
 
   const outraSessao = nova => estado && (nova.conta !== estado.conta || nova.dona !== estado.dona);
-
   function aceitar(nova) {
     if (nova.revisao > 0 && Object.keys(nova.dados).length === 0) legadoBloqueado = true;
     estado = nova;
@@ -57,7 +54,7 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
     aoInvalidar();
   }
 
-  async function conferir() {
+  async function conferir(reenviar = true) {
     if (fechada) return false;
     const numero = ++consulta;
     const { signal } = controle;
@@ -81,7 +78,10 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
       aoMudar(motivo);
     } else if (nova.revisao > estado.revisao) {
       // O GET não identifica quem gravou a próxima revisão. O reenvio confirma pelo UUID.
-      if (fila[0]?.corpo && nova.revisao === estado.revisao + 1) return await sessao.repetir() && atual();
+      if (fila[0]?.corpo && nova.revisao === estado.revisao + 1) {
+        if (!reenviar || !await sessao.repetir() || !atual()) return false;
+        return conferir(false);
+      }
       recuperar();
       aceitar(nova);
       recuperando = false;
