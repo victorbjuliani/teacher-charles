@@ -55,11 +55,23 @@
 .charles-app .avisos p:not(:empty):not([hidden]),
 .charles-app #app > section[class=""] { padding-block: .6rem; }
 .charles-app #app > section[class=""] > .papel { margin-top: .75rem; }
+.charles-app .avisos #conexao:not([hidden]) {
+  padding-inline: .75rem;
+  background: color-mix(in oklch, var(--paper), var(--rust) 10%);
+}
 .charles-app .pratica { padding-inline: min(4vw, 1.5rem); padding-block: 1rem; }
 .charles-app .pratica-orador { margin-top: .75rem; color: var(--rust); font-weight: 800; }
 .charles-app .pratica-orador + p { margin: .25rem 0 .65rem; }
+.charles-app :is(.pratica-orador + p, .guiada-cena > .papel > p[lang="en"]) {
+  font: 650 1.4em/1.28 Fraunces, Georgia, serif;
+  max-inline-size: 48ch;
+}
 .charles-app .pratica-editor { margin-block: .75rem; }
-.charles-app .pratica textarea { max-block-size: 50svh; padding: .5em; }
+.charles-app .pratica textarea {
+  max-block-size: 50svh;
+  padding: .5em;
+  font-weight: 560;
+}
 .charles-app .pratica-editor > label {
   display: block;
   font-weight: 800;
@@ -92,6 +104,15 @@
 }
 .charles-app .pratica-aviso dt { font-weight: 800; }
 .charles-app .pratica-aviso dd { margin: 0; }
+@container charles (max-width: 34rem) {
+  .charles-app .pratica-aviso dl { display: block; }
+  .charles-app .pratica-aviso dd + dt { margin-block-start: .75rem; }
+}
+@media (max-width: 51rem) and (max-height: 30rem) {
+  .charles-app :is(.plano-config, .plano-destaque, .guiada-cena) > .cena {
+    min-height: 6rem;
+  }
+}
 @media (max-width: 51rem) {
   .charles-app .bar {
     display: grid;

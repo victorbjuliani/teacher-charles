@@ -414,7 +414,7 @@ export function guiada(ctx, cena) {
   }
   function mostrarResultado() {
     const resultado = estado.resultado;
-    const cartao = criar('section', '', 'papel guiada-turno');
+    const cartao = criar('section', '', 'papel guiada-turno guiada-resultado');
     const resumo = ctx.resumir(ctx.confirmados, cenas, cena.habilidade, Math.max(Date.now(), resultado.quando));
     const mesmaData = resumo.escuta !== null && resumo.escuta === resumo.interacao;
     cartao.append(criar('h1', resultado.resolveu ? cena.desfecho : 'Fim da conversa'));

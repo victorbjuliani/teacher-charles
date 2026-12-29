@@ -364,7 +364,7 @@ export function livre(ctx, temaInicial = '') {
       if (!tocou) mensagem('O áudio não tocou. Você pode ouvir de novo ou ler a fala.');
     };
     const controles = criar('div', '', 'acoes');
-    const ritmos = criar('div', '', 'acoes');
+    const ritmos = criar('div', '', 'pratica-ritmos');
     ritmos.setAttribute('role', 'group');
     ritmos.setAttribute('aria-label', 'Ritmos de escuta');
     ritmos.append(botao('Ouvir', ouvir(false), 'apoio'), botao('Devagar', ouvir(true), 'apoio'));

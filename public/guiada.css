@@ -5,7 +5,20 @@
 .guiada .guiada-turno { margin: 1rem auto; width: min(100% - 2rem, 42rem); }
 .guiada-cena > .cena { min-height: clamp(8rem, 34vw, 18rem); }
 .guiada-cena > .papel { position: relative; margin: -.75rem 1rem 0; }
-.guiada-ritmos .guiada-ouvir { flex: 0 1 auto; }
+.guiada .guiada-ritmos {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: .5rem;
+  max-inline-size: 22em;
+}
+.guiada-ritmos > button { padding-inline: .375rem; }
+.guiada .guiada-pausar { margin-block-start: .75rem; }
+.guiada .guiada-resultado > h2 {
+  margin-block: 1rem .375rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--line);
+}
+.guiada .guiada-resultado > h2 + p { margin-block-start: 0; }
 .guiada-turno .voz .principal { width: 100%; }
 .guiada .papel :is(.erro, .guiada-frase):empty { margin: 0; }
 .guiada .guiada-escrita ~ details { margin-block: .2em; }
