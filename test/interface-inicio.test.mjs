@@ -494,10 +494,13 @@ for (const modo of ['indisponível', 'com erro']) {
   });
 }
 
-test('tema restringe os alvos e o layout novo à classe de escopo', () => {
+test('a entrada aplica o tema e os alvos continuam restritos à classe da interface', () => {
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /interface\.css|plano-ui\.js|charles-app/);
+  assert.match(html, /<body class="charles-app">/);
+  assert.match(html, /<link rel="stylesheet" href="interface\.css">/);
+  assert.match(html, /<script type="module" src="charles\.js"><\/script>/);
+  assert.doesNotMatch(html, /src="(?:app|plano-ui|livre|gravador)\.js"/);
   for (const [, seletor] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]+\}/g)) {
     assert.match(seletor.trim(), /^(body)?\.charles-app\b/);
   }

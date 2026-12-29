@@ -9,35 +9,49 @@
   <link rel="icon" href="img/oculos.svg">
   <link rel="preload" href="fontes/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fontes/nunito.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="img/cafe-e-aeroporto.webp" as="image">
   <link rel="stylesheet" href="charles.css">
-  <link rel="stylesheet" href="livre.css">
-  <script src="gravador.js" defer></script>
+  <link rel="stylesheet" href="interface.css">
+  <link rel="stylesheet" href="pratica.css">
+  <link rel="stylesheet" href="perfil.css">
+  <link rel="stylesheet" href="guiada.css">
+  <link rel="stylesheet" href="voz.css">
+  <link rel="stylesheet" href="navegacao.css">
   <script src="conversas.js" defer></script>
   <script src="plano.js" defer></script>
-  <script src="livre.js" defer></script>
-  <script src="app.js" defer></script>
+  <script type="module" src="charles.js"></script>
 </head>
-<body>
+<body class="charles-app">
   <header class="mast">
     <div class="bar">
-      <a class="brand" href="#inicio" aria-label="Teacher Charles, início">
-        <img src="img/oculos.svg" width="76" height="52" alt="">
-        <span translate="no">Teacher Charles</span>
-      </a>
-      <nav aria-label="Menu">
-        <a href="#inicio" class="home-link" id="home-link"></a>
-        <a href="#livre" id="free-link"></a>
-        <a href="#frases" id="book-link"></a>
-      </nav>
-        <button id="letter" aria-pressed="false" aria-label="Letra maior">
-          <span aria-hidden="true">Aa</span><span class="type-label">Letra maior</span>
-        </button>
+      <span class="brand" translate="no"><img src="img/oculos.svg" width="76" height="52" alt="">Teacher Charles</span>
+      <div class="navegacao" id="navegacao" hidden>
+        <nav aria-label="Navegação principal">
+          <button type="button" data-pagina="inicio">Meu plano</button>
+          <button type="button" data-pagina="livre">Prática livre</button>
+          <button type="button" data-pagina="frases">Frases</button>
+        </nav>
+        <button type="button" id="letter" aria-pressed="false" aria-label="Letra maior">Aa</button>
+        <details id="menu">
+          <summary>Menu</summary>
+          <div class="papel menu-paginas">
+            <button type="button" data-pagina="ajuda">Ajuda</button>
+            <button type="button" data-pagina="ajustes">Ajustes</button>
+            <button type="button" data-pagina="conta">Conta e privacidade</button>
+            <button type="button" data-pagina="progresso">Meu progresso</button>
+          </div>
+        </details>
+      </div>
     </div>
   </header>
-  <main id="app"></main>
-  <p id="notice" role="status" aria-live="polite"></p>
-  <audio id="voice" preload="none"></audio>
+  <div class="avisos">
+    <p id="estado" role="status">Aguarde um instante…</p>
+    <p id="conexao" role="status" hidden>Você está sem internet.</p>
+    <p id="erro-sessao" class="erro" role="status"></p>
+    <p id="aviso-sessao" role="status"></p>
+    <button type="button" id="repetir" class="apoio" hidden>Tentar de novo</button>
+    <button type="button" id="reabrir" class="principal" hidden>Abrir minha conta</button>
+  </div>
+  <main id="app" hidden></main>
   <noscript>Ative o JavaScript no navegador para conversar com o Charles.</noscript>
 </body>
 </html>

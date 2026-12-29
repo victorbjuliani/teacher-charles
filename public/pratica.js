@@ -19,7 +19,8 @@ export function livre(ctx, temaInicial = '') {
   const vida = new AbortController();
   let aviso, pedido, operacao, gravador, campo, enviar, fala, cartao;
   let historico = [];
-  let entrada = temaInicial || ctx.dados.tema || '';
+  const confirmados = () => ctx.confirmados ?? ctx.dados;
+  let entrada = temaInicial || confirmados().tema || '';
   let atalho, falhou, resumoConfirmado;
   let fase = 'tema';
   let captura, escuta, versaoLida;
@@ -61,6 +62,7 @@ export function livre(ctx, temaInicial = '') {
   const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar(), 'apoio');
   painel.append(titulo, conversa, editor, estado, acoes, alternativas, revisao);
   const mensagem = texto => { estado.textContent = texto; };
+  const temaSalvo = 'Tema guardado na sua conta.';
 
   function atualizar() {
     campo.readOnly = Boolean(pedido);
@@ -281,18 +283,19 @@ export function livre(ctx, temaInicial = '') {
     botao.disabled = true;
     const ok = await dados().catch(() => false);
     botao.disabled = false;
-    if (painel.contains(botao)) mensagem(ok ? sucesso : 'Ainda não foi salvo. Você pode tentar de novo.');
+    if (painel.contains(botao)) mensagem(ok ? sucesso() : 'Ainda não foi salvo. Você pode tentar de novo.');
   }
   function guardarFrase(botao, { en, pt }) {
     if (!textoValido(en, limiteTema) || !textoValido(pt, limiteTema)) {
       return mensagem('Só é possível guardar frases de até 400 caracteres em cada idioma.');
     }
-    return guardar(botao, () => ctx.guardar({ en, pt, origem: 'livre' }), 'Frase guardada.');
+    return guardar(botao, () => ctx.guardar({ en, pt, origem: 'livre' }), () => 'Frase guardada.');
   }
   function guardarTema(botao) {
     const texto = fase === 'tema' ? campo.value.trim() : entrada;
     if (!textoValido(texto, limiteTema)) return mensagem('Escolha um tema de até 400 caracteres para guardar na conta.');
-    return guardar(botao, () => ctx.salvar({ ...ctx.dados, tema: texto }), 'Tema guardado na sua conta.');
+    return guardar(botao, () => ctx.salvar({ ...ctx.dados, tema: texto }),
+      () => fase !== 'tema' || campo.value.trim() === texto ? temaSalvo : '');
   }
   function trocarTema() {
     if (!janela.confirm(descarte)) return;
@@ -312,22 +315,22 @@ export function livre(ctx, temaInicial = '') {
       atalho
     });
     const candidatas = cenas.filter(cena => cena.habilidade === id);
-    const cena = candidatas.length ? ctx.recomendar(ctx.dados, candidatas).cena : null;
+    const cena = candidatas.length ? ctx.recomendar(confirmados(), candidatas).cena : null;
     ctx.ir(cena ? 'cena' : 'catalogo', cena?.id ?? id);
   }
   function preencher(texto, id) {
     if (pedido) return;
     transcricao = null;
-    if (fase === 'tema') atalho = id ? { texto, id } : undefined;
     campo.value = texto;
-    destaque();
+    campo.oninput();
+    if (fase === 'tema' && id) atalho = { texto, id };
     campo.focus();
   }
   function escolhas() {
     const ideias = criar('div', '', 'acoes');
     ideias.append(...habilidades.map(item => botao(item.titulo, () => preencher(item.descritor, item.id), 'apoio')));
     const frases = criar('div', '', 'acoes');
-    for (const { en } of ctx.dados.frases ?? []) {
+    for (const { en } of confirmados().frases ?? []) {
       frases.append(botao(en, controle => preencher(controle.textContent), 'apoio'));
       frases.lastChild.lang = 'en';
     }
@@ -367,9 +370,10 @@ export function livre(ctx, temaInicial = '') {
     campo.oninput = () => {
       transcricao = null;
       if (fase === 'tema') atalho = undefined;
+      if (estado.textContent === temaSalvo) mensagem('');
       destaque();
     };
-    campo.rows = 3;
+    campo.rows = fase === 'resumo' ? 6 : 3;
     campo.maxLength = fase === 'resposta' ? limiteFala : limiteTema;
     const legenda = criar('label', rotulo);
     legenda.append(campo);
@@ -407,6 +411,15 @@ export function livre(ctx, temaInicial = '') {
   titulo.focus();
   ctx.aoSair(() =>
     vida.signal.aborted || !(fala || campo.value.trim() || gravador?.pendente?.()) || janela.confirm(descarte));
+  function ocultar() {
+    if (pedido) mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
+    cancelarPedido();
+    pararEscuta();
+    atualizar();
+    if (!gravador) montarVoz();
+  }
+  doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
+  janela.addEventListener?.('pagehide', ocultar, { signal: vida.signal });
   signal.addEventListener('abort', desmontar, { once: true, signal: vida.signal });
   if (signal.aborted) desmontar();
   else conectar();
