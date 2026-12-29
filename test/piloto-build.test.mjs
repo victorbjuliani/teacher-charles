@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -29,9 +29,9 @@ function fixture(t) {
   if (existsSync(migracoes)) cpSync(migracoes, join(copia, 'drizzle'), { recursive: true });
   return {
     copia, temporarios,
-    executar(script) {
+    executar(script, path = process.env.PATH) {
       const execucao = spawnSync('bash', [script], {
-        cwd: copia, env: { PATH: process.env.PATH, TMPDIR: temporarios }, encoding: 'utf8', timeout: 15_000
+        cwd: copia, env: { PATH: path, TMPDIR: temporarios }, encoding: 'utf8', timeout: 15_000
       });
       assert.ifError(execucao.error);
       return execucao;
@@ -84,6 +84,10 @@ test('copia migrações e manifesto sem incluir arquivos de ambiente na área de
   const { copia, temporarios, executar } = fixture(t);
   mkdirSync(join(copia, 'drizzle'), { recursive: true });
   const sql = 'SELECT 42;\n';
+  mkdirSync(join(copia, 'dist/.openai/drizzle'), { recursive: true });
+  writeFileSync(join(copia, 'dist/.openai/drizzle/obsoleta.sql'), 'SELECT 0;\n');
+  writeFileSync(join(copia, 'dist/.openai/anotacao.txt'), 'arquivo preservado');
+  writeFileSync(join(copia, 'dist/nota.txt'), 'outro arquivo preservado');
   writeFileSync(join(copia, 'drizzle', 'teste.sql'), sql);
   writeFileSync(join(copia, '.env'), 'A=exemplo-sintetico\n');
   writeFileSync(join(copia, 'worker', '.dev.vars.test'), 'B=exemplo-sintetico\n');
@@ -104,6 +108,9 @@ cp drizzle/teste.sql dist/.openai/drizzle/teste.sql
   const piloto = executar('scripts/build-piloto.sh');
   assert.equal(piloto.status, 0, piloto.stderr);
   assert.equal(readFileSync(join(copia, 'dist/.openai/drizzle/teste.sql'), 'utf8'), sql);
+  assert.equal(existsSync(join(copia, 'dist/.openai/drizzle/obsoleta.sql')), false);
+  assert.equal(readFileSync(join(copia, 'dist/.openai/anotacao.txt'), 'utf8'), 'arquivo preservado');
+  assert.equal(readFileSync(join(copia, 'dist/nota.txt'), 'utf8'), 'outro arquivo preservado');
   assert.deepEqual(
     readFileSync(join(copia, 'dist/.openai/hosting.json')),
     readFileSync(join(copia, '.openai/hosting.json'))
@@ -131,4 +138,105 @@ test('interrompe o build quando a cópia dos insumos falha', t => {
   assert.notEqual(piloto.status, 0);
   assert.notEqual(piloto.status, 9);
   assert.deepEqual(readdirSync(temporarios), []);
+});
+
+test('remove as migrações obsoletas se o build atual não gerar migrações', t => {
+  const { copia, executar } = fixture(t);
+  const build = join(copia, 'scripts/build.sh');
+  writeFileSync(build, readFileSync(build, 'utf8') + '\nrm -rf dist/.openai/drizzle\n');
+  const migracoes = join(copia, 'dist/.openai/drizzle');
+  mkdirSync(migracoes, { recursive: true });
+  writeFileSync(join(migracoes, 'obsoleta.sql'), 'SELECT 0;\n');
+  const piloto = executar('scripts/build-piloto.sh');
+  assert.equal(piloto.status, 0, piloto.stderr);
+  assert.equal(existsSync(migracoes), false);
+  assert.ok(existsSync(join(copia, 'dist/server/index.js')));
+});
+
+for (const [destino, diretorio] of [
+  ['dist', true], ['dist/.openai', true], ['dist/.openai/drizzle', true],
+  ['dist/server', true], ['dist/server/index.js', false], ['dist/.openai/hosting.json', false]
+]) {
+  test('recusa o link simbólico de saída em ' + destino, t => {
+    const { copia, executar, temporarios } = fixture(t);
+    const protegido = join(copia, 'arquivo-do-usuario');
+    const sentinela = diretorio ? join(protegido, 'anotacao.txt') : protegido;
+    if (diretorio) mkdirSync(protegido);
+    writeFileSync(sentinela, 'arquivo preservado');
+    const link = join(copia, destino);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(protegido, link);
+    const piloto = executar('scripts/build-piloto.sh');
+    assert.equal(piloto.status, 1, piloto.stderr);
+    assert.match(piloto.stderr, /link simbólico/);
+    assert.equal(lstatSync(link).isSymbolicLink(), true);
+    assert.equal(readFileSync(sentinela, 'utf8'), 'arquivo preservado');
+    assert.deepEqual(readdirSync(temporarios), []);
+  });
+}
+
+test('preserva um arquivo existente onde deveria haver um diretório de migrações', t => {
+  const { copia, executar, temporarios } = fixture(t);
+  const migracoes = join(copia, 'dist/.openai/drizzle');
+  mkdirSync(dirname(migracoes), { recursive: true });
+  writeFileSync(migracoes, 'arquivo preservado');
+  const piloto = executar('scripts/build-piloto.sh');
+  assert.equal(piloto.status, 1, piloto.stderr);
+  assert.match(piloto.stderr, /diretório de migrações/);
+  assert.equal(readFileSync(migracoes, 'utf8'), 'arquivo preservado');
+  assert.deepEqual(readdirSync(temporarios), []);
+});
+
+function simularFalhaCopia(copia) {
+  const executaveis = join(copia, 'bin');
+  mkdirSync(executaveis);
+  writeFileSync(join(executaveis, 'cp'), `#!/usr/bin/env bash
+if [[ "$1" == '-R' && "$3" == 'dist/' ]]; then
+  mkdir -p dist/.openai/drizzle
+  printf 'migração incompleta\\n' > dist/.openai/drizzle/incompleta.sql
+  exit 8
+fi
+exec /bin/cp "$@"
+`, { mode: 0o755 });
+  return executaveis;
+}
+
+for (const anterior of [true, false]) {
+  const cenario = anterior ? 'com migrações anteriores' : 'sem migrações anteriores';
+  test('uma falha ao copiar o artefato não deixa migrações incompletas ' + cenario, t => {
+    const { copia, temporarios, executar } = fixture(t);
+    const migracoes = join(copia, 'dist/.openai/drizzle');
+    if (anterior) {
+      mkdirSync(migracoes, { recursive: true });
+      writeFileSync(join(migracoes, 'anterior.sql'), 'SELECT 0;\n');
+    }
+    const executaveis = simularFalhaCopia(copia);
+    const piloto = executar('scripts/build-piloto.sh', executaveis + ':' + process.env.PATH);
+    assert.equal(piloto.status, 1, piloto.stderr);
+    assert.equal(existsSync(join(migracoes, 'incompleta.sql')), false);
+    assert.equal(existsSync(migracoes), anterior);
+    if (anterior) assert.equal(readFileSync(join(migracoes, 'anterior.sql'), 'utf8'), 'SELECT 0;\n');
+    assert.deepEqual(readdirSync(temporarios), []);
+  });
+}
+
+test('mantém a cópia de segurança se não for possível restaurar as migrações', t => {
+  const { copia, temporarios, executar } = fixture(t);
+  const migracoes = join(copia, 'dist/.openai/drizzle');
+  mkdirSync(migracoes, { recursive: true });
+  writeFileSync(join(migracoes, 'anterior.sql'), 'SELECT 0;\n');
+  const executaveis = simularFalhaCopia(copia);
+  writeFileSync(join(executaveis, 'mv'), `#!/usr/bin/env bash
+if [[ "$2" == */migracoes-anteriores ]]; then
+  exit 7
+fi
+exec /bin/mv "$@"
+`, { mode: 0o755 });
+  const piloto = executar('scripts/build-piloto.sh', executaveis + ':' + process.env.PATH);
+  assert.equal(piloto.status, 7, piloto.stderr);
+  assert.equal(existsSync(migracoes), false);
+  const [area] = readdirSync(temporarios);
+  assert.ok(area, 'a cópia de segurança deve continuar disponível');
+  const anterior = join(temporarios, area, 'migracoes-anteriores/anterior.sql');
+  assert.equal(readFileSync(anterior, 'utf8'), 'SELECT 0;\n');
 });
