@@ -338,11 +338,14 @@ test('avaliador usa só a correção explícita e preserva o sentido dos número
   const cafe = cena('cafe');
   for (const frase of ['Friday at ten. Sorry, Friday at eleven.', 'Friday at ten. Actually, Friday at eleven.',
     'Friday at ten? Actually, Friday at eleven.', 'Friday at ten! Actually, Friday at eleven.',
+    'Friday at ten, Actually, Friday at eleven.', 'Friday at ten; Correction: Friday at eleven.',
     'Friday at ten I mean Friday at eleven.', 'Friday at ten I  mean: Friday at eleven.',
+    'Friday at ten I mean : Friday at eleven.',
     'Friday at nine I mean Friday at ten I mean Friday at eleven.',
     'Friday at ten, I mean Friday at eleven.', 'Friday at ten. Correction: Friday at eleven.',
     'Friday at ten. Actually, I mean Friday at eleven.', 'Friday at ten; sorry, I mean Friday at eleven.',
-    'Friday at ten; sorry I mean Friday at eleven.', 'Friday at ten! Sorry, Friday at eleven.', 'Actually, Friday at eleven.', 'Sorry, Friday at eleven.',
+    'Friday at ten; sorry I mean Friday at eleven.', 'Friday at ten! Sorry, Friday at eleven.',
+    'Actually, Friday at eleven.', 'Sorry, Friday at eleven.', 'I mean, Friday at eleven.',
     "I'm not sure. Actually, Friday at eleven."]) {
     assert.equal(avaliar(cafe, 'confirmacao', frase).estado, 'avancar', frase);
   }
@@ -354,6 +357,8 @@ test('avaliador usa só a correção explícita e preserva o sentido dos número
     "I'm not, like, sure. Sorry, Friday at eleven.",
     'Friday at ten. Actually, maybe Friday at eleven.',
     'Friday at ten. I mean Friday at eleven?…', "I don't know. Sorry, Friday at eleven.",
+    'Friday at ten?! Sorry, Friday at eleven.', 'Friday at ten, sorry, Friday at eleven.',
+    'Friday at ten? Sorry, Friday at eleven.',
     'I do not know. Sorry, Friday at eleven.', 'Maybe ten. Sorry, Friday at eleven.',
     'Perhaps ten. Sorry, Friday at eleven.', 'It might be ten. Sorry, Friday at eleven.',
     'I think ten. Sorry, Friday at eleven.', 'I guess ten. Sorry, Friday at eleven.',
@@ -389,7 +394,12 @@ test('avaliador distingue correção, dúvida e recusa nas 72 etapas', () => {
         ["I'm not quite sure. Sorry, ", 'esclarecer'],
         ['I am not sure if I mean ', 'esclarecer'],
         ['Do you know what I mean ', 'esclarecer'],
+        ["I don't think I mean ", 'esclarecer'],
+        ['How can you be sure I mean ', 'esclarecer'],
+        ['How can you be sure, I mean ', 'esclarecer'],
         ['No. Sorry, ', 'esclarecer'],
+        ["No, I can't make it. Sorry, ", 'esclarecer'],
+        ["No, I can't make it. Actually, ", 'avancar'],
         ['No, maybe ', 'esclarecer']
       ]) {
         const frase = inicio + resposta;
@@ -400,10 +410,66 @@ test('avaliador distingue correção, dúvida e recusa nas 72 etapas', () => {
   const cafe = cena('cafe');
   for (const frase of ['No. Sorry, that works for me.', 'No! Sorry, that works for me.',
     'No, thanks. Sorry, that works for me.', 'No thank you. Sorry, that works for me.',
+    "No, I can't make it. Sorry, that works for me.", "I can't make it. Sorry, that works for me.",
+    'That does not work for me. Sorry, that works for me.',
     'If I mean eleven works for me.', 'Let me check whether I mean eleven works for me.']) {
     assert.equal(avaliar(cafe, 'virada', frase).estado, 'esclarecer', frase);
   }
   assert.equal(avaliar(cafe, 'virada', 'No. Actually, that works for me.').estado, 'avancar');
+  assert.equal(avaliar(cafe, 'virada', "No, I can't make it. Actually, that works for me.").estado, 'avancar');
+});
+
+test('avaliador distingue revisão, dúvida e recusa nas falas do parecer', () => {
+  const cafe = cena('cafe');
+  const casos = [
+    ['confirmacao', "I don't think I mean Friday at eleven.", 'esclarecer'],
+    ['confirmacao', 'How can you be sure I mean Friday at eleven', 'esclarecer'],
+    ['confirmacao', 'Maybe Friday at ten I mean Friday at eleven.', 'avancar'],
+    ['virada', "No, I can't make it. Sorry, that works for me.", 'esclarecer']
+  ];
+  assert.deepEqual(casos.map(([etapa, fala]) => [fala, avaliar(cafe, etapa, fala).estado]),
+    casos.map(([, fala, esperado]) => [fala, esperado]));
+});
+
+test('avaliador exige uma proposta reconhecível para corrigir com I mean em fala corrida', () => {
+  const cafe = cena('cafe');
+  for (const [anterior, esperado] of [
+    ['Maybe Friday at ten', 'avancar'],
+    ['Maybe Friday at ten.', 'avancar'],
+    ['Perhaps on Friday at 10:30', 'avancar'],
+    ['Friday at ten am', 'avancar'],
+    ["Friday at ten o'clock", 'avancar'],
+    ['At ten', 'avancar'],
+    ['See you Friday at eleven', 'avancar'],
+    ["I'm not sure;", 'avancar'],
+    ["I'm not sure.", 'avancar'],
+    ["I'm not sure!", 'avancar'],
+    ['How can you be sure?', 'avancar'],
+    ["I don't think", 'esclarecer'],
+    ['How can you be sure', 'esclarecer'],
+    ['Are you sure about Friday at ten', 'esclarecer'],
+    ['Do you think I meant Friday at ten', 'esclarecer'],
+    ['Friday at ten or twelve', 'esclarecer'],
+    ['Wait for me', 'esclarecer']
+  ]) {
+    const frase = `${anterior} I mean Friday at eleven.`;
+    assert.equal(avaliar(cafe, 'confirmacao', frase).estado, esperado, frase);
+  }
+  for (const [id, etapa, frase, esperado] of [
+    ['fruta-feira', 'abertura', 'Maybe three apples I mean two, please.', 'avancar'],
+    ['fruta-feira', 'abertura', 'Only 3 apples I mean two, please.', 'avancar'],
+    ['fruta-feira', 'abertura', '2:00 apples I mean two, please.', 'esclarecer'],
+    ['fruta-feira', 'virada', 'No, just three I mean no, two, please.', 'avancar'],
+    ['fruta-feira', 'virada', 'I think there are three apples I mean no, two, please.', 'esclarecer'],
+    ['mesa-restaurante', 'abertura', 'Four people I mean two, please.', 'avancar'],
+    ['mesa-restaurante', 'confirmacao', 'Four people I mean two, please.', 'esclarecer'],
+    ['video-chamada', 'confirmacao', 'Tuesday at six pm I mean Tuesday at seven p.m.', 'avancar'],
+    ['cafe', 'confirmacao', 'Friday at ten actually Friday at eleven.', 'esclarecer'],
+    ['cafe', 'confirmacao', 'Friday at ten I mean Friday at eleven?', 'esclarecer'],
+    ['cafe', 'confirmacao', 'Maybe Friday at ten I mean perhaps Friday at eleven.', 'esclarecer']
+  ]) {
+    assert.equal(avaliar(cena(id), etapa, frase).estado, esperado, frase);
+  }
 });
 
 const respostasCurtas = [
