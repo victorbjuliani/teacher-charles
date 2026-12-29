@@ -168,7 +168,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   const escrever = (rotulo = 'Prefiro escrever') => somenteEnsaio ? [] : [botao(rotulo, () => {
     inicio();
     aoEscrever();
-  }, 'apoio', 'lapis')];
+  }, 'apoio voz-escrever', 'lapis')];
   const regravar = () => botao('Gravar de novo', iniciar, 'apoio', 'microfone');
 
   async function iniciar() {

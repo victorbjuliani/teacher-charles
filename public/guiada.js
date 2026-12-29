@@ -219,7 +219,10 @@ export function guiada(ctx, cena) {
       prosseguir.hidden = estado.acertou === true || estado.gabaritoVisto;
       resposta.hidden = !prosseguir.hidden;
       previa.hidden = estado.podeResponderEscuta || !resposta.hidden;
-    } else resposta.hidden = !podeInteragir;
+    } else {
+      resposta.hidden = !podeInteragir;
+      previa.hidden = podeInteragir;
+    }
     ouvir.className = resposta.hidden && !podeInteragir ? 'principal' : 'apoio';
   }
   function ler(controle, conteudo) {
@@ -233,8 +236,6 @@ export function guiada(ctx, cena) {
   }
   function prepararEscuta(turno) {
     const { pergunta, opcoes: alternativas, correta } = cena.escuta;
-    previa = criar('div');
-    previa.append(criar('h2', 'Na sua vez'), criar('p', cena.objetivo));
     escolha = acoes(...alternativas.map((texto, opcao) => botao(texto, () => {
       if (aplicar('escuta', { opcao })) {
         atualizarEscuta();
@@ -255,7 +256,7 @@ export function guiada(ctx, cena) {
       focarResposta();
       void salvar();
     });
-    turno.append(previa, escolha, gabarito, prosseguir);
+    turno.append(escolha, gabarito, prosseguir);
   }
   function pararVoz() {
     vez = null;
@@ -390,6 +391,9 @@ export function guiada(ctx, cena) {
     balao.append(ritmo, acertou, erroAudio, acoes(...ferramentas), texto, traducao, fraseGuardada);
     orientar(balao, 'Ajuda para ouvir', orientacoes.escuta);
     const turno = criar('div', '', 'guiada-turno faixa-xadrez');
+    previa = criar('div');
+    previa.append(criar('h2', 'Na sua vez'), criar('p', etapa === 'abertura' ? cena.objetivo : cena.tarefas[etapa]));
+    turno.append(previa);
     if (etapa === 'abertura') prepararEscuta(turno);
     prepararResposta(etapa);
     turno.append(resposta, botao('Pausar', async controle => {

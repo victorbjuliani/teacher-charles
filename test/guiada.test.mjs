@@ -2104,6 +2104,8 @@ test('cada etapa acontece na mesa, com quem fala no balão e a resposta depois d
   let balao = conferir(cena.papel, cena.escuta.pergunta, 'Ouvir o Charles', 'Devagar', 'Ver texto', 'Traduzir');
   assert.ok(turno().contains(tela.no('h2', 'Na sua vez')));
   assert.ok(turno().contains(tela.no('button', 'Pausar')));
+  assert.ok(tela.no('p', cena.objetivo));
+  assert.equal(tela.no('p', cena.tarefas.abertura), undefined);
   assert.equal(tela.no('h2', 'Sua vez'), undefined);
   await tela.tocar();
   const alternativas = tela.no('button', 'Janela no fundo').parent;
@@ -2118,7 +2120,11 @@ test('cada etapa acontece na mesa, com quem fala no balão e a resposta depois d
   assert.equal(tela.no('h2', 'Na sua vez'), undefined);
   await confirmarFalaGuiada(tela, 'abertura');
   conferir(cena.papel, 'Mudança de planos', 'Ouvir');
+  assert.ok(turno().contains(tela.no('h2', 'Na sua vez')));
+  assert.ok(tela.no('p', cena.tarefas.virada));
+  assert.equal(tela.no('h2', 'Sua vez'), undefined);
   await tela.tocar('Ouvir');
+  assert.equal(tela.no('h2', 'Na sua vez'), undefined);
   await confirmarFalaGuiada(tela, 'virada');
   conferir(cena.papel, 'Confirme o combinado');
   await tela.tocar('Ouvir');

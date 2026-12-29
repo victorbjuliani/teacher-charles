@@ -507,6 +507,7 @@ test('ensaio é opcional, o áudio local para sem perder foco e pode ser repetid
   botao.click();
   const parou = tela.botao('Parar de ouvir');
   assert.equal(parou, botao);
+  assert.equal(botao.filhos[0].tagName, 'SVG', 'o ícone fica ao trocar o rótulo');
   parou.click();
   assert.equal(tela.audios.length, 1);
   assert.equal(tela.audios[0].pausas, 1);
@@ -569,6 +570,7 @@ test('pedido de microfone negado orienta e permite escrever; API ausente não pe
         assert.match(tela.status(), /navegador não permite gravar/);
         assert.equal(tela.permissoes, 0);
       }
+      assert.match(tela.botao('Prefiro escrever').className, /\bvoz-escrever\b/);
       await tela.clicar('Prefiro escrever');
       assert.deepEqual(eventos, [['escrever']]);
       assert.deepEqual(tela.pedidos, []);

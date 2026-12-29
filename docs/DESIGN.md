@@ -6,6 +6,8 @@ Use o conjunto `.mesa`, `.cena` e `.balao` para as falas que abrem a conversa. N
 
 Em janela de até 30rem de altura, como o celular deitado, a cena empilhada vira uma faixa na altura dos olhos, sem a ponta do balão, para o título e a primeira ação subirem. Com as duas colunas, o balão sobe e a cena continua inteira.
 
+Na conversa, o balão traz quem fala, a pergunta, a onda e os dois ritmos de escuta. A frase em inglês continua oculta até a pessoa pedir o texto. As alternativas e a vez de responder vêm depois do xadrez. A onda é decorativa e só se move enquanto o Charles fala. Ao gravar, a parada em vermelho ganha espaço. No celular, um retrato pequeno substitui a cena durante a gravação e a escrita. A dica de fala abre a partir do resultado, com o trecho em destaque no balão e o ensaio depois do xadrez.
+
 Fraunces dá forma aos títulos curtos. Nunito fica com a leitura e as ações. Sobre o papel creme, use tinta escura, verde profundo para a ação principal e menta para as alternativas. Reserve o botão vermelho para parar a gravação. Nas boas-vindas, o teste de som também aparece em verde, porque é o primeiro passo. Nos Ajustes ele fica em menta e o verde vai para salvar. Acompanhe os ícones com rótulos e dê nome aos controles com ícone sozinho.
 
 No catálogo, a área aberta pelo objeto do plano recebe o foco e um fundo menta. O contorno ferrugem fica para quem chega pelo teclado. A tela de cada habilidade repete o objeto da área ao lado do título.
