@@ -342,7 +342,7 @@ test('silêncio, ruído e transcrição fora do contrato devolvem 422 sem aprove
   for (const semTexto of [
     '', ' \n ', '…', '\u200b', undefined, null, 19, 'a'.repeat(2401),
     '[inaudível]', '[ruído]', '[noise]', '[inaudible]', '(silêncio)',
-    '[background  noise]', '(sem\tfala)', '[ruído\nde fundo]',
+    '[background  noise]', '(sem\tfala)', '[ruído\nde fundo]', '[ruído  de\t\tfundo]',
     '[background\u00a0noise]', '[ruído\u0001de fundo]', '(sem\u200bfala)',
     '… [ Background Noise ] (SEM FALA) [unintelligible]! (ruído de fundo)',
     '[silence] (no speech) [música] (ininteligível) [music]',
