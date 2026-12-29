@@ -16,12 +16,11 @@ function botao(pai, texto, classe, agir) {
   return no;
 }
 
-function pagina(ctx, nome, descricao) {
+function pagina(ctx, nome) {
   const tela = ctx.raiz.ownerDocument.createElement('section');
   tela.className = 'perfil-pagina';
   const titulo = elemento(tela, 'h1', nome);
   titulo.tabIndex = -1;
-  elemento(tela, 'p', descricao);
   function montar() {
     ctx.raiz.replaceChildren(tela);
     titulo.focus();
@@ -50,7 +49,7 @@ function catalogoDeAudio(cenas, legadas = []) {
 const chaveDaFrase = ({ id, en, pt, origem }) => JSON.stringify([id, en, pt, origem]);
 
 export function frases(ctx) {
-  const { tela, titulo, montar } = pagina(ctx, 'Minhas frases', 'Ouça suas frases ou use uma delas em outra conversa.');
+  const { tela, titulo, montar } = pagina(ctx, 'Minhas frases');
   const doc = tela.ownerDocument;
   const controle = new AbortController();
   const { signal } = controle;
@@ -275,8 +274,7 @@ function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
 }
 
 export function progresso(ctx) {
-  const { tela, titulo, montar } = pagina(ctx, 'Meu progresso',
-    'Veja o que você entendeu na escuta e o que conseguiu comunicar na conversa.');
+  const { tela, titulo, montar } = pagina(ctx, 'Meu progresso');
   const cards = elemento(tela, 'div', '', 'perfil-lista');
   const vazio = elemento(cards, 'p', 'Quando concluir uma conversa do plano, você poderá acompanhar sua prática aqui.', 'papel');
   const secoes = ctx.habilidades.map(habilidade => {
@@ -313,16 +311,16 @@ export function progresso(ctx) {
 }
 
 export function ajuda(ctx) {
-  const telaAjuda = pagina(ctx, 'Ajuda', 'Você pode praticar no seu ritmo e pedir apoio quando precisar.');
+  const telaAjuda = pagina(ctx, 'Ajuda');
   const { tela } = telaAjuda;
   const guias = elemento(tela, 'div', '', 'perfil-lista');
   for (const [titulo, texto] of [
-    ['Ouvir e repetir', 'Toque em “Ouvir” para escutar. Toque em “Devagar” para ouvir mais devagar. Se preferir, reveja o texto ou abra a tradução.'],
-    ['Falar ou escrever', `Grave para ensaiar em voz alta ou pedir uma transcrição. ${avisoClareza} Confira o texto antes de usar. Você também pode escolher “Escrever”.`],
-    ['Pedir apoio', 'Use a pista quando precisar de uma ideia. Se quiser ver como responder, abra o exemplo. Você pode repetir a conversa.'],
+    ['Ouvir e repetir', 'Use “Devagar” para escutar com mais calma. Você também pode ler a fala ou abrir a tradução.'],
+    ['Falar ou escrever', `Você pode se ouvir no aparelho ou pedir uma transcrição. Confira o texto antes de usar. Para digitar na conversa guiada, toque em “Escrever”. ${avisoClareza}`],
+    ['Pedir apoio', 'Abra “Ver pista” para ter uma ideia. Em “Ver exemplo de resposta”, você pode ouvir uma resposta e praticar.'],
     ['Guardar uma frase', 'Toque em “Guardar frase” durante a conversa. Em “Frases”, você pode ouvir o que guardou ou usar a frase em outra conversa.']
   ]) {
-    const bloco = elemento(guias, 'section', '', 'papel perfil-bloco');
+    const bloco = elemento(guias, 'section', '', 'perfil-bloco');
     elemento(bloco, 'h2', titulo);
     elemento(bloco, 'p', texto);
   }

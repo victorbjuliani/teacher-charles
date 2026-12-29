@@ -38,7 +38,9 @@
 .charles-app #app > section[class=""] { padding-block: .6rem; }
 .charles-app #app > section[class=""] > .papel { margin-top: .75rem; }
 .charles-app .pratica { padding-inline: min(4vw, 1.5rem); padding-block: 1rem; }
-.charles-app .pratica > div:has(> h2) > p { margin-block: .75rem; }
+.charles-app .pratica-orador { margin-top: .75rem; color: var(--rust); font-weight: 800; }
+.charles-app .pratica-orador + p { margin: .25rem 0 .65rem; }
+.charles-app .pratica-editor { margin-block: .75rem; }
 .charles-app .pratica textarea { max-block-size: 50svh; padding: .5em; }
 .charles-app .pratica-editor > label {
   display: block;
@@ -51,18 +53,35 @@
 }
 .charles-app .pratica-editor > :is(label, details),
 .charles-app .pratica-editor .voz,
+.charles-app .pratica-envio,
 .charles-app .pratica-alternativas { margin-block-start: .65rem; }
 .charles-app .pratica-alternativas > p { flex-basis: 100%; }
 .charles-app :is(.pratica, .guiada) textarea { margin-bottom: .65rem; }
 .charles-app .guiada-turno .voz { margin-block: .65rem; }
-.charles-app .pratica-voz-secundaria .principal:not(.voz-parar),
-.charles-app .guiada-turno:has(> div > div:not([hidden]) > label > textarea) .voz .principal:not(.voz-parar) {
+.charles-app .pratica-voz-secundaria .voz:not(.voz-ativa) .principal,
+.charles-app .guiada-turno:has(.guiada-escrita:not([hidden])) .voz:not(.voz-ativa) .principal,
+.charles-app .pratica:has(.pratica-aviso > p) .pratica-alternativas .principal {
   background: var(--mint);
   color: var(--ink);
   box-shadow: none;
 }
+.charles-app .pratica-editor:has(.voz-ativa) > :is(label, .pratica-envio, details) { display: none; }
+.charles-app .pratica-aviso dl {
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+  gap: .3rem .65rem;
+  margin-block: .4rem .75rem;
+}
+.charles-app .pratica-aviso dt { font-weight: 800; }
+.charles-app .pratica-aviso dd { margin: 0; }
 @media (max-width: 51rem) {
+  .charles-app .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
   .charles-app .navegacao { display: contents; }
-  .charles-app .brand { margin-inline-end: auto; }
-  .charles-app .navegacao nav { order: 1; justify-content: space-around; width: 100%; }
+  .charles-app .brand img { max-inline-size: 25%; }
+  .charles-app .navegacao nav {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .charles-app .navegacao nav button { padding-inline: .2rem; }
 }

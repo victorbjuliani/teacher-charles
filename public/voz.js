@@ -142,6 +142,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   }
 
   function mostrar(mensagem, elementos, foco = elementos.find(el => el.tagName === 'BUTTON')) {
+    painel.className = vez ? 'voz voz-ativa' : 'voz';
     corpo.replaceChildren(...elementos);
     status.textContent = mensagem;
     foco?.focus();
@@ -271,11 +272,12 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       aoEnsaio();
     }, 'apoio')] : [];
     let estado = 'Gravação pronta.';
-    const controles = [ouvir, regravar(), descartar('Descartar'), ...ensaio];
+    const gravacaoLocal = criar('div');
+    gravacaoLocal.className = 'voz-atalhos';
+    gravacaoLocal.append(regravar(), descartar('Descartar'), ...ensaio);
+    const controles = [ouvir, gravacaoLocal];
     if (!somenteEnsaio) {
       estado = chave ? 'Já houve uma tentativa de envio deste áudio.' : 'A gravação está só neste aparelho.';
-      controles.unshift(criar('h2', 'Quer se ouvir?'));
-      controles.push(criar('h3', 'Responder ao Charles'));
       if (podeTranscrever) controles.push(botao('Ver como transcrever', () => transcrever(), 'apoio'));
       controles.push(...escrever());
     }
@@ -429,7 +431,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       controle.remove();
       resposta.focus();
     }, 'apoio');
-    const confirmar = botao(copiarTexto ? 'Usar este texto' : 'Enviar resposta', () => {
+    const confirmar = botao(copiarTexto ? 'Usar este texto' : 'Confirmar resposta', () => {
       const frase = resposta.value.trim();
       if (!frase) return;
       inicio();
@@ -446,11 +448,13 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       editada = true;
       confirmar.disabled = !resposta.value.trim();
     };
-    const aviso = avisoTexto ? [criar('p', avisoTexto)] : [];
-    mostrar('Confira o texto antes de responder ao Charles.', [
-      criar('h2', 'Foi isso que você disse?'), ...observacoes, campo, editar, regravar(),
-      ...aviso, confirmar, descartar(), ...escrever()
+    const ajustes = criar('div');
+    ajustes.className = 'voz-atalhos';
+    ajustes.append(editar, regravar());
+    mostrar(avisoTexto || 'Confira o texto antes de confirmar sua resposta.', [
+      ...observacoes, campo, confirmar, ajustes, descartar(), ...escrever()
     ], resposta);
+    resposta.scrollIntoView?.({ block: 'center' });
   }
 
   function desmontar() {

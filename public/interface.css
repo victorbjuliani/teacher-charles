@@ -123,9 +123,7 @@ body.charles-app {
   margin: 0 auto .625rem;
   padding: .7em;
   text-align: start;
-  background: var(--milk, #fffdf8);
-  border: 1px solid var(--line, #dfd7cb);
-  box-shadow: 0 3px 0 #76522312;
+  color: var(--green);
 }
 .charles-app .plano-progresso strong {
   display: block;
@@ -159,7 +157,7 @@ body.charles-app {
 }
 .charles-app .plano-grupos,
 .charles-app .plano-catalogo > .plano-lista { margin-top: 1.25rem; }
-.charles-app .plano-grupo { padding: .85rem; }
+.charles-app .plano-grupo { padding: .6rem 0; border-top: 1px solid var(--line); }
 .charles-app .plano-grupo h2 { display: flex; align-items: center; gap: .65rem; }
 .charles-app .plano-lista { list-style: none; padding: 0; }
 .charles-app .plano-lista li + li { border-top: 1px solid var(--line, #dfd7cb); }

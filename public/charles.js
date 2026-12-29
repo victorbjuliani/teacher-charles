@@ -40,8 +40,9 @@ const ciclo = criarCiclo({
   exibir({ liberada, expirada, erro: falha, aviso: texto, recuperando, rota }) {
     raiz.hidden = toolbar.hidden = !liberada;
     if (!liberada) menu.open = false;
-    erro.textContent = falha?.mensagem ?? '';
-    aviso.textContent = texto;
+    const falhaAoGuardar = falha?.mensagem === 'Ainda não foi salvo.' && texto === 'A frase ainda não foi guardada.';
+    erro.textContent = falhaAoGuardar ? texto : falha?.mensagem ?? '';
+    aviso.textContent = falhaAoGuardar ? '' : texto;
     estado.textContent = expirada ? 'Sua sessão terminou.' : !liberada && !falha ? 'Aguarde um instante…' : '';
     retry.hidden = !falha?.repetivel;
     retry.disabled = recuperando;

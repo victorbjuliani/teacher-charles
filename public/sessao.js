@@ -235,9 +235,9 @@ export function montarConta(container, sessao, avisar) {
   titulo.tabIndex = -1;
   const dados = elemento(tela, 'section', '', 'papel');
   elemento(dados, 'h2', 'Meus dados');
-  elemento(dados, 'p', 'Você pode baixar as preferências, o progresso, as práticas pausadas, as frases e o tema guardado na sua conta.');
+  elemento(dados, 'p', 'Baixe suas preferências, seu progresso, as práticas pausadas, as frases e o tema guardado na conta.');
   const acoes = elemento(dados, 'div', '', 'acoes');
-  botao(acoes, 'Baixar meus dados', 'apoio', async () => {
+  botao(acoes, 'Baixar meus dados', 'principal', async () => {
     if (!vigente() || !await sessao.conferir() || !vigente()) return;
     const url = URL.createObjectURL(new Blob([sessao.exportar()], { type: 'application/json' }));
     const link = elemento(tela, 'a');
@@ -251,17 +251,20 @@ export function montarConta(container, sessao, avisar) {
   confirmacao.hidden = true;
   const excluir = botao(acoes, 'Apagar meus dados', 'simples', () => {
     confirmacao.hidden = false;
+    acoes.hidden = true;
     cancelar.focus();
   });
   elemento(confirmacao, 'p', 'Isso apaga as preferências, o progresso, as práticas pausadas, as frases, o tema e os registros importados da conta. Você vai começar com a conta vazia.');
   const escolhas = elemento(confirmacao, 'div', '', 'acoes');
   const cancelar = botao(escolhas, 'Cancelar', 'apoio', () => {
     confirmacao.hidden = true;
+    acoes.hidden = false;
     excluir.focus();
   });
   const confirmar = botao(escolhas, 'Apagar da conta', 'principal', async () => {
     if (!vigente() || confirmacao.hidden) return;
     confirmacao.hidden = true;
+    acoes.hidden = false;
     excluir.disabled = true;
     if (await sessao.apagar() && tela.isConnected) avisar('Dados apagados da conta.');
   });
@@ -269,7 +272,7 @@ export function montarConta(container, sessao, avisar) {
   elemento(privacidade, 'h2', 'Áudio e conversas');
   elemento(privacidade, 'p', 'O ensaio de voz fica neste aparelho. Quando você pede uma transcrição, a OpenAI recebe o trecho de áudio. Na prática livre, a Anthropic recebe o texto confirmado e o contexto da rodada.');
   elemento(privacidade, 'p', avisoClareza);
-  elemento(privacidade, 'p', 'Você decide a cada envio. Pode cancelar e continuar com as atividades guiadas. Áudios, transcrições e conversas completas ficam fora do histórico da conta.');
+  elemento(privacidade, 'p', 'Você pode cancelar o envio e seguir com as atividades guiadas. Áudios, transcrições e conversas completas ficam fora do histórico da conta.');
 
   if (sessao.podeReverLegado) {
     const anterior = elemento(tela, 'section', '', 'papel');
