@@ -1,6 +1,7 @@
 const educado = '(?:please|yes|yeah|sure|okay|ok|thanks|thank you)';
 const inicio = new RegExp(`^(?:${educado} )+`);
 const fim = new RegExp(`(?: ${educado})+$`);
+const fimDaProposta = new RegExp(`[.!?;][, ]*${educado}(?:[.!?;, ]+${educado})*[.!?;, ]*$`);
 const estrategiaDeEscuta = [
   /^(?:i (?:don't|do not) understand )?(?:(?:could|can|would) you )?(?:repeat(?: (?:that|it|the (?:question|time|number)))?|say (?:that|it) again)$/,
   /^(?:(?:could|can|would) you )?(?:speak|say (?:that|it)) (?:(?:a bit |more )?slowly|(?:a bit )?slower)$/,
@@ -36,7 +37,6 @@ const propostasDaCena = new Map([
   ['fruta-feira', inteiro(`(?:no )?(?:(?:i (?:want|asked for|said|only wanted)|i(?:'d| would) like|i'll take|i'm paying for|(?:can|could) i have) )?${quantidadeProposta}`)],
   ['mesa-restaurante', inteiro(`(?:no )?(?:(?:i|we) have (?:a )?(?:reservation|booking) for |(?:a )?table for |(?:it's|we're) (?:for )?)?${quantidadeProposta}`)]
 ]);
-
 const normalizar = texto => texto.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'");
 const semPontuacao = (texto, pausas = /[;,]+|[.!](?=\s)/g) => texto.replace(/\b([ap])\.m\b\.?/g, '$1m')
   .replace(/[.!?,;\s]+$/, '').replace(pausas, ' ').replace(/\s+/g, ' ').trim();
@@ -44,20 +44,23 @@ const semCortesia = texto => texto.replace(inicio, '').replace(fim, '');
 
 function ultimaResposta(texto, solucao, propostaDaCena) {
   let inicio = 0;
+  let exigeDado = false;
   for (const marca of texto.matchAll(corrige)) {
-    // Pontuação interna separa enunciados. Uma vírgula pode ligar a quantidade à recusa ou à cortesia.
     const anterior = texto.slice(inicio, marca.index).trim();
     const proposta = semCortesia(semPontuacao(anterior, /,+/g));
-    const possivel = proposta.replace(/^(?:maybe|perhaps) /, '');
+    const revisada = semCortesia(semPontuacao(anterior.replace(fimDaProposta, ''), /,+/g));
+    const possivel = revisada.replace(/^(?:maybe|perhaps) /, '');
     const pausa = /^(?:actually|correction)$/.test(marca[1]) ? /[,;.!?]$/ : /[;.!?]$/;
     const explicita = marca[1] !== 'sorry' && pausa.test(anterior);
-    const novaProposta = /i\s+mean$/.test(marca[1]) && (proposta === 'wait' || solucao.test(proposta)
+    const novaProposta = /i\s+mean$/.test(marca[1]) && (revisada === 'wait' || solucao.test(revisada)
       || propostaCurta.test(possivel) || propostaDaCena?.test(possivel));
     const desculpa = marca[1] === 'sorry' && /[.!]$/.test(anterior) && !terminaEmPergunta.test(anterior)
       && propostaCurta.test(proposta);
-    if (!anterior || explicita || novaProposta || desculpa) inicio = marca.index + marca[0].length;
+    if (anterior && !explicita && !novaProposta && !desculpa) continue;
+    inicio = marca.index + marca[0].length;
+    exigeDado = desculpa || (novaProposta && fimDaProposta.test(anterior) && revisada !== 'wait') || (!anterior && exigeDado);
   }
-  return texto.slice(inicio);
+  return { resposta: texto.slice(inicio), exigeDado };
 }
 
 export function avaliar(cena, etapa, texto) {
@@ -66,7 +69,7 @@ export function avaliar(cena, etapa, texto) {
   if (!(regra instanceof RegExp) || typeof texto !== 'string') return { estado: 'esclarecer', feedback, estrategia: false, copia: false };
   const solucao = inteiro(regra.source);
   const tipo = cena.habilidade === 'combinar' ? 'combinar' : cena.id;
-  const resposta = ultimaResposta(normalizar(texto).trim(), solucao, propostasDaCena.get(tipo));
+  const { resposta, exigeDado } = ultimaResposta(normalizar(texto).trim(), solucao, propostasDaCena.get(tipo));
   const normalizada = semPontuacao(resposta);
   const dita = semCortesia(normalizada);
   const prefixo = /^(?:just to (?:check|confirm)|let me (?:check|confirm))(?::)? /;
@@ -77,19 +80,16 @@ export function avaliar(cena, etapa, texto) {
   if (estrategiaDeEscuta.some(pedido => pedido.test(dita))) {
     return { estado: 'repetir', feedback: 'Ouça essa parte de novo. Depois, responda quando quiser.', estrategia: true, copia };
   }
-
   const pergunta = terminaEmPergunta.test(resposta);
   const podePerguntar = etapa !== 'confirmacao' && perguntaDireta.test(conteudo);
-  const concordou = !pergunta && etapa !== 'confirmacao' && cena.oferta?.includes(etapa)
+  const concordou = !exigeDado && !pergunta && etapa !== 'confirmacao' && cena.oferta?.includes(etapa)
     && (aceiteOferta.test(conteudo) || aceiteBreve.test(normalizada) || (cena.encontro && conteudo === 'see you then'));
   if ((solucao.test(conteudo) && (!pergunta || podePerguntar)) || concordou) {
     return { estado: 'avancar', feedback: etapa === 'confirmacao' ? cena.desfecho : 'Certo. Vamos continuar.', estrategia: conferindo, copia };
   }
-
   const novaProposta = dita.replace(recusa, '');
   if (pedeAlternativa.some(pedido => pedido.test(novaProposta))) {
     return { estado: 'alternativa', feedback: `Você pediu outra opção. Ouça o que está disponível e tente de novo. ${cena.tarefas[etapa]}`, estrategia: true, copia };
   }
-
   return { estado: 'esclarecer', feedback, estrategia: conferindo && solucao.test(conteudo), copia };
 }
