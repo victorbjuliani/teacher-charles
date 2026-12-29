@@ -59,8 +59,9 @@ function iniciarAudio(estado, { etapa, token, lento }) {
   if (etapa !== estado.etapa || token == null) return estado;
   return {
     ...estado,
+    // A pausa pode ocorrer antes de o tocador informar o desfecho.
     ouviu: Math.min(Number.MAX_SAFE_INTEGER, estado.ouviu + Number(escutaAberta(estado))),
-    audio: { token, lento: lento === true, situacao: 'tocando' }
+    audio: { token, lento: lento === true, situacao: 'tocando', ouviuAntes: estado.ouviu }
   };
 }
 
@@ -69,7 +70,11 @@ function terminarAudio(estado, { token, resultado }) {
   if (audio?.situacao !== 'tocando' || audio.token !== token || !resultadosDeAudio.includes(resultado)) {
     return estado;
   }
-  const seguinte = { ...estado, audio: { ...audio, situacao: resultado } };
+  const seguinte = {
+    ...estado,
+    ouviu: resultado === 'falha' ? audio.ouviuAntes : estado.ouviu,
+    audio: { ...audio, situacao: resultado }
+  };
   if (!escutaAberta(estado)) return seguinte;
   if (resultado === 'completo') {
     let escuta = estado.escuta;
@@ -101,10 +106,15 @@ function escolherEscuta(estado, opcao) {
 }
 
 function pedirRepeticao(estado) {
+  const seguinte = { ...estado, estrategia: true };
+  if (!escutaAberta(estado)) return seguinte;
+
+  const { audio } = estado;
   return {
-    ...estado,
-    estrategia: true,
-    ouviu: escutaAberta(estado) ? Math.max(2, estado.ouviu) : estado.ouviu
+    ...seguinte,
+    ouviu: Math.max(2, estado.ouviu),
+    // O pedido continua valendo mesmo se a reprodução em curso falhar.
+    audio: audio?.situacao === 'tocando' ? { ...audio, ouviuAntes: Math.max(2, audio.ouviuAntes) } : audio
   };
 }
 

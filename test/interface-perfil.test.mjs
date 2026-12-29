@@ -747,10 +747,13 @@ test('histórico descreve gabarito sem áudio, falha de áudio e escuta recupera
   const falhou = tocar(inicio, 1, 'falha');
   const recuperou = tocar(falhou, 2, 'completo');
   const acertou = transitarGuiada(recuperou, { tipo: 'escuta', opcao: 0 });
+  const ouviuDuasVezes = tocar(tocar(inicio, 1, 'completo'), 2, 'completo');
+  const acertouAposRepetir = transitarGuiada(ouviuDuasVezes, { tipo: 'escuta', opcao: 0 });
   for (const [estado, mensagem] of [
     [gabarito, /A escuta ficou sem acerto confirmado.*Rever amanhã/],
     [falhou, /O áudio falhou nesta tentativa.*Sem revisão marcada/],
-    [acertou, /Entendeu depois de ouvir de novo.*Rever amanhã/]
+    [acertou, /Entendeu de primeira.*Rever em 3 dias/],
+    [acertouAposRepetir, /Entendeu depois de ouvir de novo.*Rever amanhã/]
   ]) {
     const final = transitarGuiada(estado, { tipo: 'encerrar', quando });
     const dados = registrarGuiada({}, final, { cenas: catalogo });
