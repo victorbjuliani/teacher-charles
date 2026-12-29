@@ -19,10 +19,21 @@ for (const inicio of ['', 'Yes, ']) {
   }
 
   for (const acao of ['pick up the key', 'collect it', 'collect the key']) {
-    for (const hora of ['three', '3']) {
+    for (const hora of ['three', '3', '3:00']) {
       const frase = `${inicio}I can ${acao} at ${hora}.`;
       test(`hotel aceita ${frase}`, () => verificar(hotel, 'virada', [frase], 'avancar'));
     }
+  }
+
+  const aceiteDaHora = `${inicio}3:00 works for me.`;
+  test(`hotel aceita ${aceiteDaHora}`, () => verificar(hotel, 'virada', [aceiteDaHora], 'avancar'));
+
+  for (const declaracao of [
+    'I can pick up the key at 3:15.', 'I can collect it at 4:00.', 'I can collect the key.',
+    '3:15 works for me.', '4:00 works for me.'
+  ]) {
+    const frase = `${inicio}${declaracao}`;
+    test(`hotel pede esclarecimento após ${frase}`, () => verificar(hotel, 'virada', [frase], 'esclarecer'));
   }
 }
 
@@ -77,9 +88,10 @@ test('perguntas, negativas e hipóteses mantêm a virada em aberto', () => {
 test('a confirmação final exige o dia e a hora do café ou a chave e a hora do hotel', () => {
   verificar(cafe, 'confirmacao', ['See you Friday at eleven.'], 'avancar');
   verificar(cafe, 'confirmacao', ['Yes.', 'See you Friday.', 'See you at eleven.'], 'esclarecer');
-  verificar(hotel, 'confirmacao', ["I'll pick up my key at three.", 'The key at 3.'], 'avancar');
+  verificar(hotel, 'confirmacao', ["I'll pick up my key at three.", "I'll collect the key at three.", 'The key at 3.'], 'avancar');
   verificar(hotel, 'confirmacao', [
     'Yes.', 'I can come back at three.', "I'll pick up the key.",
+    "I'll collect it at three.", "I'll collect at three.",
     "I'll pick up my key at two.", "I'll pick up my key at three?"
   ], 'esclarecer');
 });
