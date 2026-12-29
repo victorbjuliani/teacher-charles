@@ -1,12 +1,24 @@
 .charles-app .perfil-pagina {
   width: min(100%, 52rem);
   margin-inline: auto;
-  padding: 1.5rem clamp(1rem, 4vw, 2rem) 2rem;
+  padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem;
   overflow-wrap: anywhere;
 }
 
 .charles-app .perfil-pagina h1 {
   font-size: clamp(1.75em, 1.5em + 1vw, 2.35em);
+}
+
+.charles-app .perfil-pagina :is(h1, button) {
+  overflow-wrap: normal;
+}
+
+.charles-app .perfil-pagina button {
+  padding-inline: min(.75em, 4vw);
+}
+
+.charles-app .perfil-bloco {
+  padding-inline: clamp(12px, 4vw, 2rem);
 }
 
 .charles-app .perfil-pagina h1 + p {
