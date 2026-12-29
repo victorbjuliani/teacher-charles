@@ -488,7 +488,7 @@ test('pedido de desculpa mantém recusa e proposta contraditória em aberto', ()
       }
     }
   }
-  for (const [marcador, esperado] of [['Sorry', 'esclarecer'], ['Actually', 'avancar'], ['I mean', 'avancar']]) {
+  for (const [marcador, esperado] of [['Sorry', 'esclarecer'], ['Actually', 'esclarecer'], ['I mean', 'esclarecer']]) {
     const frase = `No. Ten. ${marcador}, that works for me.`;
     assert.equal(avaliar(cena('cafe'), 'virada', frase).estado, esperado, frase);
   }
@@ -642,7 +642,7 @@ test('Sorry seguido de anuência simples mantém o conflito da proposta', () => 
     ['cafe', 'virada', '10:30 a.m. Okay, I mean yes.', 'esclarecer'],
     ['cafe', 'virada', 'Half past ten. Okay, I mean eleven works for me.', 'avancar'],
     ['cafe', 'virada', 'Wait. Okay, I mean yes.', 'avancar'],
-    ['cafe', 'virada', 'Ten. I mean yes.', 'avancar'],
+    ['cafe', 'virada', 'Ten. I mean yes.', 'esclarecer'],
     ['cafe', 'virada', 'No. Okay. Actually, yes.', 'avancar'],
     ['cafe', 'virada', 'Ten. Okay. I mean yes.', 'esclarecer'],
     ['cafe', 'virada', 'Ten. Okay! I mean yes.', 'esclarecer'],
@@ -659,7 +659,7 @@ test('Sorry seguido de anuência simples mantém o conflito da proposta', () => 
     ['cafe', 'virada', '10:30 a.m. Sorry, could you repeat the time?', 'repetir'],
     ['cafe', 'virada', '10:30 a.m. Sorry, could we meet at twelve instead?', 'alternativa'],
     ['cafe', 'virada', '10:30 a.m. Sorry, actually, yes.', 'esclarecer'],
-    ['cafe', 'virada', '10:30 a.m. Sorry, twelve. Actually, yes.', 'avancar'],
+    ['cafe', 'virada', '10:30 a.m. Sorry, twelve. Actually, yes.', 'esclarecer'],
     ['cafe', 'virada', '10:30 a.m. Sorry, no. Ten. Sorry, yes.', 'esclarecer'],
     ['cafe', 'virada', 'No. Ten. Sorry, yes.', 'esclarecer'],
     ['cafe', 'virada', "I'm not sure. Sorry, eleven works for me.", 'esclarecer'],
@@ -669,6 +669,90 @@ test('Sorry seguido de anuência simples mantém o conflito da proposta', () => 
   ]) {
     assert.equal(avaliar(cena(id), etapa, texto).estado, esperado, `${id}/${etapa}: ${texto}`);
   }
+});
+
+test('anuência genérica conserva a comparação com o horário de cada oferta', () => {
+  const ofertas = [
+    ['cafe', 'abertura',
+      ['Friday at ten', 'At 10:00', 'Ten', 'On Friday', 'Friday morning', '10a.m.', '10 a.m.', 'Ten in the morning', '10:00 on Friday'],
+      ['Friday at eleven', 'Half past ten', 'Sunday at ten', 'On Sunday', 'Friday evening', '10 p.m.', '10pm', 'Ten at night', '10:01']],
+    ['cafe', 'virada',
+      ['Friday at eleven', 'At 11:00', 'At eleven', 'Eleven o’clock', 'At 11 in the morning on Friday', 'I can make it at eleven', 'Eleven o’clock in the morning', 'Eleven zero'],
+      ['Ten', 'Half past ten', '11:30', 'Thursday at eleven', 'At eleven in the evening', 'At eleven p.m.', 'Ten works for me', 'I can make it at ten', 'Quarter past ten', 'A quarter to eleven', 'Eleven fifteen', 'Eleven eighteen', 'Eleven twenty-five', 'Eleven oh five']],
+    ['visita-museu', 'virada',
+      ['Sunday at twelve thirty', '12:30', 'Half past twelve', 'Half past noon', 'Half past midday', '12.30', '12:30 pm', 'Half past twelve in the afternoon'],
+      ['Twelve', 'Noon', 'Midday', 'Half past midnight', '12:00', '12:30 a.m.', 'Sunday morning', 'Half past eleven', 'Half past twelve thirty', 'Saturday at twelve thirty']],
+    ['video-chamada', 'virada',
+      ['Tuesday at seven in the evening', 'At seven p.m.', '7 pm', '19:00', 'I can call at seven'],
+      ['Tuesday at six', 'Tuesday in the morning', 'At seven, Monday', 'At seven am', 'Seven in the morning', 'Half past seven', 'Monday at seven pm', 'I can call at eight', '19 p.m.']],
+    ['hotel', 'virada',
+      ['At three', '3:00', 'Three', '15:00', 'Three in the afternoon', "I'll come back at three"],
+      ['At four', 'Two thirty', '2:00', 'Half past three', '03:00 am', 'At three a.m.', 'Three in the evening', "I'll come back at four"]],
+    ['mesa-restaurante', 'virada',
+      ['At seven', '7:00', 'Seven in the evening', 'Seven at night', 'At 7 p.m.', '19:00'],
+      ['At eight', 'Half past eight', 'Seven thirty', 'At seven am', '07:00 in the morning', '20:00']]
+  ];
+  for (const [id, etapa, certas, erradas] of ofertas) {
+    const item = cena(id);
+    for (const hora of [...certas, ...erradas]) {
+      for (const marcador of ['Sorry,', 'Sorry, I mean', 'I mean', 'Okay, I mean',
+        'Sorry, actually,', 'Actually,', 'Correction:', 'Sorry, sorry,',
+        'Actually. Sorry,', 'Sorry; I mean', 'I mean! Sorry,', 'Sorry, Okay, I mean']) {
+        for (const aceite of ['yes.', 'that works for me.', 'okay.', 'I can make it.']) {
+          const texto = hora.replace(/\.$/, '') + '. ' + marcador + ' ' + aceite;
+          assert.equal(avaliar(item, etapa, texto).estado, certas.includes(hora) ? 'avancar' : 'esclarecer', texto);
+        }
+        const texto = hora.replace(/\.$/, '') + '. ' + marcador + ' could you repeat that?';
+        assert.equal(avaliar(item, etapa, texto).estado, 'repetir', texto);
+      }
+    }
+  }
+});
+
+test('só a correção explícita resolve um horário conflitante', () => {
+  const item = cena('cafe');
+  for (const [texto, esperado] of [
+    ['Half past ten. Sorry, I mean yes.', 'esclarecer'],
+    ['Friday at eleven. Sorry, I mean yes.', 'avancar'],
+    ['At eleven. Sorry, that works for me.', 'avancar'],
+    ['At eleven, sorry, yes.', 'avancar'],
+    ['At ten, sorry, yes.', 'esclarecer'],
+    ['At eleven? Sorry, yes.', 'esclarecer'],
+    ['At eleven. Actually? Sorry, yes.', 'esclarecer'],
+    ['At eleven. Okay. Sorry, yes.', 'avancar'],
+    ['At eleven. Actually. Sorry, yes.', 'avancar'],
+    ['At eleven. Actually! Sorry, yes.', 'avancar'],
+    ['At eleven. Actually; Sorry, yes.', 'avancar'],
+    ['Maybe at eleven. Sorry, yes.', 'esclarecer'],
+    ['No, at eleven. Sorry, yes.', 'esclarecer'],
+    ['No, at ten. Actually, yes.', 'esclarecer'],
+    ['Maybe at ten. Actually, yes.', 'esclarecer'],
+    ['Okay, at ten, thanks. Actually, yes.', 'esclarecer'],
+    ['I am not sure. At eleven. Sorry, yes.', 'esclarecer'],
+    ['At ten. Actually, at nine. Correction: yes.', 'esclarecer'],
+    ['At ten. At eleven. Actually, yes.', 'esclarecer'],
+    ['At ten! No! Actually, yes.', 'esclarecer'],
+    ['At ten? No? Actually, yes.', 'esclarecer'],
+    ['At ten; No; Actually, yes.', 'esclarecer'],
+    ['It was episode ten. Actually, yes.', 'avancar'],
+    ['At ten or eleven. Actually, yes.', 'esclarecer'],
+    ['At ten a.m. No. Actually, yes.', 'esclarecer'],
+    ['At eleven a.m. Okay. Actually, yes.', 'avancar'],
+    ['Friday at ten. Okay. Actually, yes.', 'esclarecer'],
+    ['At ten. Sorry, at nine. Actually, eleven works for me.', 'avancar'],
+    ['At ten. Sorry, I mean could you repeat the time?', 'repetir'],
+    ['At ten. Sorry, actually, could we meet at twelve instead?', 'alternativa'],
+    ['No. Actually, yes.', 'avancar'],
+    ['No. Sorry, yes.', 'esclarecer'],
+    ['Three apples. Sorry, yes.', 'esclarecer'],
+    ['At eleven. Please, I mean yes?', 'esclarecer']
+  ]) {
+    assert.equal(avaliar(item, 'virada', texto).estado, esperado, texto);
+  }
+  assert.equal(avaliar(cena('mesa-restaurante'), 'virada', 'At seven. Sorry, that works for me.').estado, 'avancar');
+  assert.equal(avaliar(cena('mesa-restaurante'), 'virada', 'At eight. Sorry, the table inside works for us.').estado, 'avancar');
+  assert.equal(avaliar(cena('mesa-restaurante'), 'virada', 'At eight. Sorry, that works for us.').estado, 'esclarecer');
+  assert.equal(avaliar(cena('video-chamada'), 'confirmacao', 'Tuesday at 7pm.').estado, 'esclarecer');
 });
 
 test('meridianos com e sem pontos preservam a pausa antes da autocorreção', () => {
