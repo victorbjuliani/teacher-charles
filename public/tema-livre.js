@@ -60,7 +60,7 @@ export function sugerirHabilidade({ tema, rascunho, ultimaResposta, atalho }) {
 }
 
 const paraConferir = 'Para conferir:';
-const ultimaFalaCitada = /(^|\n)Última fala: “[^\n]*”(?=\n|$)/u;
+const ultimaFalaCitada = /(^|\n)Agora: “[^\n]*”(?=\n|$)/u;
 const segFrases = new Intl.Segmenter('en', { granularity: 'sentence' });
 const segCaracteres = new Intl.Segmenter('pt', { granularity: 'grapheme' });
 
@@ -149,9 +149,9 @@ export function sugerirResumo({ contexto, falas, ultimaFala }) {
   const linhas = base ? [base] : [];
   const cabecalho = base.split('\n').includes(paraConferir) ? '' : paraConferir;
   const espaco = limiteTema - base.length - Number(Boolean(base));
-  const rotulo = 'Última fala: “';
+  const rotulo = 'Agora: “';
   // Abre espaço para a pergunta atual e preserva trechos anteriores caso a fala seja longa.
-  const reserva = pendencia ? Math.min(pendencia.length + rotulo.length + 1, 112) : 0;
+  const reserva = pendencia ? Math.min(pendencia.length + rotulo.length + 2, 112) : 0;
   const trechos = selecionarTrechos(transcricao, espaco - reserva - cabecalho.length);
 
   if (trechos.length) {
