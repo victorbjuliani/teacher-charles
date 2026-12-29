@@ -468,6 +468,7 @@ test('montagem mantém foco e a escuta anterior; ensaio nunca envia', async t =>
   await tela.clicar('Parar gravação');
   assert.equal(tela.trilhas[0].paradas, 1);
   assert.equal(tela.gravadores[0].paradas, 1);
+  assert.ok(tela.buscar('Quer se ouvir?', 'H2'));
   assert.ok(tela.doc.activeElement === tela.botao('Ouvir minha gravação'), 'foco esperado');
   assert.deepEqual(tela.pedidos, []);
   assert.deepEqual(fluxo.eventos, []);
@@ -1866,6 +1867,9 @@ test('clareza: gravador só de ensaio permite repetir, concluir e descartar sem 
   await tela.clicar('Gravar minha resposta');
   assert.equal(tela.buscar('Parar e escrever'), undefined);
   await tela.clicar('Parar gravação');
+  assert.ok(!tela.raiz.todos().some(el => /^H[1-6]$/.test(el.tagName)));
+  assert.equal(tela.status(), 'Gravação pronta.');
+  assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
   assert.equal(tela.buscar('Ver como transcrever'), undefined);
   assert.equal(tela.buscar('Prefiro escrever'), undefined);
   await tela.clicar('Ouvir minha gravação');

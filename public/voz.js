@@ -270,14 +270,16 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       inicio();
       aoEnsaio();
     }, 'apoio')] : [];
-    const privacidade = chave ? 'Já houve uma tentativa de envio deste áudio.' : 'A gravação está só neste aparelho.';
-    const controles = [criar('h2', 'Quer se ouvir?'), ouvir, regravar(), descartar('Descartar'), ...ensaio];
+    let estado = 'Gravação pronta.';
+    const controles = [ouvir, regravar(), descartar('Descartar'), ...ensaio];
     if (!somenteEnsaio) {
+      estado = chave ? 'Já houve uma tentativa de envio deste áudio.' : 'A gravação está só neste aparelho.';
+      controles.unshift(criar('h2', 'Quer se ouvir?'));
       controles.push(criar('h3', 'Responder ao Charles'));
       if (podeTranscrever) controles.push(botao('Ver como transcrever', () => transcrever(), 'apoio'));
       controles.push(...escrever());
     }
-    mostrar(mensagem || privacidade, controles);
+    mostrar(mensagem || estado, controles);
   }
 
   function expirar() {
