@@ -5,7 +5,7 @@
   padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem;
   overflow-wrap: anywhere;
 }
-.charles-app .perfil-pagina :is(h1, h2, button) { overflow-wrap: normal; }
+.charles-app .perfil-pagina :is(h1, h2:not(.perfil-ingles), button) { overflow-wrap: normal; }
 .charles-app .perfil-pagina button { padding-inline: min(.75em, 4vw); }
 /* A 200% em 320 px, “privacidade” só cabe inteira com este teto. */
 .charles-app .perfil-pagina h1 { font-size: min(17.5vw, clamp(1.75em, 1.5em + 1vw, 2.35em)); }

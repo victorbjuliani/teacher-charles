@@ -188,6 +188,7 @@ test('lista 128 frases, mantém texto literal e abre a prática livre com a fras
   assert.equal(pagina.visiveis('p').some(no => no.className === 'perfil-origem'), false);
   const ingles = pagina.encontrar('h2', longa.en);
   assert.equal(ingles.lang, 'en');
+  assert.equal(ingles.className, 'perfil-ingles');
   assert.equal(ingles.children.length, 0);
   assert.equal(pagina.encontrar('h2', 'Line 126').textContent, 'Line 126');
   const traducao = pagina.encontrar('p', longa.pt);
@@ -824,7 +825,7 @@ const estreita = '@container charles (max-width: 14rem)';
 const regrasDoCaderno = [
   ['', '.perfil-pagina', '--objeto: 4rem', 'width: min(100%, 52rem)', 'overflow-wrap: anywhere',
     'padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem'],
-  ['', '.perfil-pagina :is(h1, h2, button)', 'overflow-wrap: normal'],
+  ['', '.perfil-pagina :is(h1, h2:not(.perfil-ingles), button)', 'overflow-wrap: normal'],
   ['', '.perfil-pagina h1', 'font-size: min(17.5vw, clamp(1.75em, 1.5em + 1vw, 2.35em))'],
   ['', '.perfil-pagina button', 'padding-inline: min(.75em, 4vw)'],
   ['', '.perfil-pagina .object', 'width: var(--objeto)'],
