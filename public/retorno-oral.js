@@ -38,6 +38,7 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
   const { trecho, dica } = observacao;
   const mensagem = criar('p', '', 'erro retorno-oral__aviso');
   mensagem.setAttribute('role', 'status');
+  const rotuloParar = 'Parar trecho';
   const acoes = criar('div', '', 'retorno-oral__ritmos');
   acoes.setAttribute('role', 'group');
   acoes.setAttribute('aria-label', 'Escuta do trecho');
@@ -53,7 +54,7 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
 
   function parar() {
     if (!reproducao) return;
-    reproducao.controle.textContent = reproducao.rotulo;
+    reproducao.legenda.textContent = reproducao.rotulo;
     reproducao = null;
     ctx.pararAudio();
   }
@@ -86,8 +87,12 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
   }
 
   function botaoOuvir(rotulo, lento) {
-    const controle = criar('button', rotulo, 'apoio');
+    const controle = criar('button', '', 'apoio');
+    const legenda = criar('span', rotulo);
+    controle.append(legenda);
     controle.type = 'button';
+    controle.setAttribute('data-ouvir', rotulo);
+    controle.setAttribute('data-parar', rotuloParar);
     controle.onclick = async () => {
       if (vida.signal.aborted) return;
       if (bloquearEscuta('o trecho')) return;
@@ -95,12 +100,12 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
       parar();
       pararOutroAudio();
       mensagem.textContent = '';
-      const atual = reproducao = { controle, rotulo };
-      controle.textContent = 'Parar trecho';
+      const atual = reproducao = { controle, legenda, rotulo };
+      legenda.textContent = rotuloParar;
       const concluiu = await ctx.falar({ en: trecho }, lento).catch(() => false);
       if (reproducao !== atual) return;
       reproducao = null;
-      controle.textContent = rotulo;
+      legenda.textContent = rotulo;
       if (!concluiu) mensagem.textContent = 'O áudio do trecho não tocou. Você pode ler a dica.';
     };
     return controle;

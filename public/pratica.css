@@ -57,6 +57,24 @@ section.retorno-oral .retorno-oral__dica {
   gap: .5rem;
   max-inline-size: 100%;
 }
+.retorno-oral__ritmos > button {
+  display: grid;
+  place-items: center;
+}
+.retorno-oral__ritmos > button > span,
+.retorno-oral__ritmos > button::before,
+.retorno-oral__ritmos > button::after {
+  grid-area: 1 / 1;
+}
+/* Os dois rótulos ocupam a mesma célula para reservar espaço nos dois estados. */
+.retorno-oral__ritmos > button::before {
+  content: attr(data-ouvir) / "";
+  visibility: hidden;
+}
+.retorno-oral__ritmos > button::after {
+  content: attr(data-parar) / "";
+  visibility: hidden;
+}
 .retorno-oral :is(button, summary) {
   min-block-size: 44px;
   min-inline-size: 44px;
