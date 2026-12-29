@@ -47,7 +47,7 @@ async function prepararPronuncia(request, { chave, modelo }) {
 }
 
 function extrairPronuncia(dados) {
-  if (dados?.status !== 'completed' || !Array.isArray(dados.output)) throw new Error();
+  if (dados?.status !== 'completed') throw new Error();
   const mensagens = dados.output.filter(item => item?.type !== 'reasoning');
   const [mensagem] = mensagens;
   if (mensagens.length !== 1 || mensagem.type !== 'message' ||
