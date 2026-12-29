@@ -362,7 +362,8 @@ test('anotações de ruído são descartadas e a fala útil permanece', async t 
     ['Pedi room[NoIsE]thirteen.', 'Pedi room thirteen.'],
     ['[ruído] 13 [inaudible]', '13'],
     ['Silêncio, por favor.', 'Silêncio, por favor.'],
-    ['They said (noise complaint) [room thirteen].', 'They said (noise complaint) [room thirteen].']
+    ['They said (noise complaint) [room thirteen].', 'They said (noise complaint) [room thirteen].'],
+    ['They called it (traffic noise).', 'They called it (traffic noise).']
   ]) {
     chamadas.mock.mockImplementationOnce(async () => resultado({
       ...dadosClaros, tipo: 'dica', texto: transcrito, trecho: '[NoIsE]', dica: 'Pratique o som final.'
