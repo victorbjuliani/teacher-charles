@@ -1526,3 +1526,82 @@ test('a indicação de ocupação agora vale dentro da oração que a contém', 
     assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, esperado, fala);
   }
 });
+
+test('o pedido conserva a chave do quarto entre os objetos coordenados', () => {
+  for (const [anterior, esperado] of [
+    ['Can I get the key for the luggage locker and the room key?', 'esclarecer'],
+    ["I can't pick up the key for the locker or the room key.", 'esclarecer'],
+    ['Can I collect a key for my locker and my hotel key?', 'esclarecer'],
+    ['Can I get a key for the locker and a key for my room?', 'esclarecer'],
+    ['Can I get a key for a storage locker and a key for my suitcase locker or my room keys?', 'esclarecer'],
+    ['Can I get the key for a locker, and the room key?', 'esclarecer'],
+    ['Can I get a key for a locker, a key for the storage locker, and my room key?', 'esclarecer'],
+    ['Can I get a key for my storage locker and a key for the luggage locker?', 'avancar'],
+    ['Can I get the key for the luggage locker and leave my bag here?', 'avancar'],
+    ['Can I get a key for the locker and ask how to reach my room?', 'avancar'],
+    ['Can I get a key for my room with my luggage?', 'esclarecer']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('o balcão pode ter complemento de localização ou de público', () => {
+  for (const [pergunta, esperado] of [
+    ['Is the front desk on the ground floor near the entrance?', 'avancar'],
+    ['Is the front desk on the ground floor near the exit?', 'avancar'],
+    ['Is the front desk on the ground floor by the lobby?', 'avancar'],
+    ['Is the front desk on the ground floor next to the main entrance?', 'avancar'],
+    ['Is reception open to guests?', 'avancar'],
+    ['Is the hotel reception open to hotel guests here?', 'avancar'],
+    ['Is reception open to visitors?', 'avancar'],
+    ['Is reception open to the public?', 'avancar'],
+    ['Is reception open to guests then?', 'esclarecer'],
+    ['Is reception open to guests for key collection?', 'esclarecer'],
+    ['Is the front desk on the ground floor near the entrance then?', 'esclarecer'],
+    ['Is the front desk on the ground floor near the entrance for key pickup?', 'esclarecer'],
+    ['Is the front desk expecting me near the entrance?', 'esclarecer']
+  ]) {
+    const fala = `${pergunta} Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('o dia de um evento que a pessoa está preparando não data a ocupação atual', () => {
+  for (const [anterior, esperado] of [
+    ["I'm busy planning my Friday party right now.", 'avancar'],
+    ["I'm busy planning our Thursday dinner right now.", 'avancar'],
+    ['We are busy organizing the Saturday party at the moment.', 'avancar'],
+    ["We're busy organizing the Saturday party now.", 'avancar'],
+    ['I am busy planning my Thursday party right now.', 'avancar'],
+    ["I'm planning my Thursday party.", 'esclarecer'],
+    ["I'm busy preparing a Tuesday lesson now.", 'avancar'],
+    ["I'm busy planning my Friday party.", 'esclarecer'],
+    ["I'm busy planning my Thursday right now.", 'esclarecer'],
+    ["I'm busy planning my Thursday now.", 'esclarecer'],
+    ["I'm busy planning my Thursday at the moment.", 'esclarecer'],
+    ["I'm busy planning my Thursday on my phone right now.", 'esclarecer'],
+    ["I'm busy planning my Thursday in my room right now.", 'esclarecer'],
+    ["I'm busy planning my Thursday and booking tickets right now.", 'esclarecer'],
+    ["I'm busy planning my Thursday but booking tickets right now.", 'esclarecer'],
+    ["I'm busy planning my Thursday or booking tickets right now.", 'esclarecer'],
+    ["I'm busy arranging my Friday morning right now.", 'esclarecer'],
+    ["I'm busy arranging Thursday baking lessons right now.", 'esclarecer'],
+    ["I'm busy arranging my Thursday 11 right now.", 'esclarecer'],
+    ["I'm busy planning my Friday party all day Friday.", 'esclarecer'],
+    ["I'm busy planning my Thursday party on Friday right now.", 'esclarecer'],
+    ["I'm busy working Friday morning right now.", 'esclarecer'],
+    ["I'm busy working all day Friday and cleaning right now.", 'esclarecer'],
+    ["I'm busy planning my Friday party, and our Thursday plans are uncertain.", 'esclarecer']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('o modificador de dia pode vir depois de um artigo ou possessivo', () => {
+  for (const determinante of ['a', 'the', 'my', 'your', 'our', 'his', 'her', 'their']) {
+    const fala = `I'm busy planning ${determinante} Thursday party right now. Actually, yes.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, 'avancar', fala);
+  }
+});

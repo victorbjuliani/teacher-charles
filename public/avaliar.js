@@ -43,17 +43,18 @@ const propostasDaCena = new Map([
   ['mesa-restaurante', inteiro(`(?:no )?(?:(?:i|we) have (?:a )?(?:reservation|booking) for |(?:a )?table for |(?:it's|we're) (?:for )?)?${quantidadeProposta}`)]
 ]);
 const numero = `(?:[0-9]+|${minutosFalados})`;
-const numeroRotulado = new RegExp(`\\b(?:(?:chapter|episode|page|platform|room|table|floor) ${numero}|(?<!\\bat (?:exactly |about |around )?)${numero} (?:of us|of them|people|guests?|friends?|bags?|suitcases?|tickets?|pounds?|dollars?|euros?|keys?|apples?|questions?))\\b`, 'g');
+const dadosRotulados = new RegExp(String.raw`\b(?:(?:chapter|episode|page|platform|room|table|floor) ${numero}|(?<!\bat (?:exactly |about |around )?)${numero} (?:of us|of them|people|guests?|friends?|bags?|suitcases?|tickets?|pounds?|dollars?|euros?|keys?|apples?|questions?))\b|(?<=\b(?:i(?:'m| am)|we(?:'re| are)) busy [a-z]+ing (?:a|the|my|your|our|his|her|their) )${dia} (?=(?!(?:${parteDoDia}|right|now|at|on|in|and|but|or)\b)[a-z-]+\b)`, 'g');
 const relativa = new RegExp(String.raw`\b(?:(?:this|next|last|following|previous|same|other|another|different) (?:day|weekday|week|weekend|month|year|date|slot|appointment|arrangement|${dia}|${parteDoDia})|yesterday|today|tomorrow|tonight|dawn|dusk|earlier|later|time|minutes?|hours?|(?:day|week|month|year) (?:before|after)|(?:at|around) (?:breakfast|lunch|dinner))\b|\b(?:before|after|until|during|past) (?:work|school|classes?|breakfast|lunch|dinner|my |the )`);
 const condicao = '(?:if|unless|provided|as long as)';
 const restricao = new RegExp(`\\b(?:(?:available|free|meet|call|return|come back|be there)(?: at ${camposDaHora})?(?: only)?|only) (?:before|after|until|once|when|whenever|${condicao})\\b|\\b${horario},? ${condicao}\\b`);
 const incerta = /(?:^|[,;]\s*)(?:no|maybe|perhaps)\b|\b(?:not sure|unsure|ish|possibly|probably|i (?:(?:(?:don't|do not) )?think|thought|guess)|(?:can't|cannot|won't|not|never) (?:meet|call|go|come|return|make it|do that|be there|be free)|(?:doesn't|does not|won't) work)\b/;
 const retratacaoDireta = new RegExp(String.raw`^no(?:[,\s]+i can't make it)?(?:\s+(?:thanks|thank you))?[,.!;]\s*(?:${educado}[,.!;\s]+)*(?:actually|correction)[,:\s]*$`);
 const chave = '(?:(?:the|my|your|our) )?(?:(?!and |or |to |with |for |from )[a-z-]+ ){0,3}keys?';
-const acaoDaOferta = new RegExp(String.raw`(?<!\b(?:the|an?|my|your|our|their) )\b(?:meet|talk|speak|attend|make it|do that|be there|get (?:there|back)|(?:come|go|arrive)(?! (?:to|at) (?:the )?(?:lifts?|elevators?|lockers?|parking)\b)|(?:video call|(?<!\bvideo )call)(?! (?:reception|the front desk)\b)|return(?! ${chave}\b)|pick(?:ing)? ${chave} up|(?:pick(?:ing)? up|collect(?:ing)?|get(?:ting)?) ${chave}\b(?! for (?:the |a |my |your )?(?:(?:luggage|storage|suitcase) )?lockers?\b)|${chave} (?:pickup|collection)|check in|(?:join|take|get on) (?:the |our )?(?:video )?call|take (?:the |a )?table)\b`);
+const destinoArmario = String.raw` for (?:the |a |my |your )?(?:(?:luggage|storage|suitcase) )?lockers?\b`;
+const acaoDaOferta = new RegExp(String.raw`(?<!\b(?:the|an?|my|your|our|their) )\b(?:meet|talk|speak|attend|make it|do that|be there|get (?:there|back)|(?:come|go|arrive)(?! (?:to|at) (?:the )?(?:lifts?|elevators?|lockers?|parking)\b)|(?:video call|(?<!\bvideo )call)(?! (?:reception|the front desk)\b)|return(?! ${chave}\b)|pick(?:ing)? ${chave} up|(?:pick(?:ing)? up|collect(?:ing)?|get(?:ting)?) (?:(?=(?<chaveDoArmario>${chave}\b${destinoArmario}))\k<chaveDoArmario>(?:,? (?:and|or) |, ))*${chave}\b(?!${destinoArmario})|${chave} (?:pickup|collection)|check in|(?:join|take|get on) (?:the |our )?(?:video )?call|take (?:the |a )?table)\b`);
 const auxiliar = '(?:am|are|is|was|were|can|could|may|must|should|would|will|do|does|did|has|have|had)';
 const pendencia = new RegExp(String.raw`\b(?:unavailable|(?:i(?:'m| am)|we(?:'re| are)) busy(?!(?: [a-z]+ing(?: (?:(?!\b(?:then|at ${camposDaHora}|(?<!for )${dia}|(?:and|but|or) (?:[a-z]+ ){0,2}[a-z]+(?: ${auxiliar}|'(?:m|s|re|ll|ve|d)))\b)[^,.!?;])+?)?)? (?:(?:right )?now|at the moment)(?=[.!?,;]|$))|(?:doesn't|does not|won't) work|(?:(?:cannot|can't|couldn't|wouldn't|won't|not|never|unable to|not able to) (?:be (?:able to )?|going to )?|(?:don't|do not) (?:want|plan) to )(?:${acaoDaOferta.source}|(?:be )?(?:free|available))|reschedul(?:e|ing)|postpon(?:e|ing)|(?:cancel|change|move|rearrange|rebook) (?:it|that|the (?:booking|reservation|call|meeting|appointment|time)))\b`);
-const assuntoParalelo = new RegExp(String.raw`^\s*(?:${condicao}\b[^,.!?;]*,\s*)?(?:(?:when )?is|when does) (?:the )?(?:hotel )?(?:reception|front desk) (?:open|closed?|on the [a-z]+ floor)(?: (?:here|(?:right )?now))?[.!?,;\s]*$|(?<!^\s*${condicao}\b[^,.!?;]*)\b(?:bags?|luggage|baggage|suitcases?|lifts?|elevators?|lockers?|parking|call (?:reception|the front desk)|(?:return|leave|drop off) ${chave}|price|costs?|charge|fee)\b`);
+const assuntoParalelo = new RegExp(String.raw`^\s*(?:${condicao}\b[^,.!?;]*,\s*)?(?:(?:when )?is|when does) (?:the )?(?:hotel )?(?:reception|front desk) (?:open(?: to (?:(?:hotel )?guests|visitors|the public))?|closed?|on the [a-z]+ floor(?: (?:near|by|next to) the (?:main )?(?:entrance|exit|lobby))?)(?: (?:here|(?:right )?now))?[.!?,;\s]*$|(?<!^\s*${condicao}\b[^,.!?;]*)\b(?:bags?|luggage|baggage|suitcases?|lifts?|elevators?|lockers?|parking|call (?:reception|the front desk)|(?:return|leave|drop off) ${chave}|price|costs?|charge|fee)\b`);
 const comecoDeOracao = new RegExp(String.raw`^(?:(?<pergunta>(?:${condicao}\b[^,.!?;]*,\s*)?(?:when|where|what|why|how|who|which|${auxiliar} [a-z]+))|(?!${condicao}\b)(?:(?:a|an|any|the|my|our|your) )?[a-z]+(?: [a-z]+)?(?: (?:${auxiliar}|(?:cost|open|close|stay|work)s?)|'(?:m|s|re|ll|ve|d)))\b`);
 const limite = '(?:(?:around|about|almost|roughly|nearly|approximately|maybe|perhaps|before|after|by|until|between|from|or|not|except|instead of) (?:at |on |in the )?)';
 const dadosDeHorario = new RegExp(`\\b(${limite})?(?:${camposDaHora}|(${dia})|(${parteDoDia})|((?:mid-?)${parteDoDia}|${hora}(?:-?ish)?|(?:the |on )[0-9]{1,2}(?:st|nd|rd|th)(?! floor\\b)|${minutosFalados}|pm|in the am|o'clock))\\b`, 'g');
@@ -68,7 +69,7 @@ function horarioDiverge(texto, [hora, minuto, dia], anuencia = false) {
     letra + 'm' + (ponto && comecoDeOracao.test(fala.slice(pos + trecho.length).trimStart()) ? '.' : ''))
     .match(/[^.!?;]*[.!?;]+|[^.!?;]+$/g) ?? [];
   return frases.some(frase => {
-    const contexto = frase.replace(numeroRotulado, '').trim();
+    const contexto = frase.replace(dadosRotulados, '').trim();
     const pergunta = terminaEmPergunta.test(frase) || perguntaDireta.test(frase.trim()) || anuencia && comecoDeOracao.exec(contexto)?.groups.pergunta;
     if (relativa.test(contexto) || restricao.test(contexto) || pergunta && acaoDaOferta.test(contexto)) return true;
     if (anuencia && (pendencia.test(contexto) || (pergunta || incerta.test(contexto)) && (acaoDaOferta.test(contexto) || !assuntoParalelo.test(frase)))) return true;
@@ -116,9 +117,8 @@ export function avaliar(cena, etapa, texto) {
   const { resposta, exigeDado } = ultimaResposta(normalizar(texto).trim(), solucao, cena.habilidade === 'combinar' ? propostaDeHorario : propostasDaCena.get(cena.id), horariosDasOfertas.get(cena.id)?.[etapa]);
   const normalizada = semPontuacao(resposta);
   const dita = semCortesia(normalizada);
-  const prefixo = /^(?:just to (?:check|confirm)|let me (?:check|confirm))(?::)? /;
-  const conferindo = prefixo.test(dita);
-  const conteudo = dita.replace(prefixo, '');
+  const conteudo = dita.replace(/^(?:just to (?:check|confirm)|let me (?:check|confirm))(?::)? /, '');
+  const conferindo = conteudo !== dita;
   const modelo = semCortesia(semPontuacao(normalizar(cena.exemplo.en)));
   const copia = conteudo === modelo || semCortesia(conteudo.replace(recusa, '')) === modelo;
   if (estrategiaDeEscuta.some(pedido => pedido.test(dita))) return { estado: 'repetir', feedback: 'Ouça essa parte de novo. Depois, responda quando quiser.', estrategia: true, copia };
