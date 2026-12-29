@@ -52,7 +52,22 @@ const retratacaoDireta = new RegExp(String.raw`^no(?:[,\s]+i (?:can't|cannot) ma
 const chave = '(?:(?:the|my|your|our) )?(?:(?!and |or |to |with |for |from )[a-z-]+ ){0,3}keys?';
 const auxiliar = '(?:am|are|is|was|were|can|could|may|must|should|would|will|do|does|did|has|have|had)';
 const conjuncaoDeDestino = String.raw`(?:,? (?:and(?:/or)?|or(?: else)?|but|as well as|along with|together with|plus) |, )`;
-const quartoComoDestino = String.raw`(?:also |maybe |perhaps )?(?:for )?(?:(?:the|a|my|your|our) )?(?:hotel )?rooms?\b(?! (?:lockers?|attendants?|service|${auxiliar})\b)`;
+const determinanteDoQuarto = '(?:a|an|the|my|your|our|his|her|their|this|that|these|those|another|any)';
+const limiteDoModificador = String.raw`(?:rooms?|${determinanteDoQuarto}|${auxiliar}|and|or|but|for|from|in|on|to|with|at|by|near|inside|outside|about|of|not)`;
+const quartoComModificadores = String.raw`(?:(?!${limiteDoModificador} )[a-z-]+ )*room`;
+const quartoCoordenado = String.raw`(?:${determinanteDoQuarto} ${quartoComModificadores}|(?:hotel )?room)`;
+const auxiliarNegado = String.raw`(?:(?:are|is|was|were|could|might|must|should|would|do|does|did|has|have|had)n't|can't|won't|shan't|cannot)`;
+const verboDeEstadoDoQuarto = '(?:need|require|look|seem|remain|feel|smell|face|overlook|open|close|stay|cost|work)';
+const verboDoQuarto = flexao => String.raw`(?:${auxiliar}|${auxiliarNegado}|might|shall|${verboDeEstadoDoQuarto}${flexao})`;
+const predicadoDoQuarto = flexao => [
+  String.raw`'(?:re|ll|ve|d)\b`,
+  String.raw`'s (?=(?:not|already|still|being|been|ready|clean|dirty|open|closed|available|free)\b(?!-))`,
+  String.raw` (?:(?:still|already|also|just|often|always|never|[a-z]{3,}ly) )*${verboDoQuarto(flexao)}\b(?!['-])`
+].join('|');
+// Após a coordenação, um quarto sem "for" pode ser o sujeito da próxima oração.
+const quartoSemPreposicao = String.raw`${quartoCoordenado}(?:s\b(?!${predicadoDoQuarto('')})|\b(?!${predicadoDoQuarto('s')}))`;
+const quartoComPreposicao = String.raw`for (?:${determinanteDoQuarto} )?${quartoComModificadores}s?\b`;
+const quartoComoDestino = String.raw`(?:also |maybe |perhaps )?(?:${quartoComPreposicao}|${quartoSemPreposicao})(?! (?:lockers?|attendants?|service)\b)`;
 const destinoArmario = String.raw` for (?:the (?:same )?|a |my |your )?(?:(?:luggage|storage|suitcase) )?lockers?\b(?!${conjuncaoDeDestino}${quartoComoDestino})`;
 const acaoDaOferta = new RegExp(String.raw`(?<!\b(?:the|an?|my|your|our|their) )\b(?:meet|talk|speak|attend|make it|do that|be there|get (?:there|back)|(?:come|go|arrive)(?! (?:to|at) (?:the )?(?:lifts?|elevators?|lockers?|parking)\b)|(?:video call|(?<!\bvideo )call)(?! (?:reception|the front desk)\b)|return(?! ${chave}\b)|pick(?:ing)? ${chave} up(?!${destinoArmario})|(?:pick(?:ing)? up|collect(?:ing)?|get(?:ting)?) (?:(?=(?<chaveDoArmario>${chave}\b${destinoArmario}))\k<chaveDoArmario>(?:,? (?:and|or) |, ))*${chave}\b(?!${destinoArmario})|${chave} (?:pickup|collection)(?!${destinoArmario})|check in|(?:join|take|get on) (?:the |our )?(?:video )?call|take (?:the |a )?table)\b`);
 const pendencia = new RegExp(String.raw`\b(?:unavailable|(?:i(?:'m| am)|we(?:'re| are)) busy(?!(?: [a-z]+ing(?: (?:(?!\b(?:then|at ${camposDaHora}|(?<!for )${dia}|(?:and|but|or) (?:[a-z]+ ){0,2}[a-z]+(?: ${auxiliar}|'(?:m|s|re|ll|ve|d)))\b)[^,.!?;])+?)?)? (?:(?:right )?now|at the moment)(?=[.!?,;]|$))|(?:doesn't|does not|won't) work|(?:(?:cannot|can't|couldn't|wouldn't|won't|not|never|unable to|not able to) (?:be (?:able to )?|going to )?|(?:don't|do not) (?:want|plan) to )(?:${acaoDaOferta.source}|(?:be )?(?:free|available))|reschedul(?:e|ing)|postpon(?:e|ing)|(?:cancel|change|move|rearrange|rebook) (?:it|that|the (?:booking|reservation|call|meeting|appointment|time)))\b`);

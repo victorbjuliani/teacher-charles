@@ -356,6 +356,96 @@ test('virada do hotel distingue o destino do armário de comentários sobre o qu
   }
 });
 
+test('virada do hotel reconhece destinos coordenados com modificadores do quarto', () => {
+  for (const destino of [
+    'the locker and for my own room',
+    'the locker and my own room',
+    'the locker and my new room',
+    'the locker or their second-floor room 205',
+    'the locker and also for our brand-new private room',
+    'the locker and another accessible room',
+    'the locker and for deluxe room 205',
+    'the locker and our twin rooms',
+    'the locker and hotel room 205',
+    'the locker and my rooms overlooking the garden',
+    'the locker and our rooms close-by',
+    "the locker and my room's open-plan layout",
+    "the locker and my own room's door"
+  ]) {
+    for (const fala of [
+      `Can I pick a key up for ${destino}?`,
+      `Is a key pickup for ${destino} available?`,
+      `Can I get 2 keys for ${destino}?`,
+      `I can't pick one key up for ${destino}.`,
+      `I cannot pick one key up for ${destino}.`
+    ]) {
+      const texto = `${fala} Actually, yes.`;
+      const { estado, copia, estrategia } = avaliar(cena('hotel'), 'virada', texto);
+      assert.deepEqual([estado, copia, estrategia], ['esclarecer', false, false], texto);
+    }
+  }
+});
+
+test('pergunta nominal mantém o destino quando o predicativo se refere à coleta', () => {
+  for (const destino of ['and my own room', 'and for our twin rooms']) {
+    const texto = `Is a key pickup for the locker ${destino} open? Actually, yes.`;
+    const { estado, copia, estrategia } = avaliar(cena('hotel'), 'virada', texto);
+    assert.deepEqual([estado, copia, estrategia], ['esclarecer', false, false], texto);
+  }
+});
+
+test('virada do hotel mantém a anuência após oração independente sobre o quarto', () => {
+  for (const complemento of [
+    'my room needs cleaning',
+    'our own rooms need cleaning',
+    'my new room still needs cleaning',
+    'my new room still really needs cleaning',
+    'my room overlooks room 205',
+    'my room often smells damp',
+    'my room is ready',
+    ...apóstrofos("my room isn't ready"),
+    'my room is not ready',
+    ...apóstrofos("my room's ready"),
+    ...apóstrofos("my room'll be ready"),
+    ...apóstrofos("my room'd be ready"),
+    ...apóstrofos("my rooms're ready"),
+    ...apóstrofos("my rooms've been cleaned"),
+    ...apóstrofos("my room's still unclean"),
+    ...apóstrofos("room 205 shan't be ready"),
+    'room 205 shall not be ready',
+    'room 205 might need cleaning',
+    ...apóstrofos("room 205 can't be used"),
+    'room 205 cannot be used',
+    'my room will be ready',
+    ...apóstrofos("room 205 won't be ready"),
+    'room 205 will not be ready',
+    ...apóstrofos("my own room hasn't been cleaned"),
+    'my own room has not been cleaned'
+  ]) {
+    for (const prefixo of ["I can't pick one key up", 'I cannot pick one key up', 'I cannot collect 2 keys']) {
+      avancar('hotel', 'virada', `${prefixo} for the locker, but ${complemento}. Actually, yes.`);
+    }
+    avancar('hotel', 'virada', `Can I pick a key up for the locker, and ${complemento}? Actually, yes.`);
+  }
+});
+
+test('virada do hotel distingue modificadores do quarto de outra ação ou outro objeto', () => {
+  for (const complemento of [
+    'and ask to see my own room',
+    'but my room attendant needs help',
+    'and the room service menu',
+    'and for the room service staff',
+    'and my guest needs a room',
+    'and my guest can see room 205',
+    'and my roommate needs a key',
+    'and for my roommate',
+    'but my new room locker needs a replacement',
+    'and the corridor near room 205'
+  ]) {
+    avancar('hotel', 'virada', `Can I pick a key up for the locker ${complemento}? Actually, yes.`);
+  }
+});
+
 test('virada do hotel preserva a retratação direta nas duas formas de recusa', () => {
   for (const recusa of ["can't", 'cannot']) {
     avancar('hotel', 'virada', `No, I ${recusa} make it. Actually, yes.`);
