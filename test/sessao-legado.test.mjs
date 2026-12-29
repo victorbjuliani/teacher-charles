@@ -113,3 +113,16 @@ test('adapta apenas o formato antigo gravado pelo app e mantém rótulos e valor
   assert.equal(salvo.legado.tentativas[0].dias, 14);
   assert.deepEqual(lerLegado(armazenamento({ 'charles.plano': JSON.stringify({ 0: [tentativa] }) }), [], {}), []);
 });
+
+test('dois textos com a mesma frase em só um dos idiomas podem ficar no caderno', () => {
+  const primeira = { id: 'existente', en: 'Hello', pt: 'Olá', origem: 'cinema' };
+  const novos = [
+    { tipo: 'frase', valor: { id: 'nova1', en: 'Hello', pt: 'Oi', origem: 'cinema' } },
+    { tipo: 'frase', valor: { id: 'nova2', en: 'Hi', pt: 'Olá', origem: 'cinema' } }
+  ];
+  const salvo = aplicarLegado({ frases: [primeira] }, novos);
+  assert.deepEqual(salvo.frases.map(f => f.id), ['existente', 'nova1', 'nova2']);
+  const soTema = aplicarLegado({}, [{ tipo: 'tema', valor: 'Tema escolhido' }]);
+  assert.equal(soTema.tema, 'Tema escolhido');
+  assert.equal(Object.hasOwn(soTema, 'preferencias'), false);
+});

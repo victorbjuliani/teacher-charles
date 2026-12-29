@@ -165,6 +165,7 @@ test('409 com GET indisponível expõe dados vazios até repetir a consulta', as
   assert.equal(await sessao.salvar({ tema: 'Não deve restaurar' }), false);
   await setImmediate();
   assert.deepEqual(sessao.dados, {});
+  assert.deepEqual(JSON.parse(sessao.exportar()), {});
   assert.equal(sessao.dona, false);
   assert.equal(sessao.podeReverLegado, false);
   const antes = chamadas.length;
@@ -316,7 +317,7 @@ test('excluir em fila serializa com o PUT ativo, descarta a cauda e bloqueia res
   assert.deepEqual(JSON.parse(sessao.exportar()), {});
   assert.deepEqual(sessao.dados, {});
   antiga.soltar();
-  assert.equal(await apagar, true);
+  assert.equal(await concluiu(apagar), true);
   assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'PUT', 'PUT', 'DELETE']);
   assert.deepEqual(eventos.filter(([nome]) => nome === 'mudou'), [
     ['mudou', undefined], ['mudou', undefined], ['mudou', undefined], ['mudou', 'apagada']
@@ -395,7 +396,9 @@ for (const [rotulo, alterar] of [
   ['papel malformado', valor => ({ ...valor, dona: 'true' })],
   ['revisão fracionária', valor => ({ ...valor, revisao: 0.5 })],
   ['revisão negativa', valor => ({ ...valor, revisao: -1 })],
-  ['dados malformados', valor => ({ ...valor, dados: [] })]
+  ['dados em array', valor => ({ ...valor, dados: [] })],
+  ['dados nulos', valor => ({ ...valor, dados: null })],
+  ['dados como texto', valor => ({ ...valor, dados: 'texto' })]
 ]) {
   test('GET rejeita envelope com ' + rotulo, async t => {
     const { abrir, respostas, eventos } = fixture(t);
@@ -875,16 +878,40 @@ test('não anuncia exclusão quando o servidor não confirmou', async t => {
 });
 
 test('exportação ignora download se a tela for desmontada durante a revalidação', async t => {
-  const { abrir, respostas } = fixture(t);
+  const { abrir, respostas, chamadas } = fixture(t);
   const sessao = await abrir();
   assert.equal(await sessao.salvar({ tema: 'Tema confirmado' }), true);
   const tela = montar(t, sessao);
   const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
   const atraso = suspender(respostas, true);
-  const pendente = tela.achar('Baixar meus dados').click();
+  const exportar = tela.achar('Baixar meus dados');
+  const pendente = exportar.click();
   await atraso.pronto;
   tela.remover();
   atraso.soltar();
   await pendente;
   assert.equal(baixar.mock.callCount(), 0);
+  const realizadas = chamadas.length;
+  await exportar.click();
+  assert.equal(chamadas.length, realizadas);
+});
+
+test('DELETE rejeitado definitivamente mantém o snapshot confirmado e permite nova exclusão', async t => {
+  const { abrir, respostas, eventos } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(await sessao.salvar({ tema: 'Dado confirmado' }), true);
+  respostas.push(() => new Response(null, { status: 400 }));
+  assert.equal(await concluiu(sessao.apagar()), false);
+  assert.deepEqual(sessao.dados, { tema: 'Dado confirmado' });
+  assert.equal(eventos.at(-1)?.[2], false);
+  assert.equal(await sessao.apagar(), true);
+});
+
+test('repetir uma falha de consulta com a fila vazia faz novo GET', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(() => { throw new Error('Rede indisponível'); });
+  assert.equal(await sessao.conferir(), false);
+  assert.equal(await sessao.repetir(), true);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'GET']);
 });
