@@ -1,0 +1,75 @@
+.charles-app .perfil-pagina {
+  width: min(100%, 52rem);
+  margin-inline: auto;
+  padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem;
+  overflow-wrap: anywhere;
+}
+
+.charles-app .perfil-pagina h1 {
+  font-size: clamp(1.75em, 1.5em + 1vw, 2.35em);
+}
+
+.charles-app .perfil-pagina :is(h1, button) {
+  overflow-wrap: normal;
+}
+
+.charles-app .perfil-pagina button {
+  padding-inline: min(.75em, 4vw);
+}
+
+.charles-app .perfil-bloco {
+  padding-inline: clamp(12px, 4vw, 2rem);
+}
+
+.charles-app .perfil-pagina h1 + p {
+  margin-block: .5rem 1.25rem;
+}
+
+.charles-app .perfil-lista {
+  display: grid;
+  gap: .85rem;
+  list-style: none;
+  padding: 0;
+}
+
+.charles-app .perfil-bloco > * + *,
+.charles-app .perfil-conteudo > * + * {
+  margin-top: .55rem;
+}
+
+.charles-app .perfil-pagina > :is(.acoes, button) {
+  margin-top: 1rem;
+}
+
+.charles-app .perfil-conteudo > .principal {
+  display: flex;
+  width: 100%;
+}
+
+.charles-app .perfil-audio > button {
+  flex: 1 1 auto;
+}
+
+.charles-app .perfil-pagina [hidden],
+.charles-app .perfil-estado:empty {
+  display: none;
+}
+
+.charles-app .perfil-ingles {
+  font-size: 1.45em;
+}
+
+.charles-app :is(.perfil-origem, .perfil-revisao) {
+  color: var(--rust, #923616);
+  font-weight: 800;
+}
+
+.charles-app .perfil-evidencia {
+  padding-block: .55rem;
+  border-top: 1px solid var(--line, #dfd7cb);
+}
+
+.charles-app .perfil-evidencia h3 {
+  margin: 0 0 .3rem;
+  font-size: 1.15em;
+}
