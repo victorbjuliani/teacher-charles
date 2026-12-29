@@ -184,7 +184,7 @@ test('primeira leitura não monta antes do GET e permite recuperar a conta indis
   assert.equal(f.estado.liberada, false);
   assert.equal(f.estado.erro.repetivel, true);
   assert.equal(await f.ciclo.repetir(), true);
-  assert.equal(f.atual.nome, 'inicio');
+  assert.equal(f.atual?.nome, 'inicio');
   assert.equal(f.estado.erro, undefined);
   assert.equal(f.documento.activeElement, f.atual.titulo);
 });
@@ -307,12 +307,12 @@ test('ACK compõe a fila, avisa só a tela atual e preserva texto, foco e Desfaz
   await espera.pronto;
   f.ciclo.ir('frases');
   const atual = f.atual;
-  let viu = 0;
+  const confirmacoes = [];
   atual.campo.valor = 'Desfazer';
   atual.campo.focus();
   atual.ctx.aoConfirmarDados(() => {
-    viu++;
-    assert.equal(atual.ctx.confirmados.tema, 'Tema guardado');
+    const { tema, frases } = atual.ctx.confirmados;
+    confirmacoes.push({ tema, frase: frases?.[0]?.en });
     return Promise.reject(new Error('Falha do callback'));
   });
   const frase = atual.ctx.guardar({ en: 'How about tomorrow?', pt: 'Que tal amanhã?', origem: 'cena' });
@@ -320,7 +320,10 @@ test('ACK compõe a fila, avisa só a tela atual e preserva texto, foco e Desfaz
   assert.equal(atual.ctx.dados.frases[0].en, 'How about tomorrow?');
   espera.liberar();
   assert.deepEqual(await Promise.all([tema, frase]), [true, true]);
-  assert.equal(viu, 2);
+  assert.deepEqual(confirmacoes, [
+    { tema: 'Tema guardado', frase: undefined },
+    { tema: 'Tema guardado', frase: 'How about tomorrow?' }
+  ]);
   assert.equal(antiga, 0);
   assert.equal(f.atual, atual);
   assert.equal(f.documento.activeElement, atual.campo);
@@ -371,6 +374,61 @@ test('volta à aba confirma ACK perdido e preserva contexto, rascunho e foco da 
   assert.equal(campo.valor, 'Meu rascunho');
 });
 
+test('reenvio aguarda uma conferência atual quando a aba volta com uma gravação incerta', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.respostas.push(semServico);
+  assert.equal(await f.atual.ctx.salvar({ tema: 'Por confirmar' }), false);
+
+  f.ciclo.visibilidade(true);
+  const anterior = suspender(f);
+  const volta = f.ciclo.visibilidade(false);
+  await anterior.pronto;
+  const atual = suspender(f, true);
+  const reenvio = f.ciclo.repetir();
+  try {
+    await Promise.race([atual.pronto, reenvio]);
+    assert.deepEqual(f.chamadas.map(item => item.method), ['GET', 'PUT', 'GET', 'GET']);
+    assert.equal(f.estado.liberada, false);
+  } finally {
+    atual.liberar();
+    anterior.liberar();
+  }
+
+  assert.equal(await reenvio, true);
+  assert.equal(await volta, false);
+  assert.deepEqual(f.chamadas.map(item => item.method), ['GET', 'PUT', 'GET', 'GET', 'PUT']);
+  assert.equal(f.chamadas[4].body, f.chamadas[1].body);
+  assert.equal(f.atual.ctx.confirmados.tema, 'Por confirmar');
+});
+
+test('conferir a conta sem dados novos não notifica o componente', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  let notificacoes = 0;
+  f.atual.ctx.aoConfirmarDados(() => { notificacoes++; });
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  await setImmediate();
+  assert.equal(notificacoes, 0);
+});
+
+test('ACK posterior preserva o foco escolhido depois da volta à aba', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('livre');
+  const { ctx, campo, titulo } = f.atual;
+  campo.focus();
+  f.ciclo.visibilidade(true);
+  f.documento.activeElement = null;
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.documento.activeElement, campo);
+
+  titulo.focus();
+  assert.equal(await ctx.salvar({ tema: 'Mudança confirmada' }), true);
+  assert.equal(f.documento.activeElement, titulo);
+});
+
 test('uma consulta anterior não libera a página depois de voltar a ocultá-la', async t => {
   const f = fixture(t);
   await f.ciclo.iniciar();
@@ -411,7 +469,8 @@ test('a troca de conta elimina contexto, preferências, alerta e recuperação d
   f.ciclo.ir('livre');
   const { ctx, campo } = f.atual;
   campo.valor = 'Rascunho privado';
-  ctx.aoConfirmarDados(() => assert.fail('Callback da conta anterior'));
+  let notificacoes = 0;
+  ctx.aoConfirmarDados(() => { notificacoes++; });
   ctx.avisar('Preferência privada');
   f.respostas.push(semServico);
   assert.equal(await ctx.salvar({ ...ctx.dados, tema: 'Tema privado' }), false);
@@ -428,6 +487,23 @@ test('a troca de conta elimina contexto, preferências, alerta e recuperação d
   assert.equal(await ctx.salvar({ tema: 'Ação antiga' }), false);
   assert.equal(await f.ciclo.repetir(), false);
   assert.deepEqual(f.chamadas.map(x => x.method), ['GET', 'PUT', 'PUT', 'GET']);
+  await setImmediate();
+  assert.equal(notificacoes, 0);
+});
+
+test('trocar de conta após uma falha de consulta limpa o alerta anterior', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.visibilidade(true);
+  f.respostas.push(semServico);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.match(f.estado.erro.mensagem, /conferir a conta/);
+
+  f.trocar(aluna);
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.equal(f.estado.expirada, true);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.atual, undefined);
 });
 
 test('Conta só remonta a prévia depois de confirmar a gravação recuperada e conferir a conta', async t => {
@@ -511,6 +587,33 @@ test('409 aborta contexto, descarta callbacks e remonta os dados confirmados de 
   assert.equal(f.estado.erro.repetivel, false);
 });
 
+test('um 409 durante o reenvio em Conta atualiza os dados com uma única consulta', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const anterior = f.atual;
+  f.respostas.push(semServico);
+  assert.equal(await anterior.ctx.salvar({ tema: 'Primeira aba' }), false);
+
+  const outraAba = {
+    conta: anterior.ctx.conta, revisao: 0, operacao: crypto.randomUUID(), dados: { tema: 'Segunda aba' }
+  };
+  const externa = await fetch('/api/conta', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(outraAba) });
+  assert.equal(externa.status, 200);
+
+  let statusDoReenvio;
+  f.respostas.push(async efetuar => {
+    const resposta = await efetuar();
+    statusDoReenvio = resposta.status;
+    return resposta;
+  }, efetuar => efetuar(), semServico);
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.equal(statusDoReenvio, 409);
+  assert.deepEqual(f.chamadas.map(item => item.method), ['GET', 'PUT', 'PUT', 'PUT', 'GET']);
+  assert.equal(anterior.ctx.signal.aborted, true);
+  assert.equal(f.atual.dados.tema, 'Segunda aba');
+  assert.equal(f.estado.liberada, true);
+});
 
 test('a recuperação global repete a consulta de Conta sem refazer nenhuma escrita', async t => {
   const f = fixture(t);
@@ -1089,6 +1192,34 @@ test('Conta passa pela revalidação se o primeiro reenvio confirma e o segundo 
   assert.equal(f.atual.ctx.confirmados.tema, 'Primeiro tema');
   assert.equal(f.atual.ctx.dados.tema, 'Segundo tema');
   assert.equal(f.estado.erro.repetivel, true);
+});
+
+test('entrar em Conta entre dois ACKs exige conferir a conta após o último', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  const anterior = suspender(f);
+  const primeiro = f.atual.ctx.salvar({ tema: 'Primeiro' });
+  await anterior.pronto;
+  const segundo = f.atual.ctx.salvar({ tema: 'Segundo' });
+  anterior.liberar(semServico());
+  assert.deepEqual(await Promise.all([primeiro, segundo]), [false, false]);
+
+  f.respostas.push(efetuar => efetuar());
+  const ultimo = suspender(f, true);
+  const reenvio = f.ciclo.repetir();
+  try {
+    await Promise.race([ultimo.pronto, reenvio]);
+    assert.equal(f.ciclo.ir('conta'), true);
+    assert.equal(f.estado.liberada, true);
+    assert.equal(f.atual.ctx.confirmados.tema, 'Primeiro');
+    assert.deepEqual(f.chamadas.map(item => item.method), ['GET', 'PUT', 'PUT', 'PUT']);
+  } finally {
+    ultimo.liberar();
+  }
+
+  assert.equal(await reenvio, true);
+  assert.deepEqual(f.chamadas.map(item => item.method), ['GET', 'PUT', 'PUT', 'PUT', 'GET']);
+  assert.equal(f.atual.ctx.confirmados.tema, 'Segundo');
 });
 
 test('exclusão confirmada na primeira tentativa libera a tela Conta imediatamente', async t => {
