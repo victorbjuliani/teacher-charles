@@ -43,10 +43,14 @@ const respostaBreve = /^(?:(?:yes|no|sim|nao|ok(?:ay)?|sure|of course|certo|clar
 const assuntoRecusado = [
   /\bnao (?:e (?:sobre|de)|tem (?:nada a ver|relacao) com|quero|gostaria de)\b/,
   /\b(?:(?:isn['’]t|not) about|(?:do not|don['’]t) want|not interested in|(?:unrelated to|nothing to do with))\b/,
-  /\bnot (?:(?:looking|trying|planning|here) to )?(?:discuss|talk about|practice)\b/,
+  /\b(?:not (?:(?:looking|trying|planning|going|here) to )?|(?:won['’]t|will not|do not|don['’]t|can['’]t|cannot) )(?:discuss|talk about|practice|book|reserve|buy|reschedule)\b/,
+  /\bnao (?:vou|posso) (?:reservar|comprar|remarcar)\b/,
+  /^(?:not(?! only\b)|nao(?! so\b)|instead of|rather than|em vez de)\b/,
   /\bnao (?:vim|estou aqui) para (?:discutir|falar (?:de|sobre)|praticar)\b/
 ];
 
+const limiteDeOracao = /\s*;\s*|[\s,]+(?:but|mas|porem|however)\b[\s,]*|[\s,]+(?=(?:instead of|rather than|em vez de)\b)|,\s*(?=(?:not|nao)\b)/;
+const intencaoAfirmativa = /\?$|\b(?:quero|gostaria|preciso|vamos|por favor|i (?:want|need|would like)|let['’]s|please)\b/;
 const expressaoPedida = /\b(?:como (?:digo|se diz|traduzo)|how (?:do (?:i|you) say|can i say|do i translate))\s+[“"]([^”"]+)[”"]/;
 
 function normalizar(texto) {
@@ -54,22 +58,27 @@ function normalizar(texto) {
 }
 
 function identificar(texto) {
-  if (assuntoRecusado.some(expressao => expressao.test(texto))) return undefined;
-  const pedido = texto.match(expressaoPedida)?.[1] ?? texto;
-  const opcoes = Object.keys(assuntos).filter(id => assuntos[id].some(expressao => expressao.test(pedido)));
+  const oracoes = frases(texto).flatMap(frase => normalizar(frase).split(limiteDeOracao));
+  const afirmativas = oracoes.map(oracao => oracao.trim())
+    .filter(oracao => !assuntoRecusado.some(expressao => expressao.test(oracao)));
+  const houveRecusa = afirmativas.length < oracoes.length;
+  const pedidos = afirmativas.filter(oracao => !houveRecusa || intencaoAfirmativa.test(oracao))
+    .map(oracao => oracao.match(expressaoPedida)?.[1] ?? oracao);
+  const menciona = expressoes => pedidos.some(pedido => expressoes.some(expressao => expressao.test(pedido)));
+  const opcoes = Object.keys(assuntos).filter(id => menciona(assuntos[id]));
   if (opcoes.length === 1) return opcoes[0];
-  if (opcoes.length === 0 && revisarHorarios.some(expressao => expressao.test(pedido))) return 'combinar';
+  if (opcoes.length === 0 && menciona(revisarHorarios)) return 'combinar';
 }
 
 export function sugerirHabilidade({ tema, rascunho, ultimaResposta, atalho }) {
   const duvida = normalizar(rascunho);
-  if (duvida) return identificar(duvida);
+  if (duvida) return identificar(rascunho);
 
   const resposta = normalizar(ultimaResposta);
-  if (resposta && !respostaBreve.test(resposta) && !respostaDeDia.test(resposta)) return identificar(resposta);
+  if (resposta && !respostaBreve.test(resposta) && !respostaDeDia.test(resposta)) return identificar(ultimaResposta);
 
   if (atalho?.texto === tema && Object.hasOwn(assuntos, atalho.id)) return atalho.id;
-  return identificar(normalizar(tema));
+  return identificar(tema);
 }
 
 const paraConferir = 'Para conferir:';
@@ -88,14 +97,18 @@ const mudancaOuDuvida = [
   /\b(actually|changed my mind|instead|i(?: would|'d|’d) rather|i prefer|not sure|not interested|no longer|maybe|might work|cannot|(?:can|could|is|was|does|won)['’]t|(?:do not|don['’]t) (?:agree|want|know)|cancell?ed|depends|unavailable|i meant)\b/
 ];
 const condicoes = [
-  /\b(?:subject to|(?:conditional|contingent|depending) (?:on|upon)|pending (?:approval|availability|confirmation|payment)|provided that|only if|as long as|unless|otherwise)\b/,
-  /\b(?:sujeit[oa]s? a|condicionad[oa]s? a|pendente de|a depender de|desde que|contanto que|so se|somente se|a menos que|caso contrario)\b/,
+  /\b(?:subject to|(?:conditional|contingent|depending) (?:on|upon)|pending (?:approval|availability|confirmation|payment)|on (?:the )?condition that|provided that|only if|as long as|unless|otherwise)\b/,
+  /\b(?:sujeit[oa]s? a|condicionad[oa]s? a|pendente de|a depender de|(?:com a|sob(?: a)?) condicao de|desde que|contanto que|so se|somente se|a menos que|caso contrario)\b/,
   /\b(?:to (?:keep|secure|guarantee|finalize) (?:your|the)|para (?:manter|garantir|efetivar) (?:sua|seu|o|a)|or (?:we|you) (?:will|may)|ou (?:vamos|ficara|perdera))\b/
 ];
+// Só instruções reconhecidas por inteiro podem sair na compactação. Uma condição ou prazo fica no núcleo.
 const orientacaoRotineira = [
-  /^(?:please[, ]+)?(?:bring|take|show|head to|go to)\b/,
-  /^(?:por favor[, ]+)?(?:traga|leve|mostre|va (?:a|ate)|dirija-se)\b/
+  /^(?:please[, ]+)?(?:bring|take|show) (?:your|the|an?) (?:id(?:entification)?|passport|key|document|receipt)(?: with the (?:registration|contact) information)?(?: from the front desk)?(?: and (?:head|go) to the front desk)?(?: next to the (?:main )?entrance)?(?: when you have a moment)?[.!]?$/,
+  /^(?:por favor[, ]+)?(?:traga|leve|mostre) (?:su[ao]|[oa]|um[ao]?) (?:identificacao|passaporte|chave|documento(?: de identificacao)?|comprovante)(?: que foi emitido pela recepcao(?: para os hospedes(?: do andar de (?:cima|baixo))?)?)?[.!]?$/
 ];
+const pedeAcao = /^(?:(?:please[, ]+)?(?:bring|take|show|send|pay)|(?:por favor[, ]+)?(?:traga|leve|mostre|envie|pague))\b/;
+const consequencia = /^(?:otherwise|caso contrario)\b/;
+const cortesia = /^(?:(?:okay?|certo)[, ]+)?(?:thanks|thank you|(?:muito )?obrigad[ao])[.!]?$/;
 const respostaDireta = /^(?:(?:yes|no|sim|nao)(?:[,!. ]|$)|combinado\b|sounds good\b|that works\b|works for me\b|agreed\b)/;
 const ofereceEscolha = [
   /\b(prefere|preferiria|quer|gostaria de)\b.+\bou\b.*\?$/,
@@ -113,7 +126,7 @@ const recusaDireta = /^(?:no|nao)(?:[,.! ]|$)/;
 const perguntaIndireta = /^(?:can you tell|could you tell|do you know|you know if|voce sabe|voce pode (?:me )?dizer|queria saber)\b/;
 const comecoDePergunta = /^(?:(?:what|which|when|where|why|who|how|can|could|would|will|do|does|did|is|are|should)\b|(?:qual|quais|quando|onde|por que|quem|como|que (?:dia|horas?|horario)|voce (?:pode|consegue|vai|tem|prefere))\b)/;
 
-const pedidoDeConfirmacao = /^(?:right|correct|(?:isn|aren|wasn|weren|don|doesn|didn|won|can|couldn|wouldn)['’]t (?:it|that|they|you|we)|certo|correto|ne|nao e(?: mesmo)?|confere)\?$/;
+const pedidoDeConfirmacao = /^(?:right|correct|(?:isn|aren|wasn|weren|don|doesn|didn|won|can|couldn|wouldn)['’]t (?:it|that|they|you|we)|certo|correto|ne|nao e(?: mesmo)?|confere|(?:(?:voce )?confirma|pode confirmar))\?$/;
 
 function eMarcacao(papel, texto) {
   return papel === 'charles' && marcacao.some(expressao => expressao.test(texto));
@@ -126,11 +139,6 @@ function afirmaAcordo(papel, texto) {
 function revisaAcordo(texto) {
   return mudancaOuDuvida.some(expressao => expressao.test(texto)) ||
     condicoes.some(expressao => expressao.test(texto));
-}
-
-function orientacaoSeparavel(texto) {
-  const normalizado = normalizar(texto);
-  return orientacaoRotineira.some(expressao => expressao.test(normalizado)) && !revisaAcordo(normalizado);
 }
 
 function ePergunta(texto) {
@@ -154,33 +162,53 @@ function repeteOpcao(resposta, pergunta) {
   return palavras(pergunta).includes(palavras(semCortesia));
 }
 
-// Preserve as ressalvas junto das declarações. Só destaque a confirmação de instruções rotineiras no fim.
+// Perguntas externas ficam separadas. No miolo, só instruções neutras no fim podem sair.
 function separarFala(papel, partes) {
   const primeira = partes.findIndex(texto => !ePergunta(texto));
   if (primeira < 0) return partes.map(texto => ({ papel, texto }));
   const ultima = partes.findLastIndex(texto => !ePergunta(texto));
   const declaracoes = partes.slice(primeira, ultima + 1);
-  const ultimaLigada = declaracoes.findLastIndex(texto => !orientacaoSeparavel(texto));
+  const ultimaLigada = declaracoes.findLastIndex(texto =>
+    !orientacaoRotineira.some(expressao => expressao.test(normalizar(texto))));
   const ligadas = declaracoes.slice(0, ultimaLigada + 1);
-  const citavel = ligadas.some(texto => !ePergunta(texto) && afirmaAcordo(papel, normalizar(texto)))
+  const nucleo = ligadas.some(texto => !ePergunta(texto) && afirmaAcordo(papel, normalizar(texto)))
     ? ligadas : declaracoes;
   return [
     ...partes.slice(0, primeira).map(texto => ({ papel, texto })),
-    { papel, texto: citavel.join(' '), varias: citavel.length > 1 },
+    {
+      papel,
+      texto: declaracoes.join(' '),
+      nucleo: nucleo.join(' '),
+      varias: nucleo.length > 1,
+      ultimaDeclaracao: declaracoes.at(-1)
+    },
     ...partes.slice(ultima + 1).map(texto => ({ papel, texto }))
   ];
 }
 
-function selecionarTrechos(falas, limite, perguntaAtual) {
+function selecionarTrechos(falas, limite, perguntaAtual, extraPendencia) {
   const grupos = [];
   const revisoes = [];
+  const protegidas = new Set();
+  let acaoAnterior;
   for (const [i, atual] of falas.entries()) {
     const texto = normalizar(atual.texto);
     const pergunta = ePergunta(atual.texto);
     const confirma = !pergunta && confirmacao.some(expressao => expressao.test(texto));
     const marca = !pergunta && eMarcacao(atual.papel, texto);
     const mudou = revisaAcordo(texto);
-    if (mudou || (confirma && atual.varias)) revisoes.push([atual]);
+    if (mudou || ((confirma || marca) && atual.varias)) {
+      if (consequencia.test(texto) && acaoAnterior?.papel === atual.papel) {
+        protegidas.add(acaoAnterior);
+        revisoes.push([acaoAnterior, atual]);
+      } else {
+        revisoes.push([atual]);
+      }
+    }
+    if (!cortesia.test(texto)) {
+      const ultima = normalizar(atual.ultimaDeclaracao ?? atual.texto);
+      acaoAnterior = !pergunta && pedeAcao.test(ultima) ? atual : undefined;
+    }
     if (confirma || (marca && (detalhe.test(texto) || hora.test(texto)))) grupos.push([atual]);
 
     const direta = respostaDireta.test(texto);
@@ -209,7 +237,10 @@ function selecionarTrechos(falas, limite, perguntaAtual) {
   const selecionadas = new Set();
   // A pergunta pode ajudar a recuperar a resposta anterior mesmo quando já aparece em Agora.
   const citacoes = new Map(falas.filter(fala => fala.papel !== 'charles' || fala.texto !== perguntaAtual)
-    .map(fala => [fala, citar(fala)]));
+    .map(fala => {
+      const texto = protegidas.has(fala) ? fala.texto : fala.nucleo ?? fala.texto;
+      return [fala, citar({ ...fala, texto })];
+    }));
   function cabe(grupo) {
     const novas = grupo.filter(fala => citacoes.has(fala) && !selecionadas.has(fala));
     const custo = novas.reduce((soma, fala) => soma + citacoes.get(fala).length + 1, 0);
@@ -218,13 +249,20 @@ function selecionarTrechos(falas, limite, perguntaAtual) {
     novas.forEach(fala => selecionadas.add(fala));
     return true;
   }
-  // Se uma ressalva ficar de fora, as demais declarações podem perder o sentido.
+  // A fase de revisão vem primeiro, mesmo se outra pessoa falou depois do acordo.
   const revisaoOmitida = !revisoes.reverse().every(cabe);
   if (!revisaoOmitida) grupos.reverse().forEach(cabe);
-  return {
-    trechos: falas.filter(fala => selecionadas.has(fala)).map(fala => citacoes.get(fala)),
-    revisaoOmitida
-  };
+
+  // Use o espaço que sobrou depois da pendência para exibir cada fala inteira.
+  const trechos = falas.filter(fala => selecionadas.has(fala)).map(fala => {
+    const compacto = citacoes.get(fala);
+    const inteiro = citar(fala);
+    const extra = inteiro.length - compacto.length;
+    if (extra + extraPendencia > limite) return compacto;
+    limite -= extra;
+    return inteiro;
+  });
+  return { trechos, revisaoOmitida };
 }
 
 function encurtar(texto, limite) {
@@ -282,7 +320,10 @@ function montarResumo(base, transcricao, pendencia, perguntaAtual) {
   const cabecalho = jaTemCabecalho ? '' : paraConferir;
   const espaco = limiteTema - base.length - Number(Boolean(base));
   const reserva = reservarPendencia(pendencia);
-  const { trechos, revisaoOmitida } = selecionarTrechos(transcricao, espaco - reserva - cabecalho.length, perguntaAtual);
+  const extraPendencia = pendencia ? pendencia.length + rotuloAgora.length + 2 - reserva : 0;
+  const { trechos, revisaoOmitida } = selecionarTrechos(
+    transcricao, espaco - reserva - cabecalho.length, perguntaAtual, extraPendencia
+  );
 
   if (trechos.length) {
     if (cabecalho) linhas.push(cabecalho);

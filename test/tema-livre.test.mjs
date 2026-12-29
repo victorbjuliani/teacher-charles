@@ -808,3 +808,268 @@ test('o resumo compactado mantém a resposta anterior quando a pergunta se repet
   assert.equal(resultado.split(pergunta).length, 2);
   assert.ok(resultado.length <= 400);
 });
+
+test('a habilidade considera a oração afirmativa e deixa de fora o assunto recusado', () => {
+  const tema = 'Qual é a plataforma do trem?';
+  const atalho = { texto: tema, id: 'transporte' };
+  for (const [texto, esperado] of [
+    ["I'm not going to discuss shopping.", undefined],
+    ['I’m not going to discuss shopping.', undefined],
+    ["I'm not going to book a single room.", undefined],
+    ["I don't want to book a room. I arrived by train.", undefined],
+    ["I won't book a room. Can we practice shopping?", 'comprar'],
+    ['Não vou reservar um quarto. Cheguei de trem.', undefined],
+    ['Ainda não vou reservar um quarto.', undefined],
+    ['Eu não posso comprar sapatos.', undefined],
+    ['Não vou reservar um quarto. Quero praticar compras.', 'comprar'],
+    ['Quero praticar compras; não posso reservar o quarto.', 'comprar'],
+    ["I won't discuss shopping but let's book a quiet room.", 'reservas'],
+    ["I won't book a single room.", undefined],
+    ['I will not reserve a double room.', undefined],
+    ['I can’t buy a sweater.', undefined],
+    ['I cannot reschedule.', undefined],
+    ['Quero praticar compras, mas não remarcamos compromissos.', 'comprar'],
+    ['I want to practice hotel reservations, not discuss my salary.', 'reservas'],
+    ['I want to practice hotel reservations, not shopping or the airport.', 'reservas'],
+    ['Não quero falar de compras, mas quero reservar um hotel.', 'reservas'],
+    ['Quero praticar compras. Não quero falar sobre hotéis.', 'comprar'],
+    ['I want to practice shopping; I don’t want to book a room.', 'comprar'],
+    ['Quero reserva de hotel, porém não compras.', 'reservas'],
+    ['Quero reserva de hotel, não compras.', 'reservas'],
+    ['Not only shopping but I want to try hotel reservations.', undefined],
+    ['Não só compras, mas quero praticar reservas de hotel.', undefined],
+    ['Quero praticar compras em vez de falar de hotéis.', 'comprar'],
+    ['I want to practice shopping rather than hotel reservations.', 'comprar'],
+    ['I am not going to book a room, hotel rooms or train tickets.', undefined],
+    ['I want to practice shopping but also discuss hotel reservations.', undefined]
+  ]) {
+    assert.equal(habilidade({ tema, rascunho: texto, atalho }), esperado, texto);
+    assert.equal(habilidade({ tema, ultimaResposta: texto, atalho }), esperado, texto);
+    assert.equal(habilidade({ tema: texto }), esperado, texto);
+  }
+});
+
+test('retém a declaração manual antes de uma pergunta que pede confirmação', () => {
+  const tema = 'Quero trocar de quarto.';
+  const pergunta = 'What time can you arrive?';
+  for (const [nota, perguntaAnterior] of [
+    ['O quarto acessível está confirmado', 'confirma?'],
+    ['O quarto tem duas camas e acesso sem degraus', 'você confirma?'],
+    ['Ficou para sexta', 'pode confirmar?'],
+    ['The room has two beds', 'can you confirm?']
+  ]) {
+    assert.equal(resumo(tema + '\nAgora: “' + nota + ', ' + perguntaAnterior + '”', pergunta),
+      tema + '\n“' + nota + '”\nAgora: “' + pergunta + '”');
+  }
+});
+
+test('uma condição explícita ainda limita o acordo depois de uma cortesia', () => {
+  const atual = 'What time can you arrive?';
+  for (const [acordo, cortesia, condicao] of [
+    ['Sunday is confirmed.', 'Thank you.', 'On condition that you pay by Friday.'],
+    ['Your room is confirmed.', 'Thanks.', 'On the condition that you pay the deposit.'],
+    ['Confirmo domingo.', 'Obrigada.', 'Com a condição de que você pague até sexta.'],
+    ['O quarto está confirmado.', 'Certo, obrigada.', 'Sob a condição de que você pague o sinal.']
+  ]) {
+    const resultado = resumo('Quero trocar de quarto.', atual,
+      charles(acordo), aluna(cortesia), charles(condicao));
+    assert.ok(resultado.includes('Charles: “' + acordo + '”\nCharles: “' + condicao + '”'), resultado);
+    const longo = condicao.slice(0, -1) + ' ' + 'e confira os dados registrados '.repeat(15) + '.';
+    const reduzido = resumo('Quero trocar de quarto.', atual,
+      charles(acordo), aluna(cortesia), charles(longo));
+    assert.match(reduzido, /Confira as mudanças\./);
+    assert.ok(!reduzido.includes(acordo), reduzido);
+    assert.ok(reduzido.length <= 400);
+  }
+});
+
+test('mantém a confirmação e a orientação final inteira quando há espaço', () => {
+  const atual = 'What time can you arrive?';
+  for (const fala of [
+    'Sunday is confirmed. Bring your identification.',
+    'Confirmo domingo. Traga seu documento.',
+    "I'll put you down for Sunday at eight. Bring your key."
+  ]) {
+    const resultado = resumo('Quero trocar de quarto.', atual, charles(fala));
+    assert.ok(resultado.includes('Charles: “' + fala + '”'), resultado);
+    assert.ok(resultado.includes('Agora: “' + atual + '”'), resultado);
+  }
+});
+
+test('mantém prazos, propósitos e a ação que evita uma consequência', () => {
+  const atual = 'What time can you arrive?';
+  for (const fala of [
+    'Sunday is confirmed. Bring your passport by noon or the booking expires.',
+    'Confirmo domingo. Traga o comprovante até sexta para evitar perder o quarto.',
+    'Sunday is confirmed. Bring your passport by noon. Otherwise we will give your room to someone else.',
+    'Confirmo domingo. Leve o comprovante até sexta. Caso contrário, o quarto será liberado.',
+    'Sunday is confirmed. Bring your passport. Otherwise we will give your room to someone else. Please bring your key.',
+    'Confirmo domingo. Mostre o comprovante. Caso contrário, o quarto será liberado. Leve seu documento.'
+  ]) {
+    const resultado = resumo('Quero trocar de quarto.', atual, charles(fala));
+    assert.ok(resultado.includes('Charles: “' + fala + '”'), resultado);
+    const compacto = resumo('Quero trocar de quarto.'.padEnd(300, 'x'), atual, charles(fala));
+    const partes = fala.split('. ');
+    if (compacto.includes(partes[0])) {
+      assert.ok(compacto.includes(partes.slice(0, 3).join('. ')), compacto);
+    }
+    assert.ok(compacto.length <= 400);
+  }
+});
+
+test('mantém a ação antes de uma consequência separada, mesmo sem prazo na ação', () => {
+  for (const fala of [
+    'Sunday is confirmed. Bring your passport. Otherwise we will give your room to someone else.',
+    'Confirmo domingo. Mostre o comprovante. Caso contrário, o quarto será liberado.'
+  ]) {
+    const resultado = resumo('Quero trocar de quarto.', 'What time can you arrive?', charles(fala));
+    assert.ok(resultado.includes('Charles: “' + fala + '”'), resultado);
+  }
+});
+
+test('a consequência conserva a ação que veio antes da cortesia', () => {
+  const atual = 'Can you arrive by Sunday?';
+  for (const [acordo, acao, cortesia, consequencia] of [
+    ['Sunday is confirmed.', 'Bring your passport.', 'Okay, thank you.', 'Otherwise we will give your room away.'],
+    ['Sunday is confirmed.', 'Pay the deposit by Friday.', 'Thanks.', 'Otherwise the booking will expire.'],
+    ['Confirmo domingo.', 'Mostre o comprovante.', 'Muito obrigada.', 'Caso contrário, liberaremos o quarto.']
+  ]) {
+    for (const falas of [[charles(acordo), charles(acao)], [charles(acordo + ' ' + acao)]]) {
+      const turnos = [...falas, aluna(cortesia), charles(consequencia)];
+      const completo = resumo('Quero trocar de quarto.', atual, ...turnos);
+      assert.ok(completo.includes(acao), completo);
+      assert.ok(completo.includes(consequencia), completo);
+      const compacto = resumo('Quero trocar de quarto.'.padEnd(300, 'x'), atual, ...turnos);
+      assert.ok(!compacto.includes(consequencia) || compacto.includes(acao), compacto);
+      assert.ok(!compacto.includes(acordo) || compacto.includes(acao) && compacto.includes(consequencia), compacto);
+      assert.ok(compacto.length <= 400);
+    }
+  }
+});
+
+test('não liga a consequência a instruções de outra conversa ou de outra pessoa', () => {
+  const atual = 'Can you arrive by Sunday?';
+  const acao = 'Bring your passport.';
+  const condicao = 'Otherwise we will give your room away.';
+  for (const falas of [
+    [aluna(acao), charles(condicao)],
+    [charles('I heard that from the other guests.'), charles(condicao)],
+    [charles(acao), aluna('I want to move to a different room.'), charles(condicao)]
+  ]) {
+    const resultado = resumo('Quero trocar de quarto.', atual, ...falas);
+    assert.doesNotMatch(resultado, /Bring your passport|I heard that from the other guests/);
+    assert.ok(resultado.includes(condicao), resultado);
+  }
+});
+
+test('o detalhe confirmado fica antes da orientação neutra no orçamento do resumo', () => {
+  const acordo = 'Sunday is confirmed.';
+  const outroAcordo = 'Breakfast is included.';
+  const orientacao = 'Please bring your identification.';
+  const atual = 'What time?';
+  const sufixo = ['','Para conferir:', 'Charles: “' + outroAcordo + '”',
+    'Charles: “' + acordo + '”', 'Agora: “' + atual + '”'].join('\n');
+  const base = 'x'.repeat(400 - sufixo.length);
+  const falas = [charles(outroAcordo), charles(acordo + ' ' + orientacao)];
+  assert.equal(resumo(base, atual, ...falas), base + sufixo);
+  const limiteExato = base.slice(orientacao.length + 1);
+  assert.equal(resumo(limiteExato, atual, ...falas),
+    limiteExato + sufixo.replace(acordo, acordo + ' ' + orientacao));
+});
+
+test('uma marcação informal conserva a instrução com prazo ou pede conferência', () => {
+  const fala = "I'll put you down for Sunday at eight. Bring your passport by noon.";
+  const atual = 'What time can you arrive?';
+  const curto = resumo('Quero trocar de quarto.', atual, charles(fala));
+  assert.ok(curto.includes('Charles: “' + fala + '”'), curto);
+  const apertado = resumo('Quero trocar de quarto.'.padEnd(335, 'x'), atual, charles(fala));
+  assert.match(apertado, /Confira as mudanças/);
+  assert.doesNotMatch(apertado, /put you down/);
+});
+
+test('uma pergunta sobre a ação fica fora da citação da consequência', () => {
+  const resultado = resumo('Quero trocar de quarto.', 'What time can you arrive?',
+    charles('Bring your passport?'), aluna('Thanks.'), charles('Otherwise we will give your room away.'));
+  assert.match(resultado, /Otherwise we will give your room away/);
+  assert.doesNotMatch(resultado, /Bring your passport/);
+});
+
+test('uma revisão de outro detalhe não arrasta uma instrução avulsa', () => {
+  const resultado = resumo('Quero trocar de quarto.', 'Can you arrive before noon?',
+    charles('Bring your identification.'), aluna('Okay, thanks.'), charles('Actually, Monday works for me.'));
+  assert.match(resultado, /Actually, Monday works for me/);
+  assert.doesNotMatch(resultado, /Bring your identification/);
+});
+
+test('as instruções opcionais partilham o espaço que restou', () => {
+  const primeiro = 'Breakfast is included.';
+  const segundo = 'Sunday is confirmed.';
+  const instrucao = 'Bring your identification.';
+  const atual = 'What time?';
+  const sufixo = ['','Para conferir:', 'Charles: “' + primeiro + ' ' + instrucao + '”',
+    'Charles: “' + segundo + '”', 'Agora: “' + atual + '”'].join('\n');
+  const base = 'x'.repeat(400 - sufixo.length);
+  assert.equal(resumo(base, atual, charles(primeiro + ' ' + instrucao), charles(segundo + ' ' + instrucao)),
+    base + sufixo);
+});
+
+test('a ação exigida continua no núcleo quando só a confirmação e a consequência caberiam', () => {
+  const acordo = 'Sunday is confirmed.';
+  const acao = 'Bring your passport.';
+  const condicao = 'Otherwise we will give your room away.';
+  const atual = 'What time?';
+  const exemplos = [
+    {
+      falas: [charles(acordo + ' ' + acao + ' ' + condicao + ' Bring your identification.')],
+      parcial: 'Charles: “' + acordo + ' ' + condicao + '”'
+    },
+    {
+      falas: [charles(acordo + ' ' + acao), aluna('Thanks.'), charles(condicao)],
+      parcial: 'Charles: “' + acordo + '”\nCharles: “' + condicao + '”'
+    }
+  ];
+  for (const { falas, parcial } of exemplos) {
+    const sufixo = ['', 'Para conferir:', parcial, 'Agora: “' + atual + '”'].join('\n');
+    const contexto = 'x'.repeat(400 - sufixo.length);
+    const obtido = resumo(contexto, atual, ...falas);
+    assert.match(obtido, /Confira as mudanças\./);
+    assert.ok(!obtido.includes(acordo) || obtido.includes(acao) && obtido.includes(condicao), obtido);
+    assert.ok(obtido.length <= 400);
+  }
+});
+
+test('uma fala sem acordo conserva sua unidade quando sobra espaço só para a preferência', () => {
+  const nota = 'I prefer a different room.';
+  const instrucao = 'Please bring your key.';
+  const atual = 'What time?';
+  const sufixo = ['', 'Para conferir:', 'Charles: “' + nota + '”', 'Agora: “' + atual + '”'].join('\n');
+  const contexto = 'x'.repeat(400 - sufixo.length);
+  const resultado = resumo(contexto, atual, charles(nota + ' ' + instrucao));
+  assert.match(resultado, /Confira as mudanças\./);
+  assert.ok(!resultado.includes(nota) || resultado.includes(instrucao), resultado);
+});
+
+test('o orçamento conta o texto integral da pergunta que acompanha uma resposta', () => {
+  const pergunta = 'Would you prefer to change rooms now or after dinner?';
+  const resposta = 'After dinner, please.';
+  const atual = 'What time?';
+  const sufixo = ['', 'Para conferir:', 'Charles: “”', 'Você: “' + resposta + '”', 'Agora: “' + atual + '”'].join('\n');
+  const contexto = 'x'.repeat(400 - sufixo.length);
+  assert.equal(resumo(contexto, atual, charles(pergunta), aluna(resposta)), contexto + '\nAgora: “' + atual + '”');
+});
+
+test('a fala atual inteira tem prioridade sobre uma instrução opcional', () => {
+  const acordo = 'Sunday is confirmed.';
+  const instrucao = 'Bring your identification.';
+  const pergunta = 'Could you let me know what time you expect to return to the hotel on Sunday after the concert, so I can tell the front desk when to expect you?';
+  const sufixo = ['', 'Para conferir:', 'Charles: “' + acordo + '”', 'Agora: “' + pergunta + '”'].join('\n');
+  const contexto = 'x'.repeat(400 - sufixo.length);
+  assert.equal(resumo(contexto, pergunta, charles(acordo + ' ' + instrucao)), contexto + sufixo);
+});
+
+test('sem nova fala o espaço restante pode conservar a orientação completa', () => {
+  const fala = 'Sunday is confirmed. Bring your identification.';
+  const sufixo = '\nPara conferir:\nCharles: “' + fala + '”';
+  const contexto = 'x'.repeat(400 - sufixo.length);
+  assert.equal(resumo(contexto, '', charles(fala)), contexto + sufixo);
+});
