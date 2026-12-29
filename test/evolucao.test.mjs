@@ -20,17 +20,23 @@ const salvar = (dados, c, d, campos) => registrar(dados, c, evidencia(dia(d, 12)
 const resumo = (dados, d, cenas = catalogo) => resumir(dados, cenas, 'combinar', dia(d, 23));
 
 test('recomenda começar sem sessão ou escolher uma habilidade do interesse', () => {
-  assert.deepEqual(recomendar(undefined, catalogo, dia(1)), {
+  const semDados = () => recomendar(undefined, catalogo, dia(1));
+  assert.doesNotThrow(semDados);
+  assert.deepEqual(semDados(), {
     cena: base, motivo: 'Comece por esta conversa e tente confirmar o combinado.', retomar: false
   });
   const escolha = recomendar({ preferencias: { interesse: 'comprar' } }, catalogo, dia(1));
   assert.equal(escolha.cena, compras);
   assert.match(escolha.motivo, /você escolheu/);
   assert.equal(recomendar({ preferencias: { interesse: 'outro' } }, catalogo, dia(1)).cena, base);
-  assert.deepEqual(recomendar({}, [], dia(1)), {
+  const semCenas = () => recomendar({}, [], dia(1));
+  assert.doesNotThrow(semCenas);
+  assert.deepEqual(semCenas(), {
     cena: null, motivo: 'Nenhuma conversa está disponível agora.', retomar: false
   });
-  assert.deepEqual(resumir(undefined, catalogo, 'comprar', dia(1)), {
+  const semProgresso = () => resumir(undefined, catalogo, 'comprar', dia(1));
+  assert.doesNotThrow(semProgresso);
+  assert.deepEqual(semProgresso(), {
     escuta: null, interacao: null, autonomia: false, orientacao: 'Comece por uma conversa desta habilidade.', total: 0
   });
 });
@@ -237,7 +243,7 @@ test('ignora registros sem cena, inválidos ou futuros e organiza evidências po
     Object.freeze(posterior),
     Object.freeze(primeira),
     Object.freeze({ ...primeira, quando: dia(50) }),
-    Object.freeze({ ...primeira, quando: 'ontem' }),
+    Object.freeze({ ...primeira, quando: -1 }),
     Object.freeze({ ...primeira, id: 'fora-do-catalogo' }),
     Object.freeze({ ...primeira, id: compras.id }),
     null
@@ -245,6 +251,7 @@ test('ignora registros sem cena, inválidos ou futuros e organiza evidências po
   assert.equal(resumo(dados, 4).total, 2);
   assert.equal(resumo(dados, 4).autonomia, true);
   assert.equal(resumo(dados, 4).escuta, dia(11));
+  assert.equal(resumir(dados, catalogo, 'combinar', posterior.quando).total, 2);
   assert.equal(dados.progresso[0], posterior);
 });
 
@@ -254,11 +261,12 @@ test('data local cruza o mês à meia-noite em São Paulo e o horário de verão
     for (const [zona, ano, mes, diaAnterior, mesDevido, diaDevido] of [
       ['America/Sao_Paulo', 2026, 11, 30, 0, 2],
       ['America/New_York', 2026, 2, 6, 2, 9],
+      ['America/New_York', 2026, 9, 30, 10, 2],
       ['America/Sao_Paulo', 2018, 10, 4, 10, 7]
     ]) {
       process.env.TZ = zona;
       const quando = new Date(ano, mes, diaAnterior, 23, 59).getTime();
-      const vencimento = new Date(ano + Number(mesDevido < mes), mesDevido, diaDevido).getTime();
+      const vencimento = new Date(ano + Number(mes === 11 && mesDevido === 0), mesDevido, diaDevido).getTime();
       const dados = registrar({}, base, evidencia(quando));
       const antes = vencimento - 1;
       assert.equal(resumir(dados, catalogo, 'combinar', antes).escuta, vencimento, zona);
@@ -312,7 +320,9 @@ test('registra 512 evidências sem descarte e sinaliza a próxima antes de remov
     ...evidencia(quando + n), id: base.id, versao: base.versao, inedita: n === 0
   }));
   const dados = Object.freeze({ progresso: Object.freeze(registros) });
-  const ateLimite = salvar(dados, base, 2);
+  const gravarUltima = () => salvar(dados, base, 2);
+  assert.doesNotThrow(gravarUltima);
+  const ateLimite = gravarUltima();
   assert.equal(ateLimite.progresso.length, 512);
   assert.equal(ateLimite.progresso[0], registros[0]);
   const cheia = Object.freeze({ ...ateLimite, pendentes: Object.freeze({ base: Object.freeze({
@@ -344,7 +354,9 @@ test('mede o envelope PUT em bytes UTF-8, aceita 128 KiB e recusa um byte a mais
   const tema = '漢'.repeat(Math.floor(bytesLivres / 3)) + 'a'.repeat(bytesLivres % 3);
   assert.ok(tema.length <= 399);
   assert.equal(tamanho(tema), 128 * 1024);
-  assert.equal(registrar({ ...dados, tema }, base, tentativa).tema, tema);
+  const gravarNoLimite = () => registrar({ ...dados, tema }, base, tentativa);
+  assert.doesNotThrow(gravarNoLimite);
+  assert.equal(gravarNoLimite().tema, tema);
   const excede = Object.freeze({ ...dados, tema: tema + 'a' });
   assert.throws(() => registrar(excede, base, tentativa), { name: 'RangeError', message: /armazenamento/ });
   assert.equal(excede.pendentes.base.etapa, 'confirmacao');
@@ -361,4 +373,107 @@ test('registro incompleto ou com categorias desconhecidas não apaga o ponto sal
     assert.throws(() => salvar(dados, base, 1, campo), { name: 'TypeError' });
     assert.equal(dados.pendentes.base, ponto);
   }
+});
+
+test('familiaridade e ajuste por apoio ficam limitados ao contexto e ao eixo praticado', () => {
+  const pendentes = { compras: { etapa: 'abertura', quando: dia(1) } };
+  assert.equal(inedita({ pendentes }, base), true);
+  const partida = salvar({}, base, 1);
+  const apoiada = salvar(partida, base, 2, { escuta: 'praticar', apoio: true });
+  assert.equal(resumo(apoiada, 2).escuta, dia(3));
+  assert.equal(resumo(apoiada, 2).interacao, dia(3));
+  assert.match(resumo(apoiada, 2).orientacao, /entender a informação/);
+});
+
+test('um eixo sem avaliação não aparece como revisão devida nem como orientação', () => {
+  const apenasInteracao = salvar({}, base, 1, { escuta: 'pendente' });
+  const primeira = resumo(apenasInteracao, 2);
+  assert.equal(primeira.escuta, null);
+  assert.match(primeira.orientacao, /Na revisão.*outra situação/);
+  assert.doesNotMatch(recomendar(apenasInteracao, catalogo, dia(4)).motivo, /repetir ou ler/);
+  assert.equal(recomendar(apenasInteracao, catalogo, dia(2)).cena, compras);
+
+  const apenasEscuta = { progresso: [{
+    id: base.id, versao: 1, quando: dia(1), escuta: 'primeira'
+  }] };
+  assert.equal(resumo(apenasEscuta, 1).interacao, null);
+  assert.match(resumo(apenasEscuta, 1).orientacao, /entender a informação/);
+  assert.doesNotMatch(recomendar(apenasEscuta, catalogo, dia(4)).motivo, /confirme o combinado/);
+  assert.equal(recomendar(apenasEscuta, catalogo, dia(2)).cena, compras);
+});
+
+test('respostas assistidas, ensaio e calendário recebem orientações diferentes', () => {
+  const apoiada = salvar({}, base, 1, { escuta: 'pendente', apoio: true });
+  assert.match(resumo(apoiada, 1).orientacao, /antes de abrir o exemplo/);
+  assert.equal(recomendar(apoiada, catalogo, dia(2)).cena, base);
+
+  const ensaio = salvar({}, base, 1, { modo: 'ensaio', resolveu: false });
+  assert.match(resumo(ensaio, 1).orientacao, /Você praticou em voz alta/);
+
+  const partida = salvar({}, base, 1);
+  const pratica = salvar(partida, base, 2, { apoio: true });
+  assert.match(resumo(pratica, 2).orientacao, /Na revisão.*outra situação/);
+  assert.match(resumo(pratica, 3).orientacao, /antes de abrir o exemplo/);
+  assert.doesNotMatch(recomendar(pratica, catalogo, dia(3)).motivo, /repetir ou ler/);
+  assert.match(recomendar(partida, catalogo, dia(4)).motivo, /repetir ou ler/);
+});
+
+test('nova versão de outra família pode comprovar transferência, modelo da mesma versão impede', () => {
+  let dados = salvar({}, base, 1);
+  dados = salvar(dados, transferencia, 2, { apoio: true, resolveu: false });
+  const v2 = { ...transferencia, versao: 2 };
+  const outroCatalogo = [base, v2, reserva];
+  const mesmasEvidencias = { progresso: [...dados.progresso, {
+    ...evidencia(dia(3, 12), { inedita: true }), id: transferencia.id, versao: 1
+  }] };
+  assert.equal(resumo(mesmasEvidencias, 3, outroCatalogo).autonomia, false);
+  assert.equal(resumo(salvar(dados, v2, 3), 3, outroCatalogo).autonomia, true);
+});
+
+test('mudança de versão do mesmo contexto não substitui uma situação diferente', () => {
+  const dados = salvar({}, base, 1);
+  const baseV2 = { ...base, tipo: 'transferencia', versao: 2 };
+  assert.equal(recomendar(dados, [baseV2, reserva], dia(4)).cena, reserva);
+  assert.match(recomendar(dados, [baseV2], dia(3)).motivo, /Falta experimentar em outra situação/);
+  assert.match(resumo(dados, 3, [baseV2]).orientacao, /Falta experimentar em outra situação/);
+});
+
+test('quando a autonomia já foi demonstrada a manutenção orienta praticar sem anunciar falta de contexto', () => {
+  const partida = salvar({}, base, 1);
+  const dados = salvar(partida, transferencia, 4);
+  const cenas = [base, transferencia];
+  assert.doesNotMatch(resumo(dados, 5, cenas).orientacao, /Falta experimentar/);
+  assert.doesNotMatch(recomendar(dados, cenas, dia(5)).motivo, /Falta experimentar/);
+  assert.doesNotMatch(recomendar(dados, cenas, dia(11)).motivo, /Falta experimentar/);
+
+  const comApoio = salvar(dados, base, 5, { apoio: true });
+  assert.match(resumo(comApoio, 5, cenas).orientacao, /antes de abrir o exemplo/);
+});
+
+test('uma pendência herdada ou com data inválida não é retomada', () => {
+  const ponto = { etapa: 'virada', quando: dia(1) };
+  assert.equal(recomendar({ pendentes: Object.create({ base: ponto }) }, catalogo, dia(1)).retomar, false);
+  assert.equal(recomendar({ pendentes: { base: { ...ponto, quando: -1 } } }, catalogo, dia(1)).retomar, false);
+});
+
+test('a ordem do catálogo e a familiaridade definem a primeira sugestão sem avaliações disponíveis', () => {
+  assert.equal(recomendar({}, [reserva, base], dia(1)).cena, base);
+  const futuro = salvar({}, transferencia, 2);
+  assert.equal(recomendar(futuro, [transferencia, reserva], dia(1)).cena, reserva);
+  assert.equal(recomendar(futuro, [transferencia], dia(1)).cena, transferencia);
+});
+
+test('manutenção revisita a última cena e informa quando todo o catálogo já foi visto', () => {
+  const partida = salvar({}, base, 1);
+  const dados = salvar(partida, transferencia, 2);
+  const escolha = recomendar(dados, [base, transferencia], dia(3));
+  assert.equal(escolha.cena, transferencia);
+  assert.match(escolha.motivo, /Falta experimentar em outra situação/);
+});
+
+test('pendência antiga sem metadados modernos pode ser concluída sem ganhar novidade', () => {
+  const dados = { pendentes: { base: { etapa: 'confirmacao' } } };
+  const resultado = salvar(dados, base, 1);
+  assert.equal(resultado.pendentes.base, undefined);
+  assert.equal(resultado.progresso[0].inedita, false);
 });
