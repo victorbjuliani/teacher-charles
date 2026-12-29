@@ -1365,6 +1365,7 @@ const enviarSoTexto = 'Enviar áudio só para transcrever';
 const atalhoSoTexto = 'Quero só transcrever';
 const dicaDeTeste = { tipo: 'dica', trecho: 'aisle', dica: 'Pratique o som inicial da palavra.' };
 const duvidaDeTeste = { tipo: 'duvida', trecho: 'aisle', alternativa: 'window' };
+const trechoDe120 = 'I need an aisle seat near the front of the plane because my next flight leaves in thirty minutes and I have a connection';
 
 async function lerAvisos(tela) {
   await gravar(tela);
@@ -1452,6 +1453,49 @@ test('clareza: cada escolha informa quem recebe o áudio, finalidade, retenção
   assert.deepEqual(eventos, [[frase, 'fala', dicaDeTeste]]);
 });
 
+test('clareza: descartar ou escrever em cada aviso encerra a gravação sem enviar', async t => {
+  for (const [titulo, envio] of [
+    ['Transcrever e conferir a clareza', enviarAnalise], ['Só transcrever', enviarSoTexto]
+  ]) {
+    for (const saida of ['Descartar e voltar', 'Prefiro escrever']) {
+      await t.test(titulo + ' / ' + saida, async t => {
+        const tela = navegador(t, { fetch: () => resposta(avisosComAnalise) });
+        const campo = tela.doc.createElement('textarea');
+        tela.raiz.append(campo);
+        let chamadasEscrita = 0;
+        const { desmontar, eventos } = montar(tela, {
+          aoEscrever() {
+            chamadasEscrita++;
+            campo.focus();
+          }
+        });
+        await lerAvisos(tela);
+        if (envio === enviarSoTexto) await tela.clicar(atalhoSoTexto);
+        assert.equal(tela.doc.activeElement, tela.buscar(titulo, 'H2'));
+        const enviar = tela.botao(envio);
+        assert.equal(desmontar.pendente(), true);
+
+        await tela.clicar(saida);
+        const botaoGravar = tela.botao('Gravar minha resposta');
+        const vaiEscrever = saida === 'Prefiro escrever';
+        assert.equal(desmontar.pendente(), false);
+        assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+        assert.equal(tela.buscar('Ver como transcrever'), undefined);
+        assert.equal(tela.doc.activeElement, vaiEscrever ? campo : botaoGravar);
+        assert.equal(chamadasEscrita, vaiEscrever ? 1 : 0);
+        assert.deepEqual(eventos, []);
+
+        enviar.onclick();
+        await setImmediate();
+        assert.deepEqual(tela.pedidos.map(({ destino, method, body }) => [destino, method, body]), [
+          ['/api/transcricao', undefined, undefined]
+        ]);
+        assert.deepEqual(tela.decodificacoes, []);
+      });
+    }
+  }
+});
+
 test('clareza: enviar só para transcrever ignora qualquer análise na resposta', async t => {
   const tela = navegador(t, {
     fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: dicaDeTeste } : avisosComAnalise)
@@ -1469,6 +1513,22 @@ test('clareza: enviar só para transcrever ignora qualquer análise na resposta'
   assert.deepEqual(eventos, [[frase, 'fala']]);
 });
 
+test('clareza: versão de aviso no limite de 64 caracteres oferece análise', async t => {
+  const versaoAviso = 'v'.repeat(64);
+  const pronuncia = { ...avisoAnalise, versaoAviso };
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: frase } : { ...aviso, pronuncia })
+  });
+  montar(tela);
+  await lerAvisos(tela);
+  assert.ok(tela.buscar(versaoAviso, 'P'));
+  await tela.clicar(enviarAnalise);
+  const envio = tela.pedidos.at(-1);
+  assert.equal(envio.method, 'POST');
+  assert.equal(envio.destino, '/api/pronuncia');
+  assert.equal(envio.headers['X-Charles-Aviso'], versaoAviso);
+});
+
 test('clareza: anúncio ausente ou inválido mantém somente a transcrição antiga', async t => {
   for (const [caso, pronuncia] of [
     ['ausente', undefined], ['desligada', { ...avisoAnalise, ativo: false }],
@@ -1477,6 +1537,7 @@ test('clareza: anúncio ausente ou inválido mantém somente a transcrição ant
     ['sem finalidade', { ...avisoAnalise, finalidade: 1 }],
     ['sem retenção', { ...avisoAnalise, retencao: '' }],
     ['versão malformada', { ...avisoAnalise, versaoAviso: 'aviso de análise' }],
+    ['versão com 65 caracteres', { ...avisoAnalise, versaoAviso: 'v'.repeat(65) }],
     ['versão repetida', { ...avisoAnalise, versaoAviso: aviso.versaoAviso }]
   ]) {
     await t.test(caso, async t => {
@@ -1602,13 +1663,42 @@ test('clareza: editar, até revertendo o texto, deixa a análise para trás', as
   });
 });
 
+test('clareza: trecho e dica nos limites de 120 e 240 caracteres seguem com o texto', async t => {
+  const texto = trechoDe120 + '.';
+  const pronuncia = { ...dicaDeTeste, trecho: trechoDe120, dica: 'a'.repeat(240) };
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto, pronuncia } : avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.equal(tela.doc.activeElement.value, texto);
+  await tela.clicar('Enviar resposta');
+  assert.deepEqual(eventos, [[texto, 'fala', pronuncia]]);
+});
+
+test('clareza: alternativa no limite de 80 caracteres aparece ao conferir o texto', async t => {
+  const alternativa = 'a'.repeat(80);
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: { ...duvidaDeTeste, alternativa } }
+      : avisosComAnalise)
+  });
+  montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  const citacao = tela.buscar(alternativa, 'Q');
+  assert.ok(citacao, 'alternativa de 80 caracteres visível');
+  assert.equal(tela.doc.activeElement.atributos.get('aria-describedby'), citacao.pai.id);
+});
+
 test('clareza: análise ausente ou fora do contrato preserva só o texto', async t => {
+  const trechoDe121 = trechoDe120 + 's';
   for (const [caso, pronuncia, texto = frase] of [
     ['abstenção', null],
     ['tipo desconhecido', { ...duvidaDeTeste, dica: dicaDeTeste.dica, tipo: 'sotaque' }],
     ['trecho de outro contexto', { ...dicaDeTeste, trecho: 'bus' }],
     ['trecho vazio', { ...dicaDeTeste, trecho: ' ' }],
-    ['trecho muito longo', { ...dicaDeTeste, trecho: 'one '.repeat(32) }, 'one '.repeat(32) + 'seat'],
+    ['trecho com 121 caracteres', { ...dicaDeTeste, trecho: trechoDe121 }, trechoDe121 + '.'],
     ['dica vazia', { ...dicaDeTeste, dica: '' }],
     ['dica sem palavras', { ...dicaDeTeste, dica: '???' }],
     ['dica em lista', { ...dicaDeTeste, dica: [dicaDeTeste.dica] }],
