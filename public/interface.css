@@ -85,6 +85,12 @@ body.charles-app {
   inset: -100% 0 0;
   background-position-y: bottom;
 }
+/* No celular cada cena tem arquivo próprio. O bloco vem depois das regras base, que têm o mesmo peso. */
+@media (max-width: 480px) {
+  .charles-app .cena.cafe::before { inset: 0; background-image: url(img/cafe-celular.webp); }
+  .charles-app .cena.viagem::before { inset: 0; background-image: url(img/aeroporto-celular.webp); }
+  .charles-app .cena.cinema { background-image: url(img/cinema-celular.webp); }
+}
 
 .charles-app .icone {
   stroke: currentColor;

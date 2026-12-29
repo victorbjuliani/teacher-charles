@@ -670,6 +670,40 @@ test('a mesa muda de composição pela largura e pela letra, sem reduzir a fonte
   }
 });
 
+function medidasWebp(nome) {
+  const bytes = readFileSync(new URL('../public/img/' + nome, import.meta.url));
+  assert.equal(bytes.toString('ascii', 12, 16), 'VP8 ', nome);
+  return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
+}
+
+test('até 480 px cada cena usa um arquivo próprio, com o mesmo enquadramento', () => {
+  const regra = lerRegras('interface.css');
+  const celular = '@media (max-width: 480px)';
+  assert.deepEqual(regra('.cena.cafe::before', celular), ['inset: 0', 'background-image: url(img/cafe-celular.webp)']);
+  assert.deepEqual(regra('.cena.viagem::before', celular), ['inset: 0', 'background-image: url(img/aeroporto-celular.webp)']);
+  assert.deepEqual(regra('.cena.cinema', celular), ['background-image: url(img/cinema-celular.webp)']);
+
+  // As regras de celular têm o mesmo peso das gerais e só valem se vierem depois.
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  for (const [geral, proprio] of [
+    ['url(img/cafe-e-aeroporto.webp)', 'url(img/cafe-celular.webp)'],
+    ['inset: -100% 0 0;', 'url(img/aeroporto-celular.webp)'],
+    ['url(img/cinema.webp)', 'url(img/cinema-celular.webp)']
+  ]) {
+    assert.ok(css.includes(geral) && css.indexOf(geral) < css.indexOf(proprio), proprio);
+  }
+
+  const [largura, altura] = medidasWebp('cafe-e-aeroporto.webp');
+  for (const nome of ['cafe-celular.webp', 'aeroporto-celular.webp']) {
+    assert.deepEqual(medidasWebp(nome), [largura, altura / 2], nome);
+  }
+  const cinema = medidasWebp('cinema.webp');
+  const menor = medidasWebp('cinema-celular.webp');
+  assert.ok(Math.abs(menor[0] / menor[1] - cinema[0] / cinema[1]) < .0001);
+  // A cena mais alta do celular tem 288 px, que pedem 576 com densidade dupla.
+  assert.ok(menor[1] >= 576);
+});
+
 test('a área escolhida fica em menta e só ganha contorno com foco de teclado', () => {
   const regra = lerRegras('interface.css');
   assert.ok(regra('.plano-grupo h2:focus').every(item => !item.startsWith('outline')));
