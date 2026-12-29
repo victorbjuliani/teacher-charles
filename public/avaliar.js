@@ -62,7 +62,9 @@ const verboDoQuarto = flexao => String.raw`(?:${auxiliar}|${auxiliarNegado}|migh
 // Após 's, um substantivo como em "closed door" mantém o quarto no destino da chave.
 const estadoDoQuarto = '(?:ready|(?:un)?clean|dirty|open|closed|available|free)';
 const complementoDoPredicativo = String.raw`(?: (?:for|to)(?: (?!and\b|or\b|but\b)[a-z'-]+)+)?`;
-const predicativoDoQuarto = String.raw`(?:still )?(?:${estadoDoQuarto}|(?:(?:not|already|being|been|too|very) )+[a-z]+(?:-[a-z]+)*)${complementoDoPredicativo}(?= *(?:[.!?;]|$))`;
+// Advérbios finais podem encerrar a oração, como em "ready now" ou "closed, though".
+const fimDoPredicativo = String.raw`(?=(?: (?:yet|already|(?:right |by )?now|at the moment))?(?:,? though|, however)? *(?:[.!?;]|$))`;
+const predicativoDoQuarto = String.raw`(?:still )?(?:${estadoDoQuarto}|(?:(?:not(?: at all)?|already|being|been|too|very) )+[a-z]+(?:-[a-z]+)*)${complementoDoPredicativo}${fimDoPredicativo}`;
 const predicadoDoQuarto = flexao => [
   String.raw`'(?:re|ll|ve|d)\b`,
   String.raw`'s ${predicativoDoQuarto}`,

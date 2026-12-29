@@ -437,6 +437,10 @@ test('virada do hotel esclarece quando a chave serve a um objeto do quarto', () 
     "and my room's lovely door",
     "and my room's still water",
     "and my room's closed, glass door",
+    "and my room's closed door now",
+    "and my room's closed door, though",
+    "and my room's closed, though heavy, door",
+    "and my room's very small window right now",
     "and my room's closed for cleaning and for my own room",
     "and my room's closed for cleaning or for my own room",
     "and my room's closed for cleaning but for my own room",
@@ -490,6 +494,30 @@ test('virada do hotel mantém a anuência com o predicado contraído ou completo
     avancar('hotel', 'virada', `I cannot pick one key up for the locker, but ${oracao} ; Actually, yes.`);
   }
 });
+
+for (const predicado of [
+  'not ready yet',
+  'not at all ready',
+  'not at all ready yet',
+  'ready now',
+  'available already',
+  'ready by now',
+  'still closed at the moment',
+  'closed though',
+  'closed, though',
+  'closed, however',
+  'open right now, though',
+  'closed for cleaning, though'
+]) {
+  test(`virada do hotel mantém a equivalência com o predicado "${predicado}"`, () => {
+    for (const oracao of [...apóstrofos(`my room's ${predicado}`), `my room is ${predicado}`]) {
+      for (const recusa of ["can't", 'cannot']) {
+        avancar('hotel', 'virada', `I ${recusa} pick one key up for the locker, but ${oracao}. Actually, yes.`);
+      }
+      avancar('hotel', 'virada', `Can I pick a key up for the locker, and ${oracao}? Actually, yes.`);
+    }
+  });
+}
 
 test('virada do hotel distingue modificadores do quarto de outra ação ou outro objeto', () => {
   for (const complemento of [
