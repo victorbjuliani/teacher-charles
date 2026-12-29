@@ -1057,6 +1057,115 @@ test('hotel esclarece a confirmação e o cartão de encerramento mantém o hor�
   assert.equal(tela.escritas.length, escritas);
 });
 
+for (const modo of ['fala', 'editada']) {
+  test(`hotel recupera a transcrição não reconhecida em ${modo} para corrigir por escrito`, async () => {
+    const tela = doCatalogo('hotel');
+    await tela.tocar();
+    tela.clique('Duas horas');
+    await tela.texto('I have a reservation under Ana Lima.');
+    await tela.tocar('Ouvir');
+    await tela.texto("I'll come back at three.");
+    await tela.tocar('Ouvir');
+
+    const original = "I'll come back when the room is ready.";
+    const nova = "I'll return when the room is ready.";
+    const aviso = 'Não consegui reconhecer essa resposta. Tente de novo. ' +
+      'Confirme que horas você vai voltar e o que vai buscar.';
+    for (const transcricao of [original, nova]) {
+      tela.clique('Gravar minha resposta');
+      tela.vozes.at(-1).opcoes.aoConfirmar(transcricao, modo);
+      await setImmediate();
+      assert.equal(tela.marcado.textContent, aviso);
+      assert.equal(tela.ctx.confirmados.progresso, undefined);
+      tela.clique('Escrever');
+      assert.equal(tela.no('textarea').value, transcricao);
+      assert.equal(tela.marcado, tela.no('textarea'));
+    }
+
+    const campo = tela.no('textarea');
+    campo.value = modeloConfirmacaoHotel.en;
+    campo.dispatchEvent(new Event('input'));
+    tela.clique('Gravar minha resposta');
+    tela.vozes.at(-1).opcoes.aoConfirmar(original, modo);
+    await setImmediate();
+    assert.equal(tela.marcado.textContent, aviso);
+    assert.equal(campo.value, modeloConfirmacaoHotel.en);
+
+    tela.clique('Responder');
+    await setImmediate();
+    assert.equal(campo.value, '');
+    assert.equal(tela.ctx.confirmados.progresso[0].modo, 'escrita');
+    assert.equal(tela.ctx.confirmados.progresso[0].resolveu, true);
+    assert.doesNotMatch(JSON.stringify(tela.escritas), /when the room is ready|pick up my key/);
+  });
+}
+
+test('rascunho de transcrição fica na etapa e só recebe respostas que pedem esclarecimento', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  const voz = tela.vozes.at(-1);
+  const confirmar = async (texto, modo = 'fala') => {
+    tela.clique('Gravar minha resposta');
+    voz.opcoes.aoConfirmar(texto, modo);
+    await setImmediate();
+  };
+
+  await confirmar('Any other seats?');
+  assert.equal(tela.marcado.textContent, 'Você pode escolher o lugar oferecido.');
+  tela.clique('Escrever');
+  const campo = tela.no('textarea');
+  assert.equal(campo.value, '');
+  await confirmar('Could you say that again?');
+  tela.audios.at(-1).resolve(true);
+  await setImmediate();
+  assert.equal(campo.value, '');
+
+  await confirmar('Somewhere quiet, please.');
+  assert.equal(campo.value, 'Somewhere quiet, please.');
+  tela.clique('Gravar minha resposta');
+  voz.opcoes.aoEnsaio();
+  await setImmediate();
+  assert.equal(campo.value, 'Somewhere quiet, please.');
+  assert.equal(tela.marcado.textContent, 'Continuar sem avaliação');
+  assert.equal(tela.avaliacoes.length, 3);
+  tela.clique('Continuar sem avaliação');
+  await tela.tocar('Ouvir');
+  assert.equal(campo.value, '');
+  voz.opcoes.aoConfirmar('Aisle for me.', 'editada');
+  await setImmediate();
+  tela.clique('Escrever');
+  assert.equal(tela.no('textarea').value, '');
+});
+
+test('transcrição reaproveitada é descartada ao pausar ou desmontar', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  const transcricao = 'Somewhere quiet, please.';
+  tela.clique('Gravar minha resposta');
+  tela.vozes.at(-1).opcoes.aoConfirmar(transcricao, 'fala');
+  await setImmediate();
+  const campo = tela.no('textarea', undefined, false);
+  assert.equal(campo.value, transcricao);
+  await tela.clique('Pausar');
+  assert.equal(tela.confirmacoes.length, 1);
+  assert.equal(campo.value, '');
+  assert.deepEqual(tela.rotas, [['inicio']]);
+
+  const retomada = fixture({ dados: tela.ctx.confirmados });
+  retomada.clique('Escrever');
+  const campoRetomado = retomada.no('textarea');
+  assert.equal(campoRetomado.value, '');
+  retomada.clique('Gravar minha resposta');
+  retomada.vozes.at(-1).opcoes.aoConfirmar(transcricao, 'editada');
+  await setImmediate();
+  assert.equal(campoRetomado.value, transcricao);
+  retomada.desmontar();
+  assert.equal(campoRetomado.value, '');
+  retomada.vozes.at(-1).opcoes.aoConfirmar(transcricao, 'editada');
+  assert.equal(campoRetomado.value, '');
+  assert.doesNotMatch(JSON.stringify([...tela.escritas, ...retomada.escritas]), /Somewhere quiet/);
+});
+
 test('rascunho vazio mantém o foco e transcrição inválida não muda de etapa nem salva', async () => {
   const tela = fixture();
   await abrir(tela);

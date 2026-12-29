@@ -28,7 +28,7 @@ export function guiada(ctx, cena) {
   let estado = iniciarGuiada(dadosConfirmados, cena, { cenas, inedita });
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
   let acertou, nota, tarefa, erroAudio, prosseguir, confirmado, salvando, pausando;
-  let observacaoOral, retornoOral;
+  let observacaoOral, retornoOral, rascunhoDaVoz;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -279,7 +279,13 @@ export function guiada(ctx, cena) {
       void reproduzir(controle, etapa);
       if (etapa === 'abertura') return;
     } else {
-      mostrarNota(estado.feedback.estado === 'esclarecer'
+      const esclarecer = estado.feedback.estado === 'esclarecer';
+      if (esclarecer && (campos.modo === 'fala' || campos.modo === 'editada') &&
+          (!campo.value || rascunhoDaVoz)) {
+        campo.value = campos.texto;
+        rascunhoDaVoz = true;
+      }
+      mostrarNota(esclarecer
         ? `Não consegui reconhecer essa resposta. Tente de novo. ${cena.tarefas[etapa]}`
         : estado.feedback.feedback);
       foco(nota);
@@ -295,6 +301,8 @@ export function guiada(ctx, cena) {
     voz = criar('div');
     const campoRotulado = criar('label', 'Sua resposta em inglês');
     campo = Object.assign(ingles('textarea', ''), { rows: 3, maxLength: 600 });
+    rascunhoDaVoz = false;
+    campo.addEventListener('input', () => { rascunhoDaVoz = false; });
     campoRotulado.append(campo);
     editor = Object.assign(criar('div'), { hidden: true });
     editor.append(campoRotulado, botao('Responder', () => {
