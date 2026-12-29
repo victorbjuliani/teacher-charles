@@ -12,9 +12,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .5rem;
-  inline-size: min(100%, 11.5em);
+  inline-size: min(100%, 12em);
 }
-.pratica-ritmos > button { padding-inline: .375rem; }
+.pratica-ritmos > button { padding-inline: .125rem; }
 .pratica-editor > h2 { margin-block-end: .375rem; }
 .pratica-editor > p + p { margin-block-start: .375rem; }
 .pratica summary {
@@ -61,21 +61,21 @@ section.retorno-oral .retorno-oral__dica {
   gap: .5rem;
   max-inline-size: 100%;
 }
-.retorno-oral__ritmos > button {
+.charles-app button[data-ouvir][data-parar] {
   display: grid;
   place-items: center;
 }
-.retorno-oral__ritmos > button > span,
-.retorno-oral__ritmos > button::before,
-.retorno-oral__ritmos > button::after {
+.charles-app button[data-ouvir][data-parar] > span,
+.charles-app button[data-ouvir][data-parar]::before,
+.charles-app button[data-ouvir][data-parar]::after {
   grid-area: 1 / 1;
 }
 /* Os dois rótulos ocupam a mesma célula para reservar espaço nos dois estados. */
-.retorno-oral__ritmos > button::before {
+.charles-app button[data-ouvir][data-parar]::before {
   content: attr(data-ouvir) / "";
   visibility: hidden;
 }
-.retorno-oral__ritmos > button::after {
+.charles-app button[data-ouvir][data-parar]::after {
   content: attr(data-parar) / "";
   visibility: hidden;
 }

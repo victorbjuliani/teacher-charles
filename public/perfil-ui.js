@@ -1,4 +1,4 @@
-import { avisoClareza } from './retorno-oral.js';
+import { avisoClareza, reservarRotuloDaEscuta } from './retorno-oral.js';
 import { exemploDaEtapa } from './exemplos.js';
 
 function elemento(pai, tipo, texto = '', classe = '') {
@@ -29,6 +29,7 @@ function pagina(ctx, nome) {
   return { tela, titulo, montar };
 }
 
+const rotuloParar = 'Parar áudio';
 const etapas = ['abertura', 'virada', 'confirmacao', 'exemplo'];
 
 function catalogoDeAudio(cenas, legadas = []) {
@@ -67,23 +68,23 @@ export function frases(ctx) {
     if (!som) return;
     const anterior = som;
     som = undefined;
-    anterior.botao.textContent = anterior.rotulo;
+    anterior.legenda.textContent = anterior.rotulo;
     ctx.pararAudio();
   }
 
-  async function ouvir(linha, botao, rotulo, lento) {
+  async function ouvir(linha, botao, legenda, rotulo, lento) {
     const repetir = som?.botao === botao;
     parar();
     if (repetir) return;
     const { frase, estadoSom } = linha;
     estadoSom.textContent = '';
-    const atual = { linha, botao, rotulo };
+    const atual = { linha, botao, legenda, rotulo };
     som = atual;
-    botao.textContent = 'Parar áudio';
+    legenda.textContent = rotuloParar;
     const concluiu = await ctx.falar(frase, lento, arquivos.get(frase.en) ?? '').catch(() => false);
     if (som !== atual) return;
     som = undefined;
-    botao.textContent = rotulo;
+    legenda.textContent = rotulo;
     if (!concluiu) estadoSom.textContent = 'Áudio indisponível. Você pode ler a frase ou tentar de novo.';
   }
 
@@ -100,8 +101,12 @@ export function frases(ctx) {
     estadoSom.setAttribute('role', 'status');
     const audio = elemento(conteudo, 'div', '', 'acoes perfil-audio');
     const linha = { frase, item, conteudo, estadoSom };
-    const normal = botao(audio, 'Ouvir', 'apoio', () => ouvir(linha, normal, 'Ouvir', false));
-    const lento = botao(audio, 'Devagar', 'apoio', () => ouvir(linha, lento, 'Devagar', true));
+    function ritmo(rotulo, lento) {
+      const controle = botao(audio, '', 'apoio', () => ouvir(linha, controle, legenda, rotulo, lento));
+      const legenda = reservarRotuloDaEscuta(controle, rotulo, rotuloParar);
+    }
+    ritmo('Ouvir', false);
+    ritmo('Devagar', true);
     if (frase.pt) {
       const traduzir = botao(conteudo, 'Mostrar tradução', 'simples', () => {
         traducao.hidden = !traducao.hidden;

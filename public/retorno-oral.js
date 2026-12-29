@@ -18,6 +18,15 @@ export function preferirRetornoOral(atual, nova) {
   return atual?.tipo === 'dica' ? atual : nova ?? atual;
 }
 
+export function reservarRotuloDaEscuta(controle, ouvir, parar) {
+  const legenda = controle.ownerDocument.createElement('span');
+  legenda.textContent = ouvir;
+  controle.append(legenda);
+  controle.setAttribute('data-ouvir', ouvir);
+  controle.setAttribute('data-parar', parar);
+  return legenda;
+}
+
 export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tagTitulo = 'h2') {
   const doc = destino.ownerDocument;
   const criar = (tag, texto = '', classe = '') =>
@@ -88,11 +97,8 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
 
   function botaoOuvir(rotulo, lento) {
     const controle = criar('button', '', 'apoio');
-    const legenda = criar('span', rotulo);
-    controle.append(legenda);
+    const legenda = reservarRotuloDaEscuta(controle, rotulo, rotuloParar);
     controle.type = 'button';
-    controle.setAttribute('data-ouvir', rotulo);
-    controle.setAttribute('data-parar', rotuloParar);
     controle.onclick = async () => {
       if (vida.signal.aborted) return;
       if (bloquearEscuta('o trecho')) return;
