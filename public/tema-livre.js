@@ -60,7 +60,7 @@ export function sugerirHabilidade({ tema, rascunho, ultimaResposta, atalho }) {
 }
 
 const paraConferir = 'Para conferir:';
-const ultimaFalaCitada = /(^|\n)Agora: “[^\n]*”(?=\n|$)/u;
+const ultimaFalaCitada = /(^|\n)Agora: (“[^\n]*”)(?=\n|$)/u;
 const segFrases = new Intl.Segmenter('en', { granularity: 'sentence' });
 const segCaracteres = new Intl.Segmenter('pt', { granularity: 'grapheme' });
 
@@ -141,7 +141,10 @@ function encurtar(texto, limite) {
 export function sugerirResumo({ contexto, falas, ultimaFala }) {
   const ultimasFrases = frases(ultimaFala);
   const pendencia = ultimasFrases.findLast(texto => texto.endsWith('?')) ?? ultimasFrases.at(-1);
-  const base = encurtar(pendencia ? contexto.replace(ultimaFalaCitada, '') : contexto, limiteTema);
+  const revisto = pendencia ? contexto.replace(ultimaFalaCitada, (_, quebra, fala) =>
+    /[?…]”$/u.test(fala) ? '' : quebra + fala
+  ) : contexto;
+  const base = encurtar(revisto, limiteTema);
 
   const transcricao = [...falas, { papel: 'charles', texto: ultimaFala }].flatMap(({ papel, texto }) =>
     frases(texto).map(frase => ({ papel, texto: frase }))

@@ -316,3 +316,18 @@ test('leva a opção repetida literalmente para conferência, com ou sem pontua�
       `${contexto}\nAgora: “${pendente}”`);
   }
 });
+
+
+test('preserva a edição assertiva feita na linha que trazia a pergunta e troca só a pendência', () => {
+  const contexto = 'Quero combinar uma troca.\nAgora: “O quarto acessível está confirmado.”';
+  const proposto = resumo(contexto, 'Do you have your key?');
+  assert.equal(proposto, [
+    'Quero combinar uma troca.',
+    '“O quarto acessível está confirmado.”',
+    'Agora: “Do you have your key?”'
+  ].join('\n'));
+
+  const perguntaEncurtada = 'Quero combinar uma troca.\nAgora: “Can you bring…”';
+  assert.equal(resumo(perguntaEncurtada, 'Do you have your key?'),
+    'Quero combinar uma troca.\nAgora: “Do you have your key?”');
+});
