@@ -542,6 +542,71 @@ test('uma ação ou oração temporal coordenada depende do adjunto da traduçã
   }
 });
 
+test('a oração temporal permite uma segunda pergunta completa com ou sem vírgula', () => {
+  for (const [abertura, conector, pergunta, esperada] of [
+    ['How do I say “good morning” before breakfast', 'and', 'can Alex check in', 'reservas'],
+    ['How do I say “good morning” after lunch', 'or', 'do the hotel rooms have a balcony', 'reservas'],
+    ['How do I say “good morning” after lunch', 'and', 'does your sister have a hotel reservation', 'reservas'],
+    ['How do I say “good morning” before boarding', 'and', 'may my friends catch the next train', 'transporte'],
+    ['How do I say “good morning” before breakfast', 'and', 'can Alex still check in', 'reservas'],
+    ['How do I say “good morning” before breakfast', 'and', 'is the new hotel at the beach', 'reservas'],
+    ['How do I say “good morning” before breakfast', 'and', 'are the hotel rooms at the beach', 'reservas'],
+    ['How do I say “good morning” before I leave', 'and', 'can the guests check out at the hotel', 'reservas'],
+    ['How do I say “good morning” before breakfast', 'and', 'does the train run', 'transporte'],
+    ['How do I say “good morning” before breakfast', 'and', 'does the train arrive downtown', 'transporte'],
+    ['How do I say “good morning” before breakfast', 'and', 'does the bus leave now', 'transporte'],
+    ['How do I say “good morning” before I leave', 'and', 'can Alex book rooms', 'reservas'],
+    ['How do I say “good morning” before breakfast', 'and', 'can Alex reserve rooms', 'reservas'],
+    ['Como digo “bom dia” antes de sair', 'e', 'quando podemos fazer check-in', 'reservas'],
+    ['Como digo “bom dia” depois do jantar', 'ou', 'quando eu posso fazer check-in', 'reservas'],
+    ['Como digo “bom dia” antes de sair', 'e', 'posso fazer check-in agora', 'reservas'],
+    ['Como digo “bom dia” depois do jantar', 'and', 'can Alex book a quiet room', 'reservas'],
+    ['How do I say “good morning” before breakfast', 'and', 'can Alex check in and where is the train station', undefined],
+    ['How do I say “I have a hotel reservation” before breakfast', 'and', 'can Alex catch the next train', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'do online check-in', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'do the hotel check-in', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'can catch buses', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'can make hotel reservations', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'do the hotel paperwork', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'do hotel bookkeeping', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'do online tasks ahead of the train trip', undefined],
+    ['How do I say “good morning” before I leave', 'and', 'can I get to the train station', 'transporte'],
+    ['Como digo “bom dia” quando chego', 'e', 'quando meu trem parte', undefined]
+  ]) {
+    for (const pausa of [' ', ', ']) {
+      const pedido = abertura + pausa + conector + ' ' + pergunta + '?';
+      assert.equal(habilidade(pedido), esperada, pedido);
+    }
+  }
+});
+
+test('a cortesia na instrução reforçada preserva o local e a consequência', () => {
+  for (const [instrucao, reforco, tamanho] of [
+    ['Bring your passport to the reception, please.',
+      'Thanks for reminding me why I cannot forget my passport.', 158],
+    ['Bring your passport to the desk when you have a moment.',
+      'Thanks for reminding me why I cannot forget my passport.', 148],
+    ['Send your identification to the desk, please.',
+      'Obrigada por explicar why I cannot forget my ID.', 166],
+    ['Leve a chave à portaria, por favor.',
+      'Obrigada por lembrar por que não posso esquecer a chave.', 158],
+    ['Leve a chave ao balcão por favor.',
+      'Obrigada por lembrar por que não posso esquecer a chave.', 158],
+    ['Leve a chave na portaria quando tiver um minuto.',
+      'Obrigada por lembrar por que não posso esquecer a chave.', 158],
+    ['Bring your passport to the desk, when you have a minute, please.',
+      'Thanks for reminding me why I cannot forget my passport.', 148],
+    ['Envie a identificação para a recepção quando você tiver um momento.',
+      'Obrigada por explicar why I cannot forget my ID.', 148]
+  ]) {
+    const falas = [charles(acordo + ' ' + instrucao), aluna(reforco), charles(perda)];
+    const resumo = resumir(falas, contextoComTamanho(tamanho));
+    assert.ok(resumo.includes(instrucao + '”\nCharles: “' + perda), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+  }
+});
+
 test('uma instrução condicional não substitui uma obrigação absoluta', () => {
   for (const [instrucao, obrigacao] of [
     ['Por favor, pay the deposit, if asked.', 'Thanks for explaining why I cannot skip the deposit.'],
@@ -563,7 +628,8 @@ test('uma instrução condicional não substitui uma obrigação absoluta', () =
     ['Leve a chave na portaria quando pedirem.', 'Obrigada por explicar por que não posso omitir a chave.'],
     ['Bring your passport to the desk when asked.', 'Thanks for explaining why I cannot leave the passport at home.'],
     ['Bring your passport to the desk, unless you already showed it.',
-      'Thanks for explaining why I cannot leave the passport at home.']
+      'Thanks for explaining why I cannot leave the passport at home.'],
+    ['Pay the deposit, please by request only.', 'Thanks for explaining why I cannot skip the deposit.']
   ]) {
     const falas = [charles(acordo + ' ' + instrucao), aluna(obrigacao), charles(perda)];
     const cheio = resumir(falas, contextoComTamanho(100));

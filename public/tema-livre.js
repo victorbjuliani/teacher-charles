@@ -138,7 +138,6 @@ const ofereceEscolha = [
   /\b(prefer|rather|would you like|do you want)\b.+\bor\b.*\?$/
 ];
 const detalhe = new RegExp(`\\d|\\b(?:${dias}|quartos?|rooms?|cafe da manha|breakfast|preco|price|bilhetes?|tickets?|assentos?|seats?)\\b`);
-
 const marcacao = [
   /\b(?:ficou|fica|deixei|deixo) (?:marcad[oa] )?(?:para|as)\b/,
   /\b(?:i will|i['’]ll) (?:put|pencil) you (?:down|in) for\b/
@@ -152,7 +151,7 @@ const auxiliares = 'can|could|may|might|would|will|shall|do|does|did|is|are|shou
 const determinantesEn = 'the|a|an|my|your|his|her|its|our|their|this|that';
 const adverbiosEn = 'not|also|then|still|really|just|already';
 const nomeEn = `(?!(?:${adverbiosEn})\\b)` + /(?!(?:some|more|less|at|in|on|to|for|from|with|about|before|after|and|or)\b)[a-z]+(?:[-'][a-z]+)*/.source;
-const sujeitoEn = `(?:(?:${determinantesEn}) ${nomeEn}|(?!(?:${determinantesEn}|be)\\b)${nomeEn})`;
+const sujeitoEn = `(?:(?:${determinantesEn}) ${nomeEn}(?: ${nomeEn})*|(?!(?:${determinantesEn}|be)\\b)${nomeEn})`;
 const sujeitoPt = /(?:eu|nos|a gente|voces?|el[ea]s?|(?:[oa]s?|meus?|minhas?|seus?|suas?) [a-z]+(?: [a-z]+)?) /.source;
 const modaisPt = /posso|podemos|podem?|poderia(?:mos|m)?|consigo|conseguimos|conseguem?|devo|devemos|devem?|quero|queremos|quer(?:em)?/.source;
 const perguntaNoTema = new RegExp(/^(?:(?:and|or|e|ou)\s+)?(?:(?:at|in|near|no|na|em|perto)\b[^,.?!;:]*,\s*)?/.source +
@@ -164,7 +163,9 @@ const coordenada = new RegExp(/(?:\s*,\s*|\s+)\b(?:and|e|or|ou)\s+/.source +
   '(?=' + perguntaNoTema.source.slice(1) + ')', 'g');
 const adjuntoTemporal = /\0[^.!?;]*\b(?:before|after|when|while|until|today|tomorrow|antes|depois|quando|enquanto|ate|hoje|amanha)\b/;
 const pronomesEn = 'i|you|he|she|it|we|they|there';
-const continuaAdjunto = new RegExp(`^(?:quando\\b|(?:do|does|did) (?!(?:${pronomesEn})\\b)|(?:${auxiliares}) (?!(?:${pronomesEn}|${determinantesEn})\\b))`);
+const predicadoNoAdjunto = `(?:(?:check (?:in|out)|arrive|leave|run|book|reserve)\\b|${nomeEn} (?=(?:${determinantesEn})\\b))`;
+const continuaAdjunto = new RegExp(`^(?:quando (?!(?:${sujeitoPt})?(?:${modaisPt})\\b)|` +
+  `(?!(?:is|are) (?:${determinantesEn})\\b)(?:${auxiliares}) (?!(?:${pronomesEn})\\b|${sujeitoEn} (?:(?:${adverbiosEn}) )*${predicadoNoAdjunto}))`);
 
 function dividirPedidos(oracao) {
   let inicio = 0;
@@ -175,9 +176,7 @@ function dividirPedidos(oracao) {
     return ';';
   }).split(';');
 }
-
 const pedidoDeConfirmacao = /^(?:right|correct|(?:isn|aren|wasn|weren|don|doesn|didn|won|can|couldn|wouldn)['’]t (?:it|that|they|you|we)|certo|correto|ne|nao e(?: mesmo)?|confere|(?:(?:voce )?confirma|pode confirmar))\?$/;
-
 const eMarcacao = (papel, texto) => papel === 'charles' && marcacao.some(expressao => expressao.test(texto));
 const afirmaAcordo = (papel, texto) => confirmacao.some(expressao => expressao.test(texto)) || eMarcacao(papel, texto);
 const revisaAcordo = texto => sinaisDeRevisao.some(expressao => expressao.test(texto));
@@ -219,9 +218,10 @@ function separarFala(papel, partes) {
 }
 
 const nomeDoObjeto = texto => texto.trim().replace(/^(?:id|identification)$/, 'identificacao').replace(/^deposit$/, 'deposito');
-function repeteObrigacao([, verbo, complemento], [, instrucao, objeto]) {
+function repeteObrigacao([, verbo, complemento], [, instrucao, restante]) {
+  const objeto = restante.replace(/(?:,?\s+(?:please|por favor|when you have a (?:moment|minute)|quando (?:voce )?tiver um (?:momento|minuto)))+(?=[.!?]*$)/, '');
   if (/[,;:]|\b(?:if|when|once|upon|se|quando|caso|salvo|mediante)\b/.test(objeto)) return false;
-  const pedido = objeto.split(/[.!?]| (?=(?:at|in|to|on|by|before|after|no|na|em|ate|antes de|depois de)\b)/, 1)[0];
+  const pedido = objeto.split(/[.!?]| (?=(?:at|in|to|on|by|before|after|no|na|em|ao?|para|ate|antes de|depois de)\b)/, 1)[0];
   if (/^(?:forget|skip|omit|esquecer|pular|omitir)$/.test(verbo)) return nomeDoObjeto(complemento) === nomeDoObjeto(pedido);
   if (!/^(?:leave|deixar)$/.test(verbo)) return false;
   const omitido = complemento.match(/^(.+) (behind|para tras|at home|em casa)$/);
