@@ -1649,7 +1649,7 @@ test('retorno oral guiado para o som ao abrir ensaio e não reabre um ensaio rem
   assert.equal(tela.vozes.length, montagens);
 });
 
-test('retorno oral guiado limpa o aviso de ensaio ao descartar ou fechar a gravação', async () => {
+test('retorno oral guiado limpa o aviso de ensaio ao voltar ao início ou fechar a gravação', async () => {
   const tela = fixture();
   await virar(tela);
   await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
@@ -1661,11 +1661,12 @@ test('retorno oral guiado limpa o aviso de ensaio ao descartar ou fechar a grava
   assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o trecho/);
   ensaio.container.dispatchEvent(new Event('click'));
   assert.match(tela.visivel, /Descarte a gravação/);
+  await setImmediate();
   ensaio.aberta = false;
-  ensaio.container.dispatchEvent(new Event('click'));
+  ensaio.opcoes.aoVoltarAoInicio?.();
   assert.doesNotMatch(tela.visivel, /Descarte a gravação/);
   await tela.tocar('Ouvir trecho', false);
-  ensaio.container.dispatchEvent(new Event('click'));
+  ensaio.opcoes.aoVoltarAoInicio?.();
   assert.match(tela.visivel, /O áudio do trecho não tocou/);
   ensaio.aberta = true;
   tela.clique('Ouvir exemplo');

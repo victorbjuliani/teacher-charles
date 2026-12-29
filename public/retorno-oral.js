@@ -45,9 +45,6 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
     parar();
     pararOutroAudio();
   }, { capture: true, signal: vida.signal });
-  local.addEventListener('click', () => {
-    if (!ensaiando()) limparAvisoEnsaio();
-  }, { signal: vida.signal });
 
   function parar() {
     if (!reproducao) return;
@@ -111,7 +108,8 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
     pararOutroAudio();
     detalhes.open = true;
     gravador = ctx.montarVoz(local, {
-      conta: ctx.conta, signal: vida.signal, somenteEnsaio: true, rotulo: 'Gravar meu ensaio'
+      conta: ctx.conta, signal: vida.signal, somenteEnsaio: true, rotulo: 'Gravar meu ensaio',
+      aoVoltarAoInicio: limparAvisoEnsaio
     });
   };
 

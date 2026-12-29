@@ -1136,9 +1136,12 @@ test('retorno oral livre usa o áudio local e perde a dica quando muda de assunt
   await tela.clicar('Ouvir');
   assert.match(tela.raiz.textContent, /Descarte a gravação ou feche o ensaio para ouvir o Charles/);
   assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, true]);
+  await setImmediate();
   tela.estados.vozPendente = false;
-  tela.estados.locaisVoz.at(-1).dispatchEvent(new Event('click'));
+  ensaio.aoVoltarAoInicio?.();
   assert.doesNotMatch(tela.raiz.textContent, /Descarte a gravação/);
+  await tela.clicar('Ouvir');
+  assert.deepEqual(tela.estados.fala.at(-1), [{ en: professor.ingles, pt: professor.traducao }, false]);
   tela.estados.vozPendente = true;
   tela.clicar('Mudar de assunto');
   assert.equal(tela.estados.vozPendente, false);
@@ -1248,4 +1251,34 @@ test('retorno oral livre não guarda a observação de um envio recusado que foi
   await tela.clicar('Enviar resposta');
   assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
   assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('retorno oral livre descarta a dica de uma resposta incompleta substituída por texto', async () => {
+  const incompleta = json({ ingles: professor.ingles });
+  const tela = await comecar({ respostas: [...Array(6).fill(professor), incompleta] });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  assert.equal(tela.status(), 'A resposta não chegou. Você pode tentar o mesmo envio de novo.');
+  assert.ok(!tela.botao('Confirmar resumo e continuar'));
+
+  tela.campo().value = 'I would like coffee.';
+  tela.campo().oninput();
+  await tela.clicar('Enviar resposta');
+  assert.ok(tela.botao('Confirmar resumo e continuar'));
+  assert.ok(!tela.botao('Ouvir trecho'));
+});
+
+test('sair da prática livre desmonta o gravador de ensaio pendente e fecha a seção', async () => {
+  const tela = await comecar();
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
+  resumo.clicar();
+  tela.estados.vozPendente = true;
+
+  tela.ctrl.abort();
+
+  assert.equal(tela.raiz.textContent, '');
+  assert.equal(tela.estados.vozPendente, false);
+  assert.equal(resumo.pai.open, false);
 });

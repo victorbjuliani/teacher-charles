@@ -588,7 +588,7 @@ test('erro do gravador e tentativa de stop que falha deixam saída para escrita'
     montar(tela);
     await tela.clicar('Gravar minha resposta');
     const [gravador] = tela.gravadores;
-    gravador.onerror();
+    assert.doesNotThrow(() => gravador.onerror());
     assert.match(tela.status(), /interrompida/);
     assert.equal(tela.trilhas[0].paradas, 1);
     assert.equal(gravador.paradas, 1);
@@ -1900,6 +1900,54 @@ test('clareza: gravador só de ensaio mantém saída local quando não pode grav
       assert.equal(tela.buscar('Prefiro escrever'), undefined);
       assert.deepEqual(tela.pedidos, []);
       assert.deepEqual(eventos, []);
+    });
+  }
+});
+
+test('avisa ao voltar de um ensaio pendente e mantém o erro do gravador visível', async t => {
+  for (const [caso, motivo] of [
+    ['permissão negada', /microfone está bloqueado/],
+    ['erro do gravador', /gravação foi interrompida/],
+    ['áudio vazio', /gravação ficou vazia/],
+    ['descarte', /^$/]
+  ]) {
+    await t.test(caso, async t => {
+      const acesso = Promise.withResolvers();
+      const tela = navegador(t, {
+        permissao: caso === 'permissão negada' ? () => acesso.promise : undefined,
+        vazio: caso === 'áudio vazio'
+      });
+      const retornos = [];
+      let desmontar;
+      desmontar = montar(tela, {
+        somenteEnsaio: true,
+        aoVoltarAoInicio: (...args) => retornos.push({
+          argumentos: args, pendente: desmontar?.pendente(), status: tela.status()
+        })
+      }).desmontar;
+      assert.deepEqual(retornos, []);
+      await tela.clicar('Gravar minha resposta');
+      assert.equal(desmontar.pendente(), true);
+      assert.deepEqual(retornos, []);
+
+      if (caso === 'permissão negada') {
+        acesso.reject(new DOMException('Falha sintética', 'NotAllowedError'));
+        await setImmediate();
+      } else if (caso === 'erro do gravador') {
+        tela.gravadores[0].onerror();
+      } else if (caso === 'áudio vazio') {
+        await tela.clicar('Parar gravação');
+      } else {
+        await tela.clicar('Descartar gravação');
+      }
+
+      assert.equal(retornos.length, 1);
+      assert.deepEqual(retornos[0].argumentos, []);
+      assert.equal(retornos[0].pendente, false);
+      assert.match(retornos[0].status, motivo);
+      assert.match(tela.status(), motivo);
+      tela.botao('Gravar minha resposta');
+      assert.deepEqual(tela.pedidos, []);
     });
   }
 });

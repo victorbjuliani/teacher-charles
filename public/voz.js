@@ -115,7 +115,7 @@ function observacaoValida(dados, texto) {
   }
 }
 
-export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, aoEnsaio, aoExpirar,
+export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, aoEnsaio, aoExpirar, aoVoltarAoInicio,
   rotulo = 'Gravar minha resposta', avisoTexto = '', copiarTexto = false,
   aceitarAnalise = true, somenteEnsaio = false }) {
   const doc = container.ownerDocument;
@@ -153,10 +153,12 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     vez = gravacao = wav = chave = null;
   }
   function inicio(mensagem = '', focar = true, extras = []) {
+    const estavaPendente = Boolean(vez);
     limpar();
     const gravar = botao(rotulo, iniciar, 'principal');
     const alternativas = mensagem ? [gravar, ...extras, ...escrever()] : [gravar];
     mostrar(mensagem, alternativas, focar ? gravar : null);
+    if (estavaPendente) aoVoltarAoInicio?.();
   }
 
   const descartar = (rotulo = 'Descartar e voltar') => botao(rotulo, () => inicio());
