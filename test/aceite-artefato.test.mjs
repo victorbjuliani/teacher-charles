@@ -1,0 +1,330 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { avisoPratica, avisoTranscricao, configurarFixture, modeloCharles } from './servicos-fixture.mjs';
+import { empacotarParaAceite } from './support/artefato-aceite.mjs';
+
+async function json(resposta, status = 200) {
+  assert.equal(resposta.status, status);
+  assert.equal(resposta.headers.get('cache-control'), 'no-store');
+  return resposta.json();
+}
+
+test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60_000 }, async t => {
+  const saidasInesperadas = [];
+  const bloquear = destino => {
+    saidasInesperadas.push(String(destino));
+    throw new Error('Saída de rede sem simulação.');
+  };
+  t.mock.method(globalThis, 'fetch', bloquear);
+  t.after(() => assert.equal(saidasInesperadas.length, 0));
+  const pacote = await empacotarParaAceite(t);
+  const { cenas, habilidades } = await pacote.modulo('cenas');
+
+  await t.test('serve as referências do site e o acervo sem expor arquivos de operação', async t => {
+    const { requisitar } = pacote.abrir(t);
+    const servidos = new Set();
+    const tipos = {
+      html: 'text/html', js: 'text/javascript', css: 'text/css',
+      svg: 'image/svg+xml', webp: 'image/webp', mp3: 'audio/mpeg', woff2: 'font/woff2'
+    };
+    const referencias = {
+      html: /\b(?:src|href)="([^"]+)"/g,
+      css: /\burl\(["']?([^"')]+)["']?\)/g,
+      js: /\b(?:from\s+|import\s+)['"](\.\.?\/[^'"]+)['"]/g
+    };
+    const segredo = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-ant-|sk-proj-|sk-svcacct-|sk-)[A-Za-z0-9_-]{24,}/;
+
+    async function conferir(caminho) {
+      if (servidos.has(caminho)) return;
+      servidos.add(caminho);
+      const extensao = caminho === '/' ? 'html' : caminho.split('.').at(-1);
+      const resposta = await requisitar(caminho);
+      assert.equal(resposta.status, 200, caminho);
+      assert.equal(resposta.headers.get('content-type')?.split(';')[0], tipos[extensao], caminho);
+      const bytes = Buffer.from(await resposta.arrayBuffer());
+      assert.ok(bytes.length > 0, caminho);
+      const texto = bytes.toString();
+      assert.equal(segredo.test(texto), false, caminho);
+      if (!Object.hasOwn(referencias, extensao)) return;
+      for (const [, referencia] of texto.matchAll(referencias[extensao])) {
+        const url = new URL(referencia, 'https://charles.example' + caminho);
+        assert.equal(url.origin, 'https://charles.example');
+        await conferir(url.pathname);
+      }
+    }
+
+    await conferir('/');
+    for (const caminho of ['/charles.js', '/interface.css', '/fontes/fraunces.woff2',
+      '/fontes/nunito.woff2', '/img/oculos.svg', '/img/cafe-e-aeroporto.webp']) {
+      assert.ok(servidos.has(caminho), caminho);
+    }
+    assert.equal(habilidades.length, 6);
+    assert.equal(cenas.length, 24);
+    for (const cena of cenas) {
+      for (const parte of ['abertura', 'virada', 'confirmacao', 'exemplo']) {
+        await conferir('/audio/cenas/' + cena.id + '-' + parte + '.mp3');
+      }
+    }
+    for (const arquivo of Array.from({ length: 27 }, (_, n) => '/audio/' + n + '.mp3')) {
+      await conferir(arquivo);
+    }
+    const trecho = await requisitar('/audio/cenas/aeroporto-abertura.mp3', { headers: { range: 'bytes=0-9' } });
+    assert.equal(trecho.status, 206);
+    assert.match(trecho.headers.get('content-range'), /^bytes 0-9\/\d+$/);
+    assert.equal((await trecho.arrayBuffer()).byteLength, 10);
+
+    const arquivos = readdirSync(pacote.dist, { recursive: true, withFileTypes: true })
+      .filter(item => item.isFile()).map(item => join(item.parentPath, item.name));
+    for (const arquivo of arquivos) {
+      const relativo = arquivo.slice(pacote.dist.length + 1);
+      assert.match(relativo, /^(server\/index\.js|\.openai\/(hosting\.json|drizzle\/(?:\d+_[\w-]+\.sql|meta\/_journal\.json)))$/);
+      assert.equal(segredo.test(readFileSync(arquivo, 'utf8')), false, relativo);
+    }
+    for (const caminho of ['/.env', '/.openai/hosting.json', '/drizzle/0000_contas.sql',
+      '/worker/index.js', '/test/support/sqlite-conta.mjs', '/verificar.html', '/ensaio.html']) {
+      assert.equal((await requisitar(caminho)).status, 404, caminho);
+    }
+  });
+
+  await t.test('retoma a tarefa e a revisão por conta e mantém a exclusão após reiniciar o Worker', async t => {
+    const base = pacote.abrir(t);
+    const { abrirSessao } = await pacote.modulo('sessao');
+    const { avaliar } = await pacote.modulo('avaliar');
+    const { recomendar, resumir } = await pacote.modulo('evolucao');
+    const { aplicarLegado, lerLegado } = await pacote.modulo('legado');
+    const { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } =
+      await pacote.modulo('guiada-evidencia');
+
+    let papel = 'dona';
+    let perderResposta = false;
+    const gravacoes = [];
+    t.mock.method(globalThis, 'fetch', async (caminho, opcoes) => {
+      if (caminho !== '/api/conta') return bloquear(caminho);
+      const resposta = await base.requisitar(caminho, { ...opcoes, papel });
+      if (opcoes.method === 'PUT') gravacoes.push(opcoes.body);
+      if (perderResposta && opcoes.method === 'PUT') {
+        assert.equal(resposta.status, 200);
+        perderResposta = false;
+        throw new TypeError('Resposta de salvamento perdida.');
+      }
+      return resposta;
+    });
+    const erros = [];
+    let expirou = 0;
+    async function abrir() {
+      const sessao = await abrirSessao({
+        aoMudar() {}, aoErro: (...aviso) => erros.push(aviso), aoExpirar: () => { expirou++; }
+      });
+      t.after(() => sessao.fechar());
+      return sessao;
+    }
+    const ler = papel => base.requisitar('/api/conta', { papel }).then(resposta => json(resposta));
+    for (const rota of ['/api/conta', '/api/pratica', '/api/transcricao']) {
+      await json(await base.requisitar(rota), 401);
+    }
+
+    const cena = cenas.find(({ id }) => id === 'aeroporto');
+    const inicio = new Date(2027, 0, 10, 12).getTime();
+    const dia = numero => new Date(2027, 0, numero).getTime();
+    const responder = (estado, texto, quando = inicio) => transitarGuiada(estado,
+      { tipo: 'responder', etapa: estado.etapa, texto, modo: 'fala', quando }, { avaliar });
+    function ouvir(estado, token, resultado) {
+      const tocando = transitarGuiada(estado, { tipo: 'audio-iniciar', etapa: estado.etapa, token });
+      return transitarGuiada(tocando, { tipo: 'audio-terminar', token, resultado });
+    }
+
+    const primeira = await abrir();
+    assert.equal(primeira.dona, true);
+    assert.equal(primeira.podeReverLegado, true);
+    const antigo = new Map([['charles.assunto', 'Tema antigo de teste']]);
+    const legado = lerLegado({ getItem: chave => antigo.get(chave) ?? null }, [], primeira.dados);
+    assert.equal(legado.length, 1);
+    const acervo = aplicarLegado(primeira.dados, legado);
+    const falhou = ouvir(iniciarGuiada(acervo, cena, { cenas }), 'som-1', 'falha');
+    assert.equal(falhou.escuta, 'falha');
+    assert.equal(falhou.podeResponderEscuta, false);
+    const pediu = responder(falhou, 'Could you repeat that?');
+    assert.equal(pediu.etapa, 'abertura');
+    assert.equal(pediu.feedback.estado, 'repetir');
+    const ouviu = ouvir(pediu, 'som-2', 'completo');
+    const respondeu = transitarGuiada(ouviu, { tipo: 'escuta', opcao: 1 });
+    assert.equal(respondeu.escuta, 'repetida');
+    assert.equal(responder(respondeu, 'Could I have a different seat?').feedback.estado, 'alternativa');
+    assert.equal(responder(respondeu, 'Corredor, por favor.').etapa, 'abertura');
+    const modelo = responder(respondeu, 'Could I have an aisle seat?');
+    assert.equal(modelo.copia, true);
+    const avancou = responder(respondeu, 'Could I sit on the aisle instead?');
+    assert.equal(avancou.etapa, 'virada');
+    assert.equal(avancou.copia, false);
+    const ensaiou = transitarGuiada(avancou, { tipo: 'ensaio' });
+    const frase = { id: 'frase-sintetica', en: 'Could you say that again?', pt: 'Você pode repetir?', origem: 'aeroporto' };
+    const pausa = salvarPendenciaGuiada({ ...acervo, frases: [frase] }, ensaiou, inicio);
+
+    perderResposta = true;
+    assert.equal(await primeira.salvar(pausa), false);
+    assert.deepEqual(erros, [['Ainda não foi salvo.', true]]);
+    assert.deepEqual(JSON.parse(primeira.exportar()), {});
+    assert.equal(await primeira.repetir(), true);
+    assert.equal(gravacoes.length, 2);
+    assert.equal(gravacoes[0], gravacoes[1]);
+    assert.equal((await ler('dona')).revisao, 1);
+
+    papel = 'aluna';
+    assert.equal(await primeira.conferir(), false);
+    assert.equal(expirou, 1);
+    assert.deepEqual(JSON.parse(primeira.exportar()), {});
+    const aluna = await abrir();
+    assert.notEqual(aluna.conta, (await ler('dona')).conta);
+    assert.equal(aluna.dona, false);
+    assert.deepEqual(aluna.dados, {});
+    assert.equal(aluna.podeReverLegado, false);
+    assert.equal(await aluna.salvar({ preferencias: { grande: true } }), true);
+    aluna.fechar();
+
+    papel = 'dona';
+    const retorno = await abrir();
+    assert.equal(retorno.podeReverLegado, false);
+    const snapshot = JSON.parse(retorno.exportar());
+    assert.equal(snapshot.pendentes.aeroporto.ensaiou, true);
+    assert.deepEqual(snapshot.frases, [frase]);
+    assert.equal(snapshot.tema, 'Tema antigo de teste');
+    assert.doesNotMatch(JSON.stringify(snapshot), /som-[12]|Could I sit|Could you repeat that/);
+    assert.equal(recomendar(snapshot, cenas, inicio).retomar, true);
+
+    const retomada = iniciarGuiada(snapshot, cena, { cenas });
+    assert.equal(retomada.etapa, 'virada');
+    assert.equal(retomada.escuta, 'repetida');
+    const confirmar = responder(retomada, 'Yes, that works for me.');
+    assert.equal(confirmar.etapa, 'confirmacao');
+    for (const texto of ['An aisle seat near the back.', 'An aisle seat.',
+      'An aisle seat near the front or the back.']) {
+      const incompleta = responder(confirmar, texto);
+      assert.equal(incompleta.etapa, 'confirmacao', texto);
+      assert.equal(incompleta.resultado, null, texto);
+    }
+    const concluida = responder(confirmar, 'I’ll take an aisle seat up front.');
+    assert.equal(await retorno.salvar(registrarGuiada(snapshot, concluida, { cenas })), true);
+    retorno.fechar();
+
+    const outroDia = await abrir();
+    const aposTarefa = JSON.parse(outroDia.exportar());
+    assert.deepEqual(aposTarefa.pendentes, {});
+    assert.deepEqual(aposTarefa.progresso, [{
+      id: 'aeroporto', versao: 1, quando: inicio, escuta: 'repetida', modo: 'fala',
+      resolveu: true, apoio: false, estrategia: true, copia: false, inedita: true
+    }]);
+    const resumo = resumir(aposTarefa, cenas, 'transporte', dia(13));
+    assert.deepEqual([resumo.escuta, resumo.interacao, resumo.autonomia], [dia(11), dia(13), false]);
+
+    const revisao = recomendar(aposTarefa, cenas, dia(13));
+    assert.equal(revisao.cena.id, 'onibus-centro');
+    const nova = ouvir(iniciarGuiada(aposTarefa, revisao.cena, { cenas }), 'som-3', 'completo');
+    let etapa = transitarGuiada(nova, { tipo: 'escuta', opcao: 0 });
+    for (const texto of ['I would like to go downtown.', 'I’ll catch the number eight.', 'Bus 8 downtown.']) {
+      etapa = responder(etapa, texto, dia(13));
+    }
+    assert.equal(await outroDia.salvar(registrarGuiada(aposTarefa, etapa, { cenas })), true);
+    const revisada = resumir((await ler('dona')).dados, cenas, 'transporte', dia(13));
+    assert.deepEqual([revisada.escuta, revisada.interacao, revisada.autonomia, revisada.total],
+      [dia(16), dia(20), true, 2]);
+
+    assert.equal(await outroDia.apagar(), true);
+    outroDia.fechar();
+    base.usarWorker(await pacote.reiniciar());
+    const depois = await abrir();
+    assert.deepEqual(JSON.parse(depois.exportar()), {});
+    assert.equal(depois.podeReverLegado, false);
+    assert.equal(antigo.get('charles.assunto'), 'Tema antigo de teste');
+    assert.deepEqual((await ler('aluna')).dados, { preferencias: { grande: true } });
+  });
+
+  await t.test('confere os envios de áudio e conversa e bloqueia duplicata e cota compartilhada', async t => {
+    const { requisitar, sqlite } = pacote.abrir(t, configurarFixture({ vitalicioGlobal: 399_000 }));
+    const dona = (await json(await requisitar('/api/conta', { papel: 'dona' }))).conta;
+    const aluna = (await json(await requisitar('/api/conta', { papel: 'aluna' }))).conta;
+    const { converterWav } = await pacote.modulo('wav');
+    t.mock.method(console, 'warn', () => {});
+    const Audio = globalThis.OfflineAudioContext;
+    globalThis.OfflineAudioContext = class {
+      async decodeAudioData() {
+        return { length: 4, numberOfChannels: 1, getChannelData: () => [0.2, -0.2, 0, 0.1] };
+      }
+    };
+    t.after(() => {
+      if (Audio === undefined) delete globalThis.OfflineAudioContext;
+      else globalThis.OfflineAudioContext = Audio;
+    });
+    const audio = await converterWav(new Blob(['áudio de teste']), t.signal);
+    const historico = Array.from({ length: 6 }, (_, n) => [
+      { papel: 'charles', texto: 'Which day works for you?' },
+      { papel: 'aluna', texto: 'Na sexta. And after lunch, please. ' + (n + 1) }
+    ]).flat();
+    const tema = 'Marcar um café depois do almoço.';
+    const resumo = 'O café ficou para sexta. Falta propor o horário.';
+    const atendidas = [];
+    const chamadas = [
+      ['https://api.openai.com/v1/audio/transcriptions', () => Response.json({ text: 'Friday, please.' })],
+      ['https://api.openai.com/v1/audio/transcriptions', () => Response.json({ text: ' ' })],
+      ['https://api.anthropic.com/v1/messages', () => modeloCharles()],
+      ['https://api.anthropic.com/v1/messages', () => Response.json({}, { status: 402 })],
+      ['https://api.anthropic.com/v1/messages', () => modeloCharles()]
+    ];
+    t.mock.method(globalThis, 'fetch', async (destino, opcoes) => {
+      const proxima = chamadas[atendidas.length];
+      if (!proxima || destino !== proxima[0]) return bloquear(destino);
+      atendidas.push(opcoes);
+      return proxima[1]();
+    });
+    const avisos = {
+      transcricao: { ativo: true, ...avisoTranscricao, maxMs: 30_000 },
+      pratica: { ativo: true, ...avisoPratica }
+    };
+    function enviar(rota, { papel = 'dona', conta = dona, aviso = avisos[rota].versaoAviso,
+      chave = randomUUID(), dados = { tema, historico: [] } } = {}) {
+      const voz = rota === 'transcricao';
+      return requisitar('/api/' + rota, { papel, method: 'POST', headers: {
+        'Content-Type': voz ? 'audio/wav' : 'application/json',
+        'Idempotency-Key': chave, 'X-Charles-Aviso': aviso, 'X-Charles-Conta': conta
+      }, body: voz ? audio : JSON.stringify(dados) });
+    }
+
+    for (const [rota, esperado] of Object.entries(avisos)) {
+      assert.deepEqual(await json(await requisitar('/api/' + rota, { papel: 'dona' })), esperado);
+      await json(await enviar(rota, { aviso: 'aviso-antigo' }), 403);
+      await json(await enviar(rota, { papel: 'aluna' }), 403);
+    }
+    assert.equal(atendidas.length, 0);
+
+    const chave = randomUUID();
+    assert.deepEqual(await json(await enviar('transcricao', { chave })), { texto: 'Friday, please.' });
+    await json(await enviar('transcricao', { chave }), 409);
+    await json(await enviar('transcricao'), 422);
+    assert.deepEqual(await atendidas[0].body.get('file').arrayBuffer(), await audio.arrayBuffer());
+
+    const { ingles } = await json(await enviar('pratica', { dados: { tema, historico } }));
+    assert.equal(ingles, 'Are you free for coffee tomorrow?');
+    const falhou = await json(await enviar('pratica', { dados: { tema, historico } }), 503);
+    assert.match(falhou.erro, /conversas guiadas/i);
+    await json(await enviar('pratica', { dados: { tema: resumo, historico: [] } }));
+    assert.deepEqual(JSON.parse(atendidas[2].body).messages.map(({ role }) => role),
+      ['user', ...Array.from({ length: 6 }, () => ['assistant', 'user']).flat()]);
+    assert.deepEqual(JSON.parse(atendidas[4].body).messages, [{ role: 'user', content: resumo }]);
+
+    await json(await enviar('transcricao', { papel: 'aluna', conta: aluna }), 429);
+    assert.equal(atendidas.length, 5);
+    const reservas = sqlite.prepare('SELECT * FROM charles_reservas_ia').all();
+    assert.equal(reservas.length, 5);
+    assert.equal(reservas.reduce((total, { reserva }) => total + reserva, 0), 399_000);
+    assert.doesNotMatch(JSON.stringify(reservas), /Friday|Which day|Marcar um café|Falta propor/);
+    assert.deepEqual((await json(await requisitar('/api/conta', { papel: 'dona' }))).dados, {});
+
+    const desligada = pacote.abrir(t);
+    for (const rota of ['transcricao', 'pratica']) {
+      const resposta = await desligada.requisitar('/api/' + rota, { papel: 'dona' });
+      assert.equal((await json(resposta)).ativo, false);
+    }
+  });
+});
