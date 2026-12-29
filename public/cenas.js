@@ -37,7 +37,7 @@ export const cenas = [
     tarefas: ['Diga se você pode ir no dia que ela sugeriu.', 'Diga se o novo lugar serve para você.', 'Confirme onde e em que dia vocês vão se encontrar.'],
     pista: 'Você pode começar com “Let’s meet” e dizer o lugar do encontro.', exemplo: fala('Saturday works for me.', 'Sábado dá para mim.'),
     desfecho: 'Você combinou o encontro dentro da estação no sábado.',
-    criterios: [/(?:saturday (?:works? for me|is (?:fine|good|great))|i(?:'m| am) free (?:on )?saturday|i can (?:go|walk|meet) (?:on )?saturday)/, /(?:(?:inside the station) (?:works? for me|is (?:fine|good|great))|(?:i can|let's|we can) meet inside the station)/, /(?:(?:see you|let's meet|we(?:'ll| will) meet) inside the station (?:on )?saturday|inside the station (?:on )?saturday|(?:on )?saturday inside the station)/]
+    criterios: [/(?:saturday (?:works? for me|is (?:fine|good|great))|i(?:'m| am) free (?:on )?saturday|i can(?: (?:go|walk|meet) (?:on )?saturday)?)/, /(?:(?:inside the station) (?:works? for me|is (?:fine|good|great))|(?:i can|let's|we can) meet inside the station)/, /(?:(?:see you|let's meet|we(?:'ll| will) meet) inside the station (?:on )?saturday|inside the station (?:on )?saturday|(?:on )?saturday inside the station)/]
   }, { id: 'visita-museu', encontro: true, oferta: ['abertura', 'virada'], tipo: 'transferencia', arte: 'viagem', titulo: 'Uma visita ao museu',
     objetivo: 'Combine com seu amigo quando vocês vão ao museu.', papel: 'Amigo de viagem',
     abertura: fala('Would you like to go to the museum on Sunday morning?', 'Você quer ir ao museu no domingo de manhã?'),
@@ -77,7 +77,7 @@ export const cenas = [
     tarefas: ['Peça duas maçãs.', 'Confira a quantidade na sacola e corrija o pedido se precisar.', 'Diga quantas maçãs vai levar.'],
     pista: '“Only” ajuda a deixar claro que você quer só duas.', exemplo: fala("I'd like two apples.", 'Eu gostaria de duas maçãs.'),
     desfecho: 'A feirante tirou uma maçã da sacola. Você ficou com duas.',
-    criterios: [/(?:(?:i'd like |i want |(?:can|could) i have )?(?:two|2) apples|two|2)/, /(?:(?:no )?(?:(?:i (?:asked for|said|want|only wanted)|i'd like) (?:only |just )?(?:two|2)(?: apples)?|(?:only|just) (?:two|2)(?: apples)?|(?:can|could) you take one (?:apple )?out)|no (?:two|2)(?: apples)?)/, /(?:i'm paying for |i'll take )?(?:two|2)(?: apples)?/]
+    criterios: [/(?:(?:i'd like |i want |(?:can|could) i have )?(?:two|2) apples|two|2)/, /(?:(?:no )?(?:(?:i (?:asked for|said|want|only want(?:ed)?)|i'd like) (?:only |just )?(?:two|2)(?: apples)?|(?:only|just) (?:two|2)(?: apples)?|(?:can|could) you take one (?:apple )?out)|no (?:two|2)(?: apples)?)/, /(?:i'm paying for |i'll take )?(?:two|2)(?: apples)?/]
   }, { id: 'sanduba', tipo: 'transferencia', arte: 'cafe', titulo: 'Almoço sem queijo',
     objetivo: 'Peça um sanduíche de frango e deixe claro que precisa vir sem queijo.', papel: 'Atendente da lanchonete',
     abertura: fala('We have a chicken sandwich or a tuna sandwich. What would you like?', 'Temos sanduíche de frango ou de atum. O que você quer?'),
@@ -129,7 +129,7 @@ export const cenas = [
     tarefas: ['Diga que quer ir para o centro.', 'Diga qual ônibus você vai pegar.', 'Confirme o número do ônibus e para onde você vai.'],
     pista: 'No inglês americano, “downtown” também serve para o centro.', exemplo: fala("I'm going to the city centre.", 'Estou indo para o centro.'),
     desfecho: 'Você descobriu que hoje precisa pegar o ônibus oito para o centro.',
-    criterios: [/(?:(?:i'm|i am) going|i (?:want|need) to go) (?:to (?:the )?city cent(?:re|er)|downtown)/, /(?:(?:i'll take|i'll catch|i need) (?:the )?(?:bus (?:number )?|number )?(?:eight|8)|(?:bus (?:number )?|number )?(?:eight|8))/, /(?:(?:i'll (?:take|catch) )?(?:the )?(?:bus (?:number )?|number )(?:eight|8) (?:to (?:the )?city cent(?:re|er)|downtown))/]
+    criterios: [/(?:(?:i'm|i am) going|(?:i want|i need|i(?:'d| would) like) to go) (?:to (?:the )?city cent(?:re|er)|downtown)/, /(?:(?:i'll take|i'll catch|i need) (?:the )?(?:bus (?:number )?|number )?(?:eight|8)|(?:bus (?:number )?|number )?(?:eight|8))/, /(?:(?:i'll (?:take|catch) )?(?:the )?(?:bus (?:number )?|number )(?:eight|8) (?:to (?:the )?city cent(?:re|er)|downtown))/]
   }, { id: 'metro-a-pe', tipo: 'reserva', arte: 'viagem', titulo: 'A caminho do metrô',
     objetivo: 'Peça o caminho para o metrô e confirme qual rua seguir.', papel: 'Pessoa que mora no bairro',
     abertura: fala("This station is closed today. Do you need another underground station?", 'Esta estação está fechada hoje. Você precisa de outra estação de metrô?'),
@@ -139,7 +139,7 @@ export const cenas = [
     tarefas: ['Peça a localização de outra estação de metrô.', 'Diga que entendeu onde fica a estação.', 'Confirme em que rua você vai virar e para que lado.'],
     pista: 'Em Londres, é comum ouvir “underground” ou “tube” para metrô.', exemplo: fala('Where is the nearest underground station?', 'Onde fica a estação de metrô mais próxima?'),
     desfecho: 'Você conseguiu o caminho. Vai virar à esquerda na King Street.',
-    criterios: [/(?:(?:where(?:'s| is)|can you show me) (?:the nearest|another) (?:underground|tube|subway) station|(?:i need|i'm looking for) (?:another|the nearest) (?:underground|tube|subway) station)/, /(?:(?:it(?:'s| is) on|the station is on|i need to go to) king street|king street)/, /(?:(?:i'll |i will )?turn left (?:at|on|onto) king street|left (?:at|on|onto) king street)/]
+    criterios: [/(?:(?:where(?:'s| is)|can you show me) (?:the nearest|another) (?:underground|tube|subway) station|(?:i need|i'm looking for) (?:another|the nearest) (?:underground|tube|subway) station)/, /(?:i see )?(?:(?:it(?:'s| is) on|the station is on|i need to go to) )?king street/, /(?:(?:i'll |i will )?turn left (?:at|on|onto) king street|left (?:at|on|onto) king street)/]
   }], [{ id: 'hotel', encontro: true, oferta: ['virada'], tipo: 'base', arte: 'viagem', titulo: 'Chegada ao hotel',
     objetivo: 'Confirme sua reserva em nome de Ana Lima e combine quando pegar a chave.', papel: 'Recepcionista do hotel',
     abertura: fala('Welcome. Check-in normally starts at two. Do you have a reservation?', 'Bem-vinda. A entrada costuma ser a partir das duas. Você tem reserva?'),
@@ -169,7 +169,7 @@ export const cenas = [
     tarefas: ['Informe que tem reserva e diga o horário do seu passeio.', 'Diga para qual píer você vai.', 'Confirme a hora de saída e o píer.'],
     pista: '“Leaving from” apresenta o lugar de onde sai o barco.', exemplo: fala("I'm booked on the ten o'clock tour.", 'Tenho reserva no passeio das dez.'),
     desfecho: 'Você confirmou o passeio das dez com saída do píer três.',
-    criterios: [/(?:(?:i'm|i am) booked (?:on|for) the (?:ten|10)(?: o'clock)? tour|i have a (?:booking|reservation) (?:at (?:ten|10)|for the (?:ten|10) tour))/, /(?:(?:(?:i'll go|i need to go) to |(?:it's|it is) leaving from )?pier )?(?:three|3)/, /(?:(?:we leave from )?pier (?:three|3) at (?:ten|10)(?: o'clock)?|(?:ten|10)(?: o'clock)? (?:from|at) pier (?:three|3))/]
+    criterios: [/(?:(?:(?:i'm|i am) booked (?:on|for)|i(?:'ve| have)? booked) the (?:ten|10)(?: o'clock)? tour|i have a (?:booking|reservation) (?:at (?:ten|10)|for the (?:ten|10) tour))/, /(?:(?:(?:i'll go|i need to go) to |(?:it's|it is) leaving from )?pier )?(?:three|3)/, /(?:(?:we leave from )?pier (?:three|3) at (?:ten|10)(?: o'clock)?|(?:ten|10)(?: o'clock)? (?:from|at) pier (?:three|3))/]
   }, { id: 'biblioteca', oferta: ['virada'], tipo: 'reserva', arte: 'charles', titulo: 'Buscar um livro',
     objetivo: 'Confirme o nome da reserva e descubra onde retirar o livro.', papel: 'Bibliotecária',
     abertura: fala("You're at the returns desk. What name is the book on hold under?", 'Você está no balcão de devolução. Em nome de quem está o livro reservado?'),
@@ -179,7 +179,7 @@ export const cenas = [
     tarefas: ['Diga que o livro está reservado no nome de Ana Lima.', 'Responda à proposta da bibliotecária.', 'Confirme o balcão e onde ele fica.'],
     pista: 'Você pode começar com “I’ll pick it up” e dizer onde vai buscar o livro.', exemplo: fala("It's on hold under Ana Lima.", 'Está reservado no nome de Ana Lima.'),
     desfecho: 'Você vai retirar o livro no balcão de informações do andar de cima.',
-    criterios: [/(?:(?:it(?:'s| is)|the book is) on hold (?:under|for) |(?:under|for) )?ana lima/, /(?:(?:i can|i'll|i will) (?:go upstairs|(?:collect|pick up|get) (?:it|the book) upstairs))/, /(?:(?:i'll (?:collect it|pick it up) at |at )?(?:the )?information desk upstairs|upstairs at the information desk)/]
+    criterios: [/(?:(?:it(?:'s| is)|the book is) on hold (?:under|for) |(?:under|for) |(?:the|my) name is )?ana lima/, /(?:(?:i can|i'll|i will) (?:go upstairs|(?:collect|pick up|get) (?:it|the book) upstairs))/, /(?:(?:i'll (?:collect it|pick it up) at |at )?(?:the )?information desk upstairs|upstairs at the information desk)/]
   }], [{ id: 'troca-blusa', oferta: ['virada'], tipo: 'base', arte: 'charles', titulo: 'Trocar uma blusa',
     objetivo: 'Troque uma blusa tamanho P que ficou pequena por um tamanho maior.', papel: 'Pessoa do caixa',
     abertura: fala('Exchanges are at this till. What is the problem with the blouse?', 'As trocas são neste caixa. Qual é o problema com a blusa?'),
@@ -219,7 +219,7 @@ export const cenas = [
     tarefas: ['Diga que o café foi cobrado duas vezes.', 'Diga se a forma de estorno que ele ofereceu serve.', 'Confirme a quantidade de cobranças e como quer receber o estorno.'],
     pista: '“Charged twice” descreve uma cobrança feita duas vezes.', exemplo: fala('I was charged twice for the coffee.', 'Me cobraram o café duas vezes.'),
     desfecho: 'Você solicitou o estorno de uma cobrança no cartão.',
-    criterios: [/(?:(?:i was|you) charged (?:me )?twice for (?:the |my )?coffee|(?:the |my )?coffee was charged twice|there are (?:two|2) charges for (?:the |my )?coffee)/, /(?:(?:can|could) you refund (?:it|one|one charge) to (?:my|the) card|refund (?:it|one|one charge) to (?:my|the) card|(?:a )?refund to (?:my|the) card (?:works for me|is fine))/, /(?:(?:refund )?(?:just |only )?(?:one|1) charge (?:back )?to (?:my|the) card|(?:a )?refund of (?:one|1) charge to (?:my|the) card)/]
+    criterios: [/(?:(?:i was|you) charged (?:me )?twice for (?:the |my )?coffee|(?:the |my )?coffee was charged twice|there are (?:two|2) charges for (?:the |my )?coffee)/, /(?:(?:can|could) you refund (?:it|one|one charge) to (?:my|the) card|refund (?:it|one|one charge) to (?:my|the) card|(?:a )?refund to (?:my|the) card (?:works for me|is fine))/, /(?:(?:refund )?(?:just |only )?(?:one|1) charge (?:back )?to (?:my|the) card|(?:a )?refund of (?:one|1) charge to (?:my|the) card|(?:one|1) refund to (?:my|the) card)/]
   }], [{ id: 'cinema', tipo: 'base', arte: 'cinema', titulo: 'Que final foi esse?',
     objetivo: 'Comente o final do filme e diga se você assistiria de novo.', papel: 'Charles, um amigo que viu o filme',
     abertura: fala('Wow! I didn’t see that coming! Did you guess the ending?', 'Nossa, eu não esperava por essa! Você adivinhou o final?'),
@@ -241,7 +241,7 @@ export const cenas = [
     tarefas: ['No seu papel, você gosta de ler. Fale de um gênero que você costuma ler nessa história, como biografias.', 'Diga se você quer experimentar o livro que a pessoa ofereceu.', 'Na cena, você quer conhecer lugares novos. Confirme que tipo de livro vai experimentar e explique o motivo.'],
     pista: '“Try a travel book” significa dar uma chance a um livro de viagem.', exemplo: fala('I like detective novels too.', 'Eu também gosto de romances policiais.'),
     desfecho: 'Você escolheu experimentar um livro de viagem para conhecer lugares novos.',
-    criterios: [/(?:i (?:like|enjoy|love) (?:reading )?(?:(?:detective|crime|mystery|historical) (?:novels|books)|biographies|science fiction|fantasy)(?: too)?|i like reading mysteries(?: too)?)/, /(?:i(?:'ll| will|'d| would| can) (?:try|read|borrow) a travel (?:book|guide)|i(?:'d| would) like to try a travel (?:book|guide))/, /(?:i(?:'ll| will|'d| would) (?:try|read|borrow) a travel (?:book|guide) (?:because i (?:want to|like to|love to) (?:learn about|discover) new places|to (?:learn about|discover) new places))/]
+    criterios: [/(?:i (?:like|enjoy|love) (?:reading )?(?:(?:detective|crime|mystery|historical) (?:novels|books)|biographies|science fiction|fantasy)(?: too)?|i like reading mysteries(?: too)?)/, /(?:i(?:'ll| will|'d| would| can) (?:try|read|borrow) a travel (?:book|guide)|i(?:'d| would) like to try a travel (?:book|guide))/, /(?:i(?:'ll| will|'d| would) (?:try|read|borrow) )?a travel (?:book|guide) (?:(?:because i (?:want|like|love) )?to (?:learn about|discover)|because i (?:like|love) (?:learning about|discovering)) new places/]
   }, { id: 'viagem-de-trem', tipo: 'transferencia', arte: 'viagem', titulo: 'Histórias de trem',
     objetivo: 'Conte como foi uma viagem de trem e diga se você viajaria de trem de novo.', papel: 'Pessoa sentada ao seu lado no trem',
     abertura: fala('I usually fly. Have you ever travelled by train before?', 'Eu costumo viajar de avião. Você já viajou de trem antes?'),
@@ -251,7 +251,7 @@ export const cenas = [
     tarefas: ['Na cena, você já viajou de trem. Conte isso à pessoa.', 'Nessa viagem, você gostou da paisagem. Conte o que achou da vista.', 'Diga se viajaria de trem de novo e fale da vista.'],
     pista: '“The view” é o que você vê pela janela.', exemplo: fala("I've travelled by train before.", 'Já viajei de trem antes.'),
     desfecho: 'Você contou o que gostou de ver e disse se faria outra viagem de trem.',
-    criterios: [/(?:i(?:'ve| have) trave(?:lled|led) by train(?: before)?|i (?:travel(?:led|ed) by|took the) train (?:once|before|last year))/, /(?:i (?:liked|enjoyed|loved) the (?:view|scenery)(?: on (?:the|my) last trip)?|the (?:view|scenery) was (?:lovely|beautiful|great))/, /(?:i(?:'d| would) (?:take the train|travel by train) again (?:for|because of) the (?:view|scenery)|i (?:wouldn't|would not) (?:take the train|travel by train) again even though i liked the (?:view|scenery))/]
+    criterios: [/(?:i(?:'ve| have) trave(?:lled|led) by train(?: before)?|i (?:travel(?:led|ed) by|took the) train (?:once|before|last year))/, /(?:i (?:liked|enjoyed|loved) the (?:view|scenery)(?: on (?:the|my) last trip)?|the (?:view|scenery) was (?:lovely|beautiful|great))/, /(?:i(?:'d| would) (?:take the train|travel by train) again (?:for|because of|because i (?:liked|enjoyed|loved)) the (?:view|scenery)|i (?:wouldn't|would not) (?:take the train|travel by train) again even though i liked the (?:view|scenery))/]
   }, { id: 'cozinhar-juntas', oferta: ['virada'], tipo: 'reserva', arte: 'cafe', titulo: 'Uma receita entre amigas',
     objetivo: 'Fale do que gosta de cozinhar e combine uma receita para fazer juntas.', papel: 'Amiga que gosta de cozinhar',
     abertura: fala('I love making soup. What do you enjoy cooking?', 'Adoro fazer sopa. O que você gosta de cozinhar?'),
@@ -263,5 +263,5 @@ export const cenas = [
     desfecho: 'Vocês combinaram fazer sopa de cenoura porque os tomates acabaram.',
     criterios: [/(?:i (?:like|enjoy|love) (?:making|cooking) (?:soup|pasta|rice|cakes|bread)(?: too)?|i like to (?:make|cook) (?:soup|pasta|rice|cakes|bread))/,
       /(?:let's (?:make|cook) carrot soup|carrot soup (?:sounds (?:good|great)|works for me|is fine)|i'd like to make carrot soup)/,
-      /(?:(?:(?:we're|we are) (?:making|cooking)|let's make) carrot soup because (?:we(?:'re| are) out of tomatoes|we (?:have no tomatoes|ran out of tomatoes)|there are no tomatoes))/]
+      /(?:(?:(?:we're|we are) (?:making|cooking)|let's make) )?carrot soup because (?:we(?:'re| are) out of tomatoes|we (?:have no tomatoes|ran out of tomatoes)|there are no tomatoes)/]
   }]].flatMap((grupo, indice) => colecao(habilidades[indice], grupo));
