@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { fonteWorker } from '../scripts/empacotar.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
+import { resumir } from '../public/evolucao.js';
 import { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } from '../public/guiada-evidencia.js';
 
 async function abrirConta(t) {
@@ -33,17 +34,28 @@ async function abrirConta(t) {
 
 test('a conta aceita a pendência da guiada e registra uma única conclusão após retomar', async t => {
   const { conta, inicial: { revisao, dados }, gravar } = await abrirConta(t);
-  const quando = 1798484400000;
+  const quando = new Date(2026, 11, 28, 12).getTime();
   const cena = { id: 'caso-sintetico', versao: 1, habilidade: 'comprar', escuta: { opcoes: ['Dois', 'Três'], correta: 0 } };
+  const iniciar = (estado, token) => transitarGuiada(estado, { tipo: 'audio-iniciar', etapa: 'abertura', token });
+  const terminar = (estado, token, resultado) => transitarGuiada(estado, { tipo: 'audio-terminar', token, resultado });
   const aberta = iniciarGuiada(dados, cena);
-  const tocando = transitarGuiada(aberta, { tipo: 'audio-iniciar', etapa: 'abertura', token: 'audio-sintetico' });
-  const ouviu = transitarGuiada(tocando, { tipo: 'audio-terminar', token: 'audio-sintetico', resultado: 'completo' });
-  const marcou = transitarGuiada(ouviu, { tipo: 'escuta', opcao: 0 });
+  const tocando = iniciar(aberta, 'audio-sintetico');
+  const emCurso = await gravar(salvarPendenciaGuiada(dados, tocando, quando), revisao);
+  assert.equal(emCurso.dados.pendentes[cena.id].ouviu, 1);
+  const falhou = terminar(tocando, 'audio-sintetico', 'falha');
+  await gravar(salvarPendenciaGuiada(emCurso.dados, falhou, quando + 1), emCurso.revisao);
+  const aposFalha = await (await conta()).json();
+  assert.equal(aposFalha.dados.pendentes[cena.id].ouviu, 0);
+  const retomou = iniciarGuiada(aposFalha.dados, cena);
+  assert.equal(retomou.podeResponderEscuta, false);
+  const ouviu = terminar(iniciar(retomou, 'retentativa'), 'retentativa', 'completo');
+  const falhouDepois = terminar(iniciar(ouviu, 'outra-falha'), 'outra-falha', 'falha');
+  const marcou = transitarGuiada(falhouDepois, { tipo: 'escuta', opcao: 0 });
   const avaliador = { avaliar: () => ({ estado: 'avancar', feedback: 'Entendido.' }) };
   const primeira = transitarGuiada(marcou, {
     tipo: 'responder', etapa: 'abertura', texto: 'TEXTO SINTÉTICO A', modo: 'editada', quando
   }, avaliador);
-  const pausa = await gravar(salvarPendenciaGuiada(dados, primeira, quando), revisao);
+  const pausa = await gravar(salvarPendenciaGuiada(aposFalha.dados, primeira, quando + 2), aposFalha.revisao);
   const depois = await (await conta()).json();
   assert.deepEqual(depois.dados, pausa.dados);
   assert.doesNotMatch(JSON.stringify(depois.dados), /TEXTO|audio-sintetico|Entendido/);
@@ -56,15 +68,20 @@ test('a conta aceita a pendência da guiada e registra uma única conclusão ap�
     tipo: 'responder', etapa: 'virada', texto: 'TEXTO SINTÉTICO B', modo: 'fala', quando
   }, avaliador);
   const final = transitarGuiada(confirmacao, {
-    tipo: 'responder', etapa: 'confirmacao', texto: 'TEXTO SINTÉTICO C', modo: 'fala', quando: quando + 1
+    tipo: 'responder', etapa: 'confirmacao', texto: 'TEXTO SINTÉTICO C', modo: 'fala', quando: quando + 3
   }, avaliador);
   assert.equal((await (await conta()).json()).revisao, pausa.revisao);
   const concluida = await gravar(registrarGuiada(depois.dados, final), depois.revisao);
-  assert.deepEqual(concluida.dados.pendentes, {});
-  assert.deepEqual(concluida.dados.progresso, [{
-    id: cena.id, versao: 1, quando: quando + 1, escuta: 'primeira', modo: 'editada',
+  const confirmada = (await (await conta()).json()).dados;
+  assert.deepEqual(confirmada, concluida.dados);
+  assert.deepEqual(confirmada.pendentes, {});
+  assert.deepEqual(confirmada.progresso, [{
+    id: cena.id, versao: 1, quando: quando + 3, escuta: 'primeira', modo: 'editada',
     resolveu: true, apoio: false, estrategia: false, copia: false, inedita: true
   }]);
+  const resumo = resumir(confirmada, [cena], cena.habilidade, quando + 3);
+  assert.deepEqual([resumo.escuta, resumo.interacao, resumo.autonomia],
+    [new Date(2026, 11, 31).getTime(), new Date(2026, 11, 29).getTime(), false]);
   assert.equal(registrarGuiada(concluida.dados, final), concluida.dados);
   assert.doesNotMatch(JSON.stringify(concluida.dados), /TEXTO|audio-sintetico|Entendido/);
 });
