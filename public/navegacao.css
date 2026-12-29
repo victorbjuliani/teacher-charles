@@ -1,0 +1,68 @@
+.charles-app .bar,
+.charles-app .navegacao,
+.charles-app .navegacao nav {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: .4rem;
+}
+.charles-app .bar { position: relative; border-bottom: 1px solid var(--line); }
+.charles-app .mast:has(#menu[open]) { z-index: 3; }
+.charles-app .brand { flex-shrink: 1; }
+.charles-app .navegacao { justify-content: flex-end; }
+.charles-app .navegacao nav { border: 0; margin: 0; padding: 0; }
+.charles-app .navegacao [aria-current] { background: var(--mint); color: var(--green); }
+.charles-app #menu summary {
+  padding: .6em .5em;
+  color: var(--green);
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.charles-app .menu-paginas {
+  position: absolute;
+  inset: 100% .75rem auto auto;
+  display: grid;
+  width: min(14rem, calc(100vw - 1.5rem));
+  padding: .4rem;
+}
+.charles-app .menu-paginas button { justify-content: flex-start; text-align: start; }
+.charles-app :is(.avisos, #app > section[class=""]) {
+  width: min(100% - 2rem, 46rem); margin-inline: auto;
+}
+.charles-app .avisos {
+  position: sticky; top: 0; z-index: 2; background: var(--paper);
+  max-height: 45svh; overflow: auto;
+}
+.charles-app .avisos p:not(:empty):not([hidden]),
+.charles-app #app > section[class=""] { padding-block: .6rem; }
+.charles-app #app > section[class=""] > .papel { margin-top: .75rem; }
+.charles-app .pratica { padding-inline: min(4vw, 1.5rem); padding-block: 1rem; }
+.charles-app .pratica > div:has(> h2) > p { margin-block: .75rem; }
+.charles-app .pratica textarea { max-block-size: 50svh; padding: .5em; }
+.charles-app .pratica-editor > label {
+  display: block;
+  font-weight: 800;
+}
+.charles-app .pratica-editor > label > textarea {
+  margin-block-start: .25rem;
+  border: 1px solid var(--green);
+  border-radius: .75rem;
+}
+.charles-app .pratica-editor > :is(label, details),
+.charles-app .pratica-editor .voz,
+.charles-app .pratica-alternativas { margin-block-start: .65rem; }
+.charles-app .pratica-alternativas > p { flex-basis: 100%; }
+.charles-app :is(.pratica, .guiada) textarea { margin-bottom: .65rem; }
+.charles-app .guiada-turno .voz { margin-block: .65rem; }
+.charles-app .pratica-voz-secundaria .principal:not(.voz-parar),
+.charles-app .guiada-turno:has(> div > div:not([hidden]) > label > textarea) .voz .principal:not(.voz-parar) {
+  background: var(--mint);
+  color: var(--ink);
+  box-shadow: none;
+}
+@media (max-width: 51rem) {
+  .charles-app .navegacao { display: contents; }
+  .charles-app .brand { margin-inline-end: auto; }
+  .charles-app .navegacao nav { order: 1; justify-content: space-around; width: 100%; }
+}

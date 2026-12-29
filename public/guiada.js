@@ -29,6 +29,7 @@ export function guiada(ctx, cena) {
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
   let acertou, nota, tarefa, erroAudio, prosseguir, confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
+  let passoComAviso;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -62,8 +63,22 @@ export function guiada(ctx, cena) {
     return true;
   }
   const mesmoResultado = (item, quando) => item.id === cena.id && item.versao === cena.versao && item.quando === quando;
+  const pendenciaDaCena = dados => dados.pendentes?.[cena.id];
+  // O servidor reordena os campos ao gravar.
+  const assinatura = ponto => ponto && JSON.stringify(ponto, Object.keys(ponto).sort());
+  function novoPasso(dados, novos) {
+    const ponto = pendenciaDaCena(novos);
+    if (ponto === pendenciaDaCena(dados)) return;
+    const esperado = assinatura(ponto);
+    if (esperado !== assinatura(pendenciaDaCena(ctx.confirmados))) return esperado;
+  }
   function conferir() {
-    if (vida.signal.aborted || confirmado || !estado.encerrada ||
+    if (vida.signal.aborted) return;
+    if (passoComAviso && passoComAviso === assinatura(pendenciaDaCena(ctx.confirmados))) {
+      passoComAviso = undefined;
+      aviso.textContent = '';
+    }
+    if (confirmado || !estado.encerrada ||
         !ctx.confirmados.progresso?.some(item => mesmoResultado(item, estado.resultado.quando))) return;
     confirmado = true;
     aviso.textContent = '';
@@ -72,16 +87,23 @@ export function guiada(ctx, cena) {
   async function salvar() {
     const escrita = Symbol();
     salvando = escrita;
+    passoComAviso = undefined;
     aviso.textContent = '';
     try {
       const dados = ctx.dados;
       const novos = estado.encerrada
         ? registrarGuiada(dados, estado, { cenas, registrar })
         : salvarPendenciaGuiada(dados, estado, Date.now());
+      const ponto = novoPasso(dados, novos);
       const ok = await ctx.salvar(novos);
       if (vida.signal.aborted || salvando !== escrita) return;
+      if (!ok && !confirmado) {
+        passoComAviso = ponto;
+        aviso.textContent = estado.encerrada
+          ? 'Ainda não foi salvo. Toque em Tentar salvar para concluir.'
+          : 'Ainda não foi salvo. Toque em Pausar para salvar o que você fez.';
+      }
       conferir();
-      if (!ok && !confirmado) aviso.textContent = 'Ainda não foi salvo. Confira o aviso de conexão antes de tentar de novo.';
       return ok;
     } catch (erro) {
       if (vida.signal.aborted || salvando !== escrita) return;
