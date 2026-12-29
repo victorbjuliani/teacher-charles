@@ -24,10 +24,10 @@ const negocia = [
 ];
 const perguntaDireta = /^(?:no )?(?:(?:can|could|may|would) (?:i|we|you)|(?:do|would) you have|where(?:'s| is)|is there|how about) /;
 const corrige = /(?:^|[,;.!?]\s*)(?:(?:(?:sorry|actually)[, ]+)?i mean|actually|correction)\b[:, ]*/;
-const duvida = /\b(?:(?:not |un)(?:sure|certain)|maybe|perhaps|might|i (?:think|guess|(?:don't|do not) know))\b/;
+const ressalva = /^no(?:[, ]+(?:thanks|thank you))?[.!]|\b(?:not\b[^;.!?]*\b(?:sure|certain)|un(?:sure|certain)|maybe|perhaps|might|i (?:think|guess|(?:don't|do not) know)|(?:if|whether|what)\s+i\s+mean)\b/;
 
-const normalizar = texto => texto.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'").replace(/\bp\.m\b\.?/g, 'pm');
-const semPontuacao = texto => texto.replace(/[.!?,;\s]+$/, '').replace(/[;,]+|[.!](?=\s)/g, ' ').replace(/\s+/g, ' ').trim();
+const normalizar = texto => texto.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'");
+const semPontuacao = texto => texto.replace(/\bp\.m\b\.?/g, 'pm').replace(/[.!?,;\s]+$/, '').replace(/[;,]+|[.!](?=\s)/g, ' ').replace(/\s+/g, ' ').trim();
 
 function semCortesia(texto) {
   return texto.replace(inicio, '').replace(fim, '');
@@ -42,7 +42,7 @@ export function avaliar(cena, etapa, texto) {
   if (!(regra instanceof RegExp) || typeof texto !== 'string') return orientar();
 
   const trecho = normalizar(texto).trim().split(corrige).at(-1).trim();
-  const resposta = duvida.test(trecho) ? trecho : trecho.split(/(?:^|[.!]\s*)sorry\b[, ]*/).at(-1);
+  const resposta = ressalva.test(trecho) ? trecho : trecho.split(/(?:^|[.!]\s*)sorry\b[, ]*|\s+i\s+mean\b[:, ]*/).at(-1);
   const normalizada = semPontuacao(resposta);
   const dita = semCortesia(normalizada);
   const prefixo = /^(?:just to (?:check|confirm)|let me (?:check|confirm))(?::)? /;

@@ -92,7 +92,7 @@ export const cenas = [
       tarefas: ['Peça duas maçãs.', 'Confira a quantidade na sacola e corrija o pedido se precisar.', 'Diga quantas maçãs vai levar.'],
       pista: '“Only” ajuda a deixar claro que você quer só duas.', exemplo: fala("I'd like two apples.", 'Eu gostaria de duas maçãs.'),
       desfecho: 'A feirante tirou uma maçã da sacola. Você ficou com duas.',
-      criterios: [/(?:(?:i'd like |i want |(?:can|could) i have )?(?:two|2) apples|two|2)/, /(?:no )?(?:(?:i (?:asked for|said|want|only wanted)|i'd like) (?:only |just )?(?:two|2)(?: apples)?|(?:only|just) (?:two|2)(?: apples)?|(?:can|could) you take one (?:apple )?out)/, /(?:i'm paying for |i'll take )?(?:two|2)(?: apples)?/]
+      criterios: [/(?:(?:i'd like |i want |(?:can|could) i have )?(?:two|2) apples|two|2)/, /(?:(?:no )?(?:(?:i (?:asked for|said|want|only wanted)|i'd like) (?:only |just )?(?:two|2)(?: apples)?|(?:only|just) (?:two|2)(?: apples)?|(?:can|could) you take one (?:apple )?out)|no (?:two|2)(?: apples)?)/, /(?:i'm paying for |i'll take )?(?:two|2)(?: apples)?/]
     },
     {
       id: 'sanduba', tipo: 'transferencia', arte: 'cafe', titulo: 'Almoço sem queijo',
@@ -194,7 +194,7 @@ export const cenas = [
       tarefas: ['Informe que sua reserva é para duas pessoas.', 'Diga se a nova mesa serve para vocês.', 'Confira para quantas pessoas é a mesa e se fica dentro ou fora.'],
       pista: '“A table for two” é a forma comum de pedir uma mesa para duas pessoas.', exemplo: fala('I have a reservation for two.', 'Tenho uma reserva para duas pessoas.'),
       desfecho: 'A reserva ficou em uma mesa para duas, dentro do restaurante.',
-      criterios: [/(?:(?:i have|we have) (?:a )?(?:reservation|booking) for (?:two|2)(?: people)?|(?:a )?table for (?:two|2)|(?:it's|we're) (?:for )?(?:two|2)(?: people)?|(?:two|2) people)/, /(?:(?:i'll take|we'll take|i'd like|we can take) (?:the|a) table inside|(?:the table )?inside (?:works for (?:me|us)|is fine))/, /(?:(?:a |the )?table (?:for (?:two|2)(?: people)? inside|inside for (?:two|2)(?: people)?)|(?:two|2)(?: people)? inside)/]
+      criterios: [/(?:(?:i have|we have) (?:a )?(?:reservation|booking) for (?:two|2)(?: people)?|(?:a )?table for (?:two|2)|(?:it's|we're) (?:for )?(?:two|2)(?: people)?|(?:two|2)(?: people)?)/, /(?:(?:i'll take|we'll take|i'd like|we can take) (?:the|a) table inside|(?:the table )?inside (?:works for (?:me|us)|is fine))/, /(?:(?:a |the )?table (?:for (?:two|2)(?: people)? inside|inside for (?:two|2)(?: people)?)|(?:two|2)(?: people)? inside)/]
     },
     {
       id: 'passeio-barco', tipo: 'transferencia', arte: 'viagem', titulo: 'Passeio de barco',

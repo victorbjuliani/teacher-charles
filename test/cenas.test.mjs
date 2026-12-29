@@ -337,6 +337,9 @@ test('avaliador distingue cópia, palavras próprias e texto de outra etapa', ()
 test('avaliador usa só a correção explícita e preserva o sentido dos números', () => {
   const cafe = cena('cafe');
   for (const frase of ['Friday at ten. Sorry, Friday at eleven.', 'Friday at ten. Actually, Friday at eleven.',
+    'Friday at ten? Actually, Friday at eleven.', 'Friday at ten! Actually, Friday at eleven.',
+    'Friday at ten I mean Friday at eleven.', 'Friday at ten I  mean: Friday at eleven.',
+    'Friday at nine I mean Friday at ten I mean Friday at eleven.',
     'Friday at ten, I mean Friday at eleven.', 'Friday at ten. Correction: Friday at eleven.',
     'Friday at ten. Actually, I mean Friday at eleven.', 'Friday at ten; sorry, I mean Friday at eleven.',
     'Friday at ten; sorry I mean Friday at eleven.', 'Friday at ten! Sorry, Friday at eleven.', 'Actually, Friday at eleven.', 'Sorry, Friday at eleven.',
@@ -344,8 +347,12 @@ test('avaliador usa só a correção explícita e preserva o sentido dos número
     assert.equal(avaliar(cafe, 'confirmacao', frase).estado, 'avancar', frase);
   }
   for (const frase of ['Friday at ten. Friday at eleven.', 'I do not mean Friday at eleven.',
+    'Friday at ten I meanFriday at eleven.', 'Friday at tenI mean Friday at eleven.',
     "I'm not sure, sorry, Friday at eleven.", 'I am not sure if I mean Friday at eleven.',
-    "I'm not sure. Sorry, Friday at eleven.", 'Friday at ten. Actually, maybe Friday at eleven.',
+    "I'm not sure. Sorry, Friday at eleven.", "I'm not quite sure. Sorry, Friday at eleven.",
+    "I'm not really very certain. Sorry, Friday at eleven.", "I'm not 100% sure. Sorry, Friday at eleven.",
+    "I'm not, like, sure. Sorry, Friday at eleven.",
+    'Friday at ten. Actually, maybe Friday at eleven.',
     'Friday at ten. I mean Friday at eleven?…', "I don't know. Sorry, Friday at eleven.",
     'I do not know. Sorry, Friday at eleven.', 'Maybe ten. Sorry, Friday at eleven.',
     'Perhaps ten. Sorry, Friday at eleven.', 'It might be ten. Sorry, Friday at eleven.',
@@ -359,13 +366,59 @@ test('avaliador usa só a correção explícita e preserva o sentido dos número
   assert.equal(avaliar(cena('fruta-feira'), 'confirmacao', '2:00 apples.').estado, 'esclarecer');
 });
 
+test('avaliador mantém a pausa depois de p.m. ao interpretar uma correção', () => {
+  const chamada = cena('video-chamada');
+  for (const frase of ['Tuesday at six p.m. Actually, Tuesday at seven p.m.',
+    'Tuesday at six p.m. I mean Tuesday at seven p.m.']) {
+    assert.equal(avaliar(chamada, 'confirmacao', frase).estado, 'avancar', frase);
+  }
+  assert.equal(avaliar(chamada, 'confirmacao', 'Tuesday at six pm Actually, Tuesday at seven p.m.').estado, 'esclarecer');
+  assert.equal(avaliar(chamada, 'confirmacao', 'Tuesday at six p.m. Actually, Tuesday at seven p.m.?').estado, 'esclarecer');
+  assert.equal(avaliar(chamada, 'confirmacao', "I'm not quite sure about six p.m. Sorry, Tuesday at seven p.m.").estado, 'esclarecer');
+  assert.equal(avaliar(chamada, 'virada', '7 p.m., works for me.').estado, 'avancar');
+});
+
+test('avaliador distingue correção, dúvida e recusa nas 72 etapas', () => {
+  for (const item of cenas) {
+    for (const [indice, etapa] of etapas.entries()) {
+      const certa = casos[item.id][0][indice];
+      const resposta = certa[0].toLowerCase() + certa.slice(1);
+      for (const [inicio, esperado] of [
+        ['Wait I mean ', 'avancar'],
+        ["I'm not quite sure. Actually, ", 'avancar'],
+        ["I'm not quite sure. Sorry, ", 'esclarecer'],
+        ['I am not sure if I mean ', 'esclarecer'],
+        ['Do you know what I mean ', 'esclarecer'],
+        ['No. Sorry, ', 'esclarecer'],
+        ['No, maybe ', 'esclarecer']
+      ]) {
+        const frase = inicio + resposta;
+        assert.equal(avaliar(item, etapa, frase).estado, esperado, `${item.id} ${etapa}: ${frase}`);
+      }
+    }
+  }
+  const cafe = cena('cafe');
+  for (const frase of ['No. Sorry, that works for me.', 'No! Sorry, that works for me.',
+    'No, thanks. Sorry, that works for me.', 'No thank you. Sorry, that works for me.',
+    'If I mean eleven works for me.', 'Let me check whether I mean eleven works for me.']) {
+    assert.equal(avaliar(cafe, 'virada', frase).estado, 'esclarecer', frase);
+  }
+  assert.equal(avaliar(cafe, 'virada', 'No. Actually, that works for me.').estado, 'avancar');
+});
+
 const respostasCurtas = [
   ['fruta-feira', 'abertura', 'Two, please.', 'Three, please.'],
   ['fruta-feira', 'virada', 'No, just two, please.', 'No, just three, please.'],
+  ['fruta-feira', 'virada', 'No, two, please.', 'No, two or three, please.'],
+  ['fruta-feira', 'virada', 'No, 2 apples.', 'No, 3 apples.'],
+  ['fruta-feira', 'virada', 'No, three I mean no two, please.', 'Two, please.'],
   ['fruta-feira', 'confirmacao', 'Two, please.', 'Three, please.'],
   ['trem-oxford', 'virada', 'Four.', 'Five.'],
   ['onibus-centro', 'virada', 'Eight.', 'Six.'],
   ['mesa-restaurante', 'abertura', 'Two people.', 'Three people.'],
+  ['mesa-restaurante', 'abertura', 'Two, please.', 'No, two, please.'],
+  ['mesa-restaurante', 'abertura', '2, please.', '3, please.'],
+  ['mesa-restaurante', 'confirmacao', 'Two inside.', 'Two, please.'],
   ['passeio-barco', 'virada', 'Three.', 'Two.'],
   ['biblioteca', 'abertura', 'Ana Lima.', 'Ana.'],
   ['troca-blusa', 'confirmacao', 'Medium, please.', 'Large, please.'],
