@@ -612,3 +612,199 @@ test('uma fala repetida permanece Agora e uma citação anterior preserva seu au
   assert.match(depois, /Você: “Sunday at eight\.”/);
   assert.match(depois, /Agora: “Sunday at eight\.”/);
 });
+
+test('recomenda reservas quando a ação e o objeto indicam uma reserva de quarto', () => {
+  const tema = 'Quero confirmar a plataforma do trem.';
+  for (const rascunho of [
+    'Could I book a single room?', 'Can I reserve a room for Sunday?',
+    'Could we book two double rooms?', 'Can I reserve an accessible twin room?',
+    'How can I book a table?'
+  ]) {
+    assert.equal(habilidade({ tema, rascunho }), 'reservas', rascunho);
+  }
+  for (const rascunho of ['How do I say room for improvement?', 'Could you reserve room for improvement in the report?']) {
+    assert.equal(habilidade({ tema, rascunho }), undefined, rascunho);
+  }
+  assert.equal(habilidade({ tema, rascunho: 'How do I book a flight?' }), 'transporte');
+});
+
+test('uma recusa de discutir ou praticar a atividade abre a escolha', () => {
+  const tema = 'Quero praticar no hotel.';
+  const atalho = { texto: tema, id: 'reservas' };
+  for (const rascunho of [
+    'I am not looking to discuss shopping.', 'I’m not trying to practice shopping.',
+    'I would rather not talk about shopping.', 'Não vim para praticar compras.'
+  ]) {
+    assert.equal(habilidade({ tema, rascunho, atalho }), undefined, rascunho);
+    assert.equal(habilidade({ tema, ultimaResposta: rascunho, atalho }), undefined, rascunho);
+  }
+  assert.equal(habilidade({ tema, rascunho: 'I am looking to discuss shopping.' }), 'comprar');
+});
+
+test('ressalvas de outro turno aparecem com a confirmação quando as duas cabem', () => {
+  const casos = [
+    ['Sunday is booked.', 'Subject to availability.'],
+    ['Confirmo para domingo.', 'Sujeito a disponibilidade.'],
+    ['O quarto está confirmado.', 'A reserva só vale desde que o pagamento seja aprovado.'],
+    ['Sunday is booked.', 'Provided that the payment clears.'],
+    ['Your room is confirmed.', 'Pending confirmation from the front desk.'],
+    ['O quarto está confirmado.', 'A depender de confirmação da recepção.']
+  ];
+  for (const [acordo, ressalva] of casos) {
+    const resultado = resumo('Quero trocar de quarto.', 'Can you bring your key?',
+      charles(acordo), aluna('Obrigada.'), charles(ressalva));
+    assert.ok(resultado.includes('Charles: “' + acordo + '”'), resultado);
+    assert.ok(resultado.includes('Charles: “' + ressalva + '”'), resultado);
+  }
+});
+
+test('quando falta espaço, a condição tem prioridade sobre a confirmação que limita', () => {
+  const atual = 'Can you bring your key?';
+  const acordo = 'Sunday is booked.';
+  const ressalva = 'Subject to availability on the date requested by the guests staying with us this week.';
+  const contexto = 'x'.repeat(400 - ['','Para conferir:', 'Charles: “' + acordo + '”', 'Agora: “' + atual + '”'].join('\n').length);
+  const resultado = resumo(contexto, atual, charles(acordo), charles(ressalva));
+  assert.match(resultado, /Confira as mudanças\./);
+  assert.doesNotMatch(resultado, /Sunday is booked/);
+  assert.ok(resultado.length <= 400);
+});
+
+test('a retomada conserva a afirmação editada antes de uma pergunta curta', () => {
+  const contexto = 'Quero trocar de quarto.';
+  const atual = 'Can you bring your key?';
+  for (const [nota, cauda] of [
+    ['O quarto acessível está confirmado', 'certo?'],
+    ['The accessible room is confirmed', 'right?'],
+    ['O quarto tem duas camas', 'não é mesmo?'],
+    ['The room has two beds', 'isn’t it?']
+  ]) {
+    const resultado = resumo(contexto + '\nAgora: “' + nota + ', ' + cauda + '”', atual);
+    assert.equal(resultado, contexto + '\n“' + nota + '”\nAgora: “' + atual + '”');
+  }
+});
+
+test('destaca confirmações que cabem quando só as instruções neutras excedem o espaço', () => {
+  const contexto = 'Quero trocar de quarto. '.padEnd(253, 'x');
+  const atual = 'Can you bring your key?';
+  for (const [acordo, instrucao] of [
+    ['Sunday is confirmed.', 'Please bring your identification and head to the front desk next to the main entrance when you have a moment.'],
+    ['Confirmo para domingo.', 'Por favor, traga o documento de identificação que foi emitido pela recepção para os hóspedes do andar de cima.'],
+    ["I'll put you down for Sunday at eight.", 'Bring the document with the registration information from the front desk next to the main entrance.']
+  ]) {
+    const resultado = resumo(contexto, atual, charles(acordo + ' ' + instrucao));
+    assert.ok(resultado.includes('Charles: “' + acordo + '”'), resultado);
+    assert.ok(resultado.includes('Agora: “' + atual + '”'), resultado);
+    assert.ok(resultado.length <= 400);
+    assert.doesNotMatch(resultado, /Confira as mudanças/);
+  }
+});
+
+test('uma instrução condicionante fica com o acordo mesmo quando usa uma ação rotineira', () => {
+  const contexto = 'Quero trocar de quarto.';
+  const atual = 'Can you bring your key?';
+  const acordo = 'Sunday is confirmed.';
+  for (const condicional of [
+    'Bring your identification or your reservation will be cancelled.',
+    'Show your identification to keep your reservation.',
+    'Mostre seu documento para manter a reserva.',
+    'Show your identification or we will offer the room to another guest.'
+  ]) {
+    const fala = acordo + ' ' + condicional;
+    const resultado = resumo(contexto, atual, charles(fala));
+    assert.ok(resultado.includes('Charles: “' + fala + '”'), resultado);
+    const curto = resumo(contexto.padEnd(300, 'x'), atual, charles(fala));
+    assert.ok(!curto.includes(acordo) || curto.includes(condicional), curto);
+  }
+});
+
+test('uma recusa curta tem prioridade também depois de uma marcação informal', () => {
+  const contexto = 'Quero trocar de quarto. '.padEnd(295, 'x');
+  const atual = 'Can you bring your key?';
+  for (const [pergunta, resposta, marcacao, negativa] of [
+    ['What day works for you?', 'Sunday at eight.', "I'll put you down for Sunday at eight.", 'No.'],
+    ['Que dia funciona para você?', 'Domingo às oito.', 'Ficou para domingo às oito.', 'Não.']
+  ]) {
+    const resultado = resumo(contexto, atual, charles(pergunta), aluna(resposta), charles(marcacao), aluna(negativa));
+    assert.ok(resultado.includes('Você: “' + negativa + '”'), resultado);
+    assert.ok(resultado.indexOf(marcacao) < resultado.indexOf(negativa), resultado);
+    assert.ok(resultado.length <= 400);
+    const perguntaDeMarcacao = marcacao.slice(0, -1) + '?';
+    const duvida = resumo(contexto, atual, charles(perguntaDeMarcacao), aluna(negativa));
+    assert.doesNotMatch(duvida, /Confira as mudanças/);
+  }
+});
+
+test('uma pergunta repetida carrega a resposta já dada e ganha uma só citação', () => {
+  const contexto = 'Quero trocar de quarto.';
+  for (const [pergunta, resposta] of [
+    ['Would you prefer to change rooms now or after dinner?', 'After dinner, please.'],
+    ['Prefere domingo ou segunda?', 'Segunda, por favor.']
+  ]) {
+    const sufixo = ['','Para conferir:', 'Você: “' + resposta + '”', 'Agora: “' + pergunta + '”'].join('\n');
+    const base = contexto.padEnd(400 - sufixo.length, 'x');
+    assert.equal(resumo(base, pergunta, charles(pergunta), aluna(resposta)), base + sufixo);
+  }
+});
+
+test('uma revisão anterior fica de fora quando a ressalva posterior excede o limite', () => {
+  const resultado = resumo('Quero trocar de quarto.', 'Can you bring your key?',
+    aluna('Actually, Sunday works for me.'),
+    aluna('Actually, I cannot come on Sunday because ' +
+      'I need to check my plans and wait for another message, '.repeat(12) + 'so I will ask again later.'),
+    aluna('I prefer to speak to the front desk.'));
+  assert.match(resultado, /Confira as mudanças/);
+  assert.match(resultado, /I prefer to speak to the front desk/);
+  assert.doesNotMatch(resultado, /Sunday works for me/);
+});
+
+test('mantém a fala inteira quando a instrução segue uma dúvida ou preferência', () => {
+  const contexto = 'Quero trocar de quarto.';
+  const atual = 'Can you bring your key?';
+  for (const fala of [
+    'I prefer a different room. Please bring your key.',
+    'I prefer a different room. Is Sunday confirmed? Please bring your key.'
+  ]) {
+    const resultado = resumo(contexto, atual, charles(fala));
+    assert.ok(resultado.includes('Charles: “' + fala + '”'), resultado);
+  }
+});
+
+test('a falta de espaço para uma confirmação avulsa não aciona o aviso de mudanças', () => {
+  const resultado = resumo('x'.repeat(360), 'Que horas?',
+    charles('Confirmo para domingo. Por favor, mostre sua identificação.'));
+  assert.doesNotMatch(resultado, /Confira as mudanças|Confirmo para domingo/);
+  assert.match(resultado, /Agora: “Que horas\?”/);
+});
+
+test('o deduplicador da pergunta atual conserva outras citações com o mesmo texto', () => {
+  const contexto = 'Quero trocar de quarto.';
+  const pergunta = 'Actually, can you arrive on Sunday?';
+  const ressalva = resumo(contexto, pergunta, aluna(pergunta));
+  assert.match(ressalva, /Você: “Actually, can you arrive on Sunday\?”/);
+  assert.match(ressalva, /Agora: “Actually, can you arrive on Sunday\?”/);
+
+  const declaracao = 'Sunday at eight.';
+  const resposta = resumo(contexto, declaracao, charles(declaracao), aluna('Yes.'));
+  assert.match(resposta, /Charles: “Sunday at eight\.”\nVocê: “Yes\.”/);
+});
+
+test('uma fala da aluna com verbo de marcação não vira um acordo recusado por Charles', () => {
+  const resultado = resumo('Quero trocar de quarto.', 'Can you bring your key?',
+    aluna("I'll put you down for that."), charles('No.'));
+  assert.doesNotMatch(resultado, /Charles: “No\.”|Confira as mudanças/);
+});
+
+test('o resumo compactado mantém a resposta anterior quando a pergunta se repete', () => {
+  const pergunta = 'Would you prefer to change rooms now or after dinner?';
+  const contexto = ['Quero trocar de quarto.'.padEnd(180, 'x'), 'Para conferir:',
+    'Charles: “' + 'The booking for Sunday is confirmed. '.repeat(4).trim() + '”'].join('\n');
+  const resultado = resumo(contexto, pergunta,
+    charles(pergunta), aluna('After dinner, please.'),
+    charles('Subject to availability on the date requested by the guests staying with us this week.'));
+  assert.match(resultado, /Confira as mudanças/);
+  assert.match(resultado, /Charles: “Subject to availability/);
+  assert.match(resultado, /Você: “After dinner, please\.”/);
+  assert.match(resultado, /Agora: “Would you prefer to change rooms now or after dinner\?”/);
+  assert.equal(resultado.split(pergunta).length, 2);
+  assert.ok(resultado.length <= 400);
+});
