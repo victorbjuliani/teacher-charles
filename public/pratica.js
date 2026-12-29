@@ -17,17 +17,13 @@ export function livre(ctx, temaInicial = '') {
   const vida = new AbortController();
   let aviso, pedido, operacao, gravador, campo, enviar, fala, cartao;
   let historico = [];
-  let tema = '';
   let entrada = temaInicial || ctx.dados.tema || '';
-  let habilidade = ctx.dados.preferencias?.interesse || '';
+  let atalho, falhou, resumoConfirmado;
   let fase = 'tema';
   let captura, escuta, versaoLida;
 
   function criar(tag, texto = '', classe = '') {
-    const no = doc.createElement(tag);
-    no.textContent = texto;
-    no.className = classe;
-    return no;
+    return Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   }
 
   function botao(texto, acao, classe = 'simples') {
@@ -58,9 +54,7 @@ export function livre(ctx, temaInicial = '') {
   const revisao = criar('div');
   const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar(), 'apoio');
   painel.append(titulo, conversa, editor, estado, acoes, alternativas, revisao);
-  function mensagem(texto) {
-    estado.textContent = texto;
-  }
+  const mensagem = texto => { estado.textContent = texto; };
 
   function atualizar() {
     campo.readOnly = Boolean(pedido);
@@ -68,6 +62,7 @@ export function livre(ctx, temaInicial = '') {
     privacidade.textContent = aviso || pedido ? 'Bloquear novos envios' : 'Ler aviso e tentar reconectar';
     destaque();
     avisoTexto.replaceChildren();
+    alternativas.hidden = Boolean(aviso) && !falhou;
     if (aviso) {
       const dados = criar('dl');
       for (const [chave, rotulo] of [['processador', 'Destinatário'], ['finalidade', 'Finalidade'],
@@ -77,18 +72,16 @@ export function livre(ctx, temaInicial = '') {
       const termos = detalhes('Privacidade e versão do aviso', dados, criar('p',
         'A voz do Charles é gerada no aparelho. A gravação só sai dele se você escolher transcrever.'));
       termos.open = versaoLida !== aviso.versaoAviso;
-      avisoTexto.append(criar('p', avisoDeEnvio()), termos);
+      const contexto = resumoConfirmado ? 'o resumo da rodada anterior' : 'o tema';
+      const partes = { tema: 'o tema', resposta: `${contexto}, esta resposta e as falas desta rodada`,
+        resumo: 'só o resumo que você conferir' };
+      avisoTexto.append(criar('p', `Ao confirmar, você envia ${partes[fase]} para ${aviso.processador}.`), termos);
     }
-    alternativas.hidden = Boolean(aviso);
   }
   function destaque() {
     const escrito = Boolean(campo.value.trim()) || fase === 'resumo';
     enviar.className = escrito && aviso ? 'principal' : 'apoio';
     voz.className = escrito ? 'pratica-voz-secundaria' : '';
-  }
-  function avisoDeEnvio() {
-    const texto = { tema: 'o tema', resposta: 'esta resposta e as falas desta rodada', resumo: 'só o resumo que você conferir' };
-    return `Ao confirmar, você envia ${texto[fase]} para ${aviso.processador}.`;
   }
   function pararVoz() {
     captura?.abort();
@@ -99,18 +92,17 @@ export function livre(ctx, temaInicial = '') {
   function montarVoz() {
     pararVoz();
     if (!aviso || fase === 'resumo') return;
-    const campoAtual = campo;
     captura = new AbortController();
     const sinal = captura.signal;
     gravador = ctx.montarVoz(voz, {
-      conta, signal: sinal, avisoTexto: 'Confira e coloque a transcrição no campo. Você decide quando enviá-la ao Charles.',
+      conta, signal: sinal, copiarTexto: true, avisoTexto: 'Confira e coloque a transcrição no campo. Você decide quando enviá-la ao Charles.',
       rotulo: fase === 'tema' ? 'Dizer meu tema' : 'Gravar minha resposta',
       aoConfirmar(texto) {
         if (sinal.aborted) return;
         preencher(texto);
         if (!textoValido(texto, campo.maxLength)) mensagem(`Encurte o texto para até ${campo.maxLength} caracteres.`);
       },
-      aoEscrever: () => { if (!sinal.aborted) campoAtual.focus(); },
+      aoEscrever: () => { if (!sinal.aborted) campo.focus(); },
       aoExpirar: () => { if (!sinal.aborted) expirar(); }
     });
   }
@@ -131,15 +123,20 @@ export function livre(ctx, temaInicial = '') {
     mensagem('Novos envios bloqueados. Você pode reler o aviso quando quiser.');
   }
 
-  function desmontar() {
-    if (vida.signal.aborted) return;
-    vida.abort();
+  function limparDialogo() {
     cancelarPedido();
     pararVoz();
     pararEscuta();
     historico = [];
-    aviso = operacao = fala = null;
-    entrada = tema = campo.value = '';
+    operacao = fala = resumoConfirmado = null;
+    atalho = undefined;
+    entrada = campo.value = '';
+  }
+  function desmontar() {
+    if (vida.signal.aborted) return;
+    vida.abort();
+    limparDialogo();
+    aviso = null;
     painel.replaceChildren();
     painel.remove();
   }
@@ -147,9 +144,8 @@ export function livre(ctx, temaInicial = '') {
     desmontar();
     ctx.sessaoExpirada();
   }
-  function requisitar(url, signal, opcoes = {}) {
-    return janela.fetch(url, { signal, cache: 'no-store', redirect: 'error', ...opcoes });
-  }
+  const requisitar = (url, signal, opcoes) =>
+    janela.fetch(url, { signal, cache: 'no-store', redirect: 'error', ...opcoes });
 
   async function executar(acao, emCurso, erroRede) {
     const controle = new AbortController();
@@ -179,6 +175,7 @@ export function livre(ctx, temaInicial = '') {
       prazo.throwIfAborted();
       aviso = resposta.ok && dados?.ativo === true && camposAviso.every(chave => textoValido(dados[chave], 500)) &&
         /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(dados.versaoAviso) ? dados : null;
+      falhou = false;
       mensagem(aviso ? '' : indisponivel);
     }, 'Consultando o aviso…', 'Não consegui consultar o aviso. Tente reconectar ou pratique com os áudios.');
   }
@@ -206,7 +203,7 @@ export function livre(ctx, temaInicial = '') {
     }
     if (fase === 'tema') entrada = texto;
     const respondendo = fase === 'resposta';
-    const proximoTema = respondendo ? tema : texto;
+    const proximoTema = respondendo ? resumoConfirmado ?? entrada : texto;
     const turnos = respondendo ? [...historico, { papel: 'charles', texto: fala.ingles }, { papel: 'aluna', texto }] : [];
     const body = JSON.stringify({ tema: proximoTema, historico: turnos });
     const versao = aviso.versaoAviso;
@@ -232,6 +229,7 @@ export function livre(ctx, temaInicial = '') {
       }
       if (!resposta.ok) {
         operacao = null;
+        falhou = [429, 502, 504].includes(resposta.status);
         if (resposta.status === 503) aviso = null;
         const dados = await resposta.json().catch(() => null);
         prazo.throwIfAborted();
@@ -241,7 +239,8 @@ export function livre(ctx, temaInicial = '') {
       prazo.throwIfAborted();
       if (!camposFala.every(chave => textoValido(dados?.[chave], limiteFala))) throw new Error('Resposta incompleta');
       operacao = null;
-      tema = proximoTema;
+      falhou = false;
+      if (fase === 'resumo') resumoConfirmado = texto;
       historico = turnos;
       fala = dados;
       versaoLida = versao;
@@ -271,11 +270,7 @@ export function livre(ctx, temaInicial = '') {
   }
   function trocarTema() {
     if (!janela.confirm(descarte)) return;
-    cancelarPedido();
-    pararEscuta();
-    fala = operacao = null;
-    historico = [];
-    entrada = tema = '';
+    limparDialogo();
     versaoLida = null;
     fase = 'tema';
     render();
@@ -284,22 +279,26 @@ export function livre(ctx, temaInicial = '') {
     mensagem('');
   }
   function guiada() {
-    const preferidas = cenas.filter(cena => cena.habilidade === habilidade);
-    const { cena } = ctx.recomendar(ctx.dados, preferidas.length ? preferidas : cenas);
-    ctx.ir(cena ? 'cena' : 'catalogo', cena?.id);
+    const id = ctx.sugerirHabilidade({
+      tema: fase === 'tema' ? campo.value.trim() : resumoConfirmado ?? entrada,
+      rascunho: fase === 'resposta' ? campo.value.trim() : '',
+      ultimaResposta: historico.at(-1)?.texto ?? '',
+      atalho
+    });
+    const candidatas = cenas.filter(cena => cena.habilidade === id);
+    const cena = candidatas.length ? ctx.recomendar(ctx.dados, candidatas).cena : null;
+    ctx.ir(cena ? 'cena' : 'catalogo', cena?.id ?? id);
   }
-  function preencher(texto, interesse = habilidade) {
+  function preencher(texto, id) {
     if (pedido) return;
-    habilidade = interesse;
+    if (fase === 'tema') atalho = id ? { texto, id } : undefined;
     campo.value = texto;
     destaque();
     campo.focus();
   }
   function escolhas() {
     const ideias = criar('div', '', 'acoes');
-    for (const item of habilidades) {
-      ideias.append(botao(item.titulo, () => preencher(item.descritor, item.id), 'apoio'));
-    }
+    ideias.append(...habilidades.map(item => botao(item.titulo, () => preencher(item.descritor, item.id), 'apoio')));
     const frases = criar('div', '', 'acoes');
     for (const { en } of ctx.dados.frases ?? []) {
       frases.append(botao(en, controle => preencher(controle.textContent), 'apoio'));
@@ -311,10 +310,7 @@ export function livre(ctx, temaInicial = '') {
   function falaAtual() {
     const frase = { en: fala.ingles, pt: fala.traducao };
     const exemplo = { en: fala.exemplo, pt: fala.sentido };
-    const ingles = criar('p', frase.en);
-    ingles.lang = 'en';
-    const modelo = criar('p', exemplo.en);
-    modelo.lang = 'en';
+    const ingles = texto => Object.assign(criar('p', texto), { lang: 'en' });
     cartao = criar('h2', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles');
     cartao.tabIndex = -1;
     const ouvir = lento => async () => {
@@ -327,38 +323,42 @@ export function livre(ctx, temaInicial = '') {
     const controles = criar('div', '', 'acoes');
     controles.append(botao('Ouvir', ouvir(false), 'apoio'), botao('Devagar', ouvir(true)), botao('Parar áudio', pararEscuta),
       botao('Guardar frase', no => guardarFrase(no, frase)));
-    conversa.replaceChildren(cartao, ingles, controles, detalhes('Traduzir', criar('p', frase.pt)), criar('p', fala.dica),
-      detalhes('Ver exemplo', modelo, criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo))));
+    conversa.replaceChildren(cartao, ingles(frase.en), controles, detalhes('Traduzir', criar('p', frase.pt)), criar('p', fala.dica),
+      detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo))));
   }
 
   function render() {
-    pararVoz();
-    conversa.replaceChildren();
     if (fala) falaAtual();
+    else conversa.replaceChildren();
     const rotulos = { tema: ['O que você quer praticar?', 'Seu tema', 'Começar a conversa'],
       resposta: ['Sua vez', 'Sua resposta', 'Enviar resposta'],
       resumo: ['Conferir e continuar', 'Resumo da rodada', 'Confirmar resumo e continuar'] };
     const [secao, rotulo, acao] = rotulos[fase];
     campo = criar('textarea');
-    campo.oninput = destaque;
+    campo.oninput = () => {
+      if (fase === 'tema') atalho = undefined;
+      destaque();
+    };
     campo.rows = 3;
     campo.maxLength = fase === 'resposta' ? limiteFala : limiteTema;
     const legenda = criar('label', rotulo);
     legenda.append(campo);
     if (fase === 'tema') campo.value = entrada;
-    if (fase === 'resumo') {
-      campo.value = `Objetivo: ${tema.slice(0, 125)}\nÚltimo ponto: ${historico.at(-1).texto.slice(0, 100)}\nFala do Charles: ${fala.ingles.slice(0, 125)}`;
-    }
+    if (fase === 'resumo') campo.value = ctx.sugerirResumo({
+      contexto: resumoConfirmado ?? entrada, falas: historico, ultimaFala: fala.ingles
+    });
     enviar = botao(acao, enviarTexto, 'principal');
     editor.replaceChildren(criar('h2', secao), criar('p', fase === 'resumo'
-      ? 'Revise o que quer levar para a próxima rodada. O diálogo será descartado ao sair.'
+      ? 'Revise o objetivo, o combinado e o que falta resolver. Você pode consultar as falas. O diálogo será descartado ao sair.'
       : 'Você pode falar ou escrever em português ou inglês.'), legenda, avisoTexto, enviar, voz);
     if (fase === 'tema') editor.append(escolhas());
+    if (fase === 'resumo') editor.append(detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
+      criar('p', `${papel === 'charles' ? 'Charles' : 'Você'}: ${texto}`))));
     acoes.replaceChildren(privacidade, botao(fase === 'tema' ? 'Pausar' : 'Encerrar', () => ctx.ir('inicio')));
     if (fase !== 'tema') acoes.append(botao('Mudar de assunto', trocarTema));
     alternativas.replaceChildren(criar('p', 'Se você escolher guardar o tema, ele ficará na sua conta.'),
       botao('Guardar tema na conta', guardarTema, 'apoio'), botao('Praticar com os áudios', guiada, 'principal'),
-      botao('Ver outras conversas', () => ctx.ir('catalogo', habilidade)));
+      botao('Ver outras conversas', () => ctx.ir('catalogo')));
     revisao.replaceChildren();
     if (fase !== 'tema') {
       revisao.append(botao('Sugerir uma revisão', no => {
@@ -373,7 +373,8 @@ export function livre(ctx, temaInicial = '') {
   raiz.append(painel);
   render();
   titulo.focus();
-  ctx.aoSair(() => vida.signal.aborted || !(fala || campo.value.trim()) || janela.confirm(descarte));
+  ctx.aoSair(() =>
+    vida.signal.aborted || !(fala || campo.value.trim() || gravador?.pendente?.()) || janela.confirm(descarte));
   signal.addEventListener('abort', desmontar, { once: true, signal: vida.signal });
   if (signal.aborted) desmontar();
   else conectar();
