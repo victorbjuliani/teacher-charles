@@ -19,14 +19,12 @@ function pagina(ctx, nome, descricao) {
   const titulo = elemento(tela, 'h1', nome);
   titulo.tabIndex = -1;
   elemento(tela, 'p', descricao);
-  return {
-    tela,
-    montar() {
-      ctx.raiz.replaceChildren(tela);
-      titulo.focus();
-      return () => tela.remove();
-    }
-  };
+  function montar() {
+    ctx.raiz.replaceChildren(tela);
+    titulo.focus();
+    return () => tela.remove();
+  }
+  return { tela, titulo, montar };
 }
 
 const etapas = ['abertura', 'virada', 'confirmacao', 'exemplo'];
@@ -45,8 +43,7 @@ function catalogoDeAudio(cenas, legadas = []) {
 const chaveDaFrase = ({ id, en, pt, origem }) => JSON.stringify([id, en, pt, origem]);
 
 export function frases(ctx) {
-  const paginaFrases = pagina(ctx, 'Minhas frases', 'Ouça suas frases ou use uma delas em outra conversa.');
-  const { tela } = paginaFrases;
+  const { tela, titulo, montar } = pagina(ctx, 'Minhas frases', 'Ouça suas frases ou use uma delas em outra conversa.');
   const doc = tela.ownerDocument;
   const controle = new AbortController();
   const { signal } = controle;
@@ -134,21 +131,23 @@ export function frases(ctx) {
     }
     for (const [chave, linha] of linhas) {
       const presente = chaves.has(chave);
+      if (!presente && som?.linha === linha) parar();
       if (linha.pedido?.restaurar === presente) {
         linha.pedido = undefined;
         linha.desfazivel = !presente;
         linha.estado.className = 'perfil-estado';
         linha.estado.textContent = presente ? 'Frase restaurada.' : 'Frase retirada.';
         const manterFoco = linha.item.contains(doc.activeElement);
-        if (!presente && som?.linha === linha) parar();
         linha.conteudo.hidden = !presente;
         linha.desfazer.hidden = presente;
         if (manterFoco) (presente ? linha.retirar : linha.desfazer).focus();
       } else if (!presente && !linha.desfazivel) {
+        if (linha.item.contains(doc.activeElement)) titulo.focus();
         linha.item.remove();
         linhas.delete(chave);
       }
     }
+    if (salvas.length && vazio.contains(doc.activeElement)) titulo.focus();
     vazio.hidden = Boolean(salvas.length);
     atualizarControles();
   }
@@ -162,11 +161,13 @@ export function frases(ctx) {
     const salvas = dados.frases ?? [];
     let novas = salvas;
     if (!restaurar) {
-      linha.indice = (ctx.confirmados.frases ?? []).findIndex(mesmaFrase);
       novas = salvas.filter(salva => !mesmaFrase(salva));
     } else if (!salvas.some(mesmaFrase)) {
       novas = salvas.slice();
-      novas.splice(linha.indice, 0, frase);
+      const ordem = [...linhas.keys()];
+      const anteriores = new Set(ordem.slice(0, ordem.indexOf(chave)));
+      const indice = salvas.findLastIndex(salva => anteriores.has(chaveDaFrase(salva)));
+      novas.splice(indice + 1, 0, frase);
     }
     const pedido = { restaurar };
     linha.pedido = pedido;
@@ -177,25 +178,22 @@ export function frases(ctx) {
     const salvo = await ctx.salvar({ ...dados, frases: novas }).catch(() => false);
     if (signal.aborted) return;
     salvando = false;
-    if (salvo) {
-      confirmar();
-    } else if (linha.pedido === pedido) {
+    if (salvo) return confirmar();
+    if (linha.pedido === pedido) {
       estado.className = 'erro perfil-estado';
       estado.textContent = 'Ainda não foi salvo.';
     }
     atualizarControles();
   }
 
-  function pararAoOcultar() {
-    if (doc.hidden) parar();
-  }
-
   confirmar();
-  const retirarTela = paginaFrases.montar();
+  const retirarTela = montar();
   ctx.aoConfirmarDados?.(() => {
     if (!signal.aborted) confirmar();
   });
-  doc.addEventListener('visibilitychange', pararAoOcultar, { signal });
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden) parar();
+  }, { signal });
 
   function desmontar() {
     controle.abort();
@@ -246,45 +244,63 @@ function ultimasPorHabilidade(dados, cenas, agora) {
   return ultimas;
 }
 
+function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
+  conteudo.replaceChildren();
+  const escuta = elemento(conteudo, 'section', '', 'perfil-evidencia');
+  elemento(escuta, 'h3', 'Escuta');
+  elemento(escuta, 'p', escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.');
+  elemento(escuta, 'p', revisao(resumo.escuta, hoje), 'perfil-revisao');
+  const conversa = elemento(conteudo, 'section', '', 'perfil-evidencia');
+  elemento(conversa, 'h3', 'Conversa');
+  elemento(conversa, 'p', modos[ultima?.modo] ?? 'Conversa ainda sem registro.');
+  if (ultima?.modo && ultima.modo !== 'ensaio' && ultima.resolveu) {
+    elemento(conversa, 'p', 'Resolveu a situação em inglês.');
+  }
+  if (ultima?.apoio || ultima?.copia) elemento(conversa, 'p', 'Usou apoio na resposta.');
+  elemento(conversa, 'p', revisao(resumo.interacao, hoje), 'perfil-revisao');
+  if (resumo.autonomia) elemento(conteudo, 'p', 'Resolveu em inglês e sem ajuda em situações diferentes.');
+  const orientacao = ultima?.modo === 'ensaio'
+    ? resumo.orientacao.replace(/^Você praticou em voz alta\.\s*/, '')
+    : resumo.orientacao;
+  if (orientacao) elemento(conteudo, 'p', orientacao);
+}
+
 export function progresso(ctx) {
-  const telaProgresso = pagina(ctx, 'Meu progresso',
+  const { tela, titulo, montar } = pagina(ctx, 'Meu progresso',
     'Veja o que você entendeu na escuta e o que conseguiu comunicar na conversa.');
-  const { tela } = telaProgresso;
   const cards = elemento(tela, 'div', '', 'perfil-lista');
-  const dados = ctx.confirmados;
-  const agora = Date.now();
-  const hoje = diaLocal(new Date(agora));
-  const ultimas = ultimasPorHabilidade(dados, ctx.cenas, agora);
-  for (const habilidade of ctx.habilidades) {
-    const resumo = ctx.resumir(dados, ctx.cenas, habilidade.id, agora);
-    if (!resumo.total) continue;
-    const ultima = ultimas.get(habilidade.id);
+  const vazio = elemento(cards, 'p', 'Quando concluir uma conversa do plano, você poderá acompanhar sua prática aqui.', 'papel');
+  const secoes = ctx.habilidades.map(habilidade => {
     const card = elemento(cards, 'section', '', 'papel perfil-bloco');
     elemento(card, 'h2', habilidade.titulo);
-    const escuta = elemento(card, 'section', '', 'perfil-evidencia');
-    elemento(escuta, 'h3', 'Escuta');
-    elemento(escuta, 'p', escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.');
-    elemento(escuta, 'p', revisao(resumo.escuta, hoje), 'perfil-revisao');
-    const conversa = elemento(card, 'section', '', 'perfil-evidencia');
-    elemento(conversa, 'h3', 'Conversa');
-    elemento(conversa, 'p', modos[ultima?.modo] ?? 'Conversa ainda sem registro.');
-    if (ultima?.modo && ultima.modo !== 'ensaio' && ultima.resolveu) {
-      elemento(conversa, 'p', 'Resolveu a situação em inglês.');
-    }
-    if (ultima?.apoio || ultima?.copia) elemento(conversa, 'p', 'Usou apoio na resposta.');
-    elemento(conversa, 'p', revisao(resumo.interacao, hoje), 'perfil-revisao');
-    if (resumo.autonomia) elemento(card, 'p', 'Resolveu em inglês e sem ajuda em situações diferentes.');
-    const orientacao = ultima?.modo === 'ensaio'
-      ? resumo.orientacao.replace(/^Você praticou em voz alta\.\s*/, '')
-      : resumo.orientacao;
-    if (orientacao) elemento(card, 'p', orientacao);
+    const conteudo = elemento(card, 'div', '', 'perfil-conteudo');
     botao(card, 'Praticar esta habilidade', 'simples', () => ctx.ir('catalogo', habilidade.id));
+    return { id: habilidade.id, card, conteudo };
+  });
+  let anterior = null;
+  function atualizar() {
+    if (ctx.signal.aborted || !ctx.raiz.contains(tela)) return;
+    const dados = ctx.confirmados;
+    const registro = JSON.stringify(dados.progresso);
+    if (registro === anterior) return;
+    const agora = Date.now();
+    const hoje = diaLocal(new Date(agora));
+    const ultimas = ultimasPorHabilidade(dados, ctx.cenas, agora);
+    for (const { id, card, conteudo } of secoes) {
+      const resumo = ctx.resumir(dados, ctx.cenas, id, agora);
+      if (resumo.total) atualizarEvidencias(conteudo, resumo, ultimas.get(id), hoje);
+      else if (card.contains(tela.ownerDocument.activeElement)) titulo.focus();
+      card.hidden = !resumo.total;
+    }
+    vazio.hidden = secoes.some(({ card }) => !card.hidden);
+    anterior = registro;
   }
-  if (!cards.childElementCount) {
-    elemento(cards, 'p', 'Quando concluir uma conversa do plano, você poderá acompanhar sua prática aqui.', 'papel');
-  }
+
   botao(tela, 'Voltar ao meu plano', 'principal', () => ctx.ir('inicio'));
-  return telaProgresso.montar();
+  const desmontar = montar();
+  atualizar();
+  ctx.aoConfirmarDados?.(atualizar);
+  return desmontar;
 }
 
 export function ajuda(ctx) {

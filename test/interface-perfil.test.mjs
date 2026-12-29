@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { fonteWorker } from '../scripts/empacotar.mjs';
+import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 import { resumir } from '../public/evolucao.js';
 import { abrirSessao } from '../public/sessao.js';
 import { ajuda, frases, progresso } from '../public/perfil-ui.js';
@@ -723,4 +726,287 @@ test('estilos locais permitem quebrar frases e ações sem expor conteúdo ocult
   assert.match(css, /\.perfil-bloco\s*\{\s*padding-inline: clamp\(12px, 4vw, 2rem\)/);
   assert.match(css, /\.perfil-pagina \{[^}]*padding: 1.5rem clamp\(12px, 4vw, 2rem\) 2rem/s);
   assert.doesNotMatch(css, /white-space:\s*nowrap/);
+});
+
+async function sessaoComAckAtrasado(t, dados) {
+  const fonte = Buffer.from(fonteWorker({})).toString('base64');
+  const { default: worker } = await import('data:text/javascript;base64,' + fonte);
+  const { DB, sqlite } = abrirBancoLocal(fileURLToPath(new URL('../drizzle/', import.meta.url)));
+  const origem = 'https://charles.example';
+  const pessoa = 'conta-sintetica';
+  const env = { DB, CHARLES_OWNER_ID: pessoa };
+  let atrasar;
+  let pagina;
+  t.mock.method(globalThis, 'fetch', async (rota, opcoes) => {
+    assert.equal(rota, '/api/conta');
+    const headers = new Headers(opcoes.headers);
+    headers.set('oai-authenticated-user-id', pessoa);
+    headers.set('origin', origem);
+    const resposta = await worker.fetch(new Request(origem + rota, { ...opcoes, headers }), env);
+    if (opcoes.method === 'PUT' && atrasar) {
+      const esperar = atrasar;
+      atrasar = undefined;
+      esperar.persistido.resolve(await resposta.clone().json());
+      await esperar.liberado.promise;
+    }
+    return resposta;
+  });
+  const sessao = await abrirSessao({
+    aoMudar(motivo) {
+      if (!motivo) pagina?.confirmar(JSON.parse(sessao.exportar()));
+    },
+    aoErro: mensagem => assert.fail(mensagem),
+    aoExpirar: () => assert.fail('Sessão sintética expirou')
+  });
+  t.after(() => {
+    pagina?.desmontar();
+    sessao.fechar();
+    sqlite.close();
+  });
+  assert.equal(await sessao.salvar(dados), true);
+
+  return {
+    sessao,
+    abrir(tela, opcoes) {
+      pagina?.desmontar();
+      pagina = ambiente(undefined, opcoes);
+      Object.defineProperties(pagina.ctx, {
+        dados: { get: () => sessao.dados },
+        confirmados: { get: () => JSON.parse(sessao.exportar()) }
+      });
+      const geracao = sessao.geracao;
+      pagina.ctx.salvar = dados => sessao.salvar(dados, geracao);
+      pagina.montar(tela);
+      return pagina;
+    },
+    atrasarAck() {
+      const persistido = Promise.withResolvers();
+      const liberado = Promise.withResolvers();
+      atrasar = { persistido, liberado };
+      t.after(liberado.resolve);
+      return { persistido: persistido.promise, liberar: liberado.resolve };
+    }
+  };
+}
+
+for (const atividade of ['na frase retirada', 'na frase que ficou']) {
+  test('ao voltar antes do ACK da retirada, preserva áudio e foco ' + atividade, async t => {
+    const fluxo = await sessaoComAckAtrasado(t, { frases: [primeira, segunda] });
+    const original = fluxo.abrir(frases);
+    const ack = fluxo.atrasarAck();
+    original.encontrar('button', 'Retirar das frases').click();
+    assert.deepEqual((await ack.persistido).dados.frases, [segunda]);
+    assert.deepEqual(JSON.parse(fluxo.sessao.exportar()).frases, [primeira, segunda]);
+
+    fluxo.abrir(ajuda);
+    const som = Promise.withResolvers();
+    t.after(() => som.resolve(false));
+    const atual = fluxo.abrir(frases, { falar: () => som.promise });
+    const retirarSom = atividade === 'na frase retirada';
+    const cartao = atual.encontrar('h2', retirarSom ? primeira.en : segunda.en).pai;
+    const ouvir = atual.encontrar('button', 'Ouvir', cartao);
+    pressionarDepoisDeFocar(atual, ouvir);
+    assert.equal(ouvir.textContent, 'Parar áudio');
+
+    const enfileirada = fluxo.sessao.salvar({ ...fluxo.sessao.dados, tema: 'Viagem de trem' });
+    ack.liberar();
+    assert.equal(await enfileirada, true);
+    assert.deepEqual(JSON.parse(fluxo.sessao.exportar()), { frases: [segunda], tema: 'Viagem de trem' });
+    assert.deepEqual(atual.visiveis('h2').map(no => no.textContent), [segunda.en]);
+    assert.equal(atual.chamadas.parar, Number(retirarSom));
+    assert.equal(atual.doc.activeElement, retirarSom ? atual.encontrar('h1', 'Minhas frases') : ouvir);
+    assert.equal(atual.ctx.raiz.contains(atual.doc.activeElement), true);
+    assert.equal(visivel(atual.doc.activeElement), true);
+    assert.equal(atual.visiveis('button').some(no => no.textContent === 'Desfazer'), false);
+    assert.equal(original.texto, '');
+  });
+}
+
+function pressionarDepoisDeFocar(pagina, botao) {
+  botao.focus();
+  pressionar(pagina.doc, botao, 'Enter');
+}
+
+test('move o foco antes de ocultar a orientação vazia no ACK da primeira frase', async t => {
+  const fluxo = await sessaoComAckAtrasado(t, {});
+  const ack = fluxo.atrasarAck();
+  const gravacao = fluxo.sessao.salvar({ frases: [primeira] });
+  assert.deepEqual((await ack.persistido).dados.frases, [primeira]);
+  const atual = fluxo.abrir(frases);
+  const escolher = atual.encontrar('button', 'Escolher uma conversa');
+  const titulo = atual.encontrar('h1', 'Minhas frases');
+  const focar = titulo.focus.bind(titulo);
+  t.mock.method(titulo, 'focus', () => {
+    assert.equal(visivel(escolher), true);
+    focar();
+  });
+  escolher.focus();
+  assert.equal(atual.visiveis('h2').length, 0);
+
+  ack.liberar();
+  assert.equal(await gravacao, true);
+  assert.equal(visivel(escolher), false);
+  assert.equal(atual.doc.activeElement, titulo);
+  assert.deepEqual(atual.visiveis('h2').map(no => no.textContent), [primeira.en]);
+});
+
+test('confirmações do caderno preservam o foco quando a orientação vazia continua ou está fora dele', () => {
+  const pagina = ambiente();
+  pagina.montar(frases);
+  const escolher = pagina.encontrar('button', 'Escolher uma conversa');
+  escolher.focus();
+  pagina.confirmar({ tema: 'Viagem de trem' });
+  assert.equal(pagina.doc.activeElement, escolher);
+  assert.equal(visivel(escolher), true);
+
+  const navegacao = pagina.doc.createElement('button');
+  navegacao.focus();
+  pagina.confirmar({ frases: [primeira] });
+  assert.equal(pagina.doc.activeElement, navegacao);
+  assert.equal(visivel(escolher), false);
+});
+
+test('Meu progresso aberto lê o ACK de evidência sem mover o foco', async t => {
+  const fluxo = await sessaoComAckAtrasado(t, { frases: [primeira] });
+  const evidencia = {
+    id: aeroporto.id, versao: 1, quando: Date.now(), escuta: 'repetida',
+    modo: 'escrita', resolveu: true, apoio: false, estrategia: false, copia: false, inedita: true
+  };
+  const ack = fluxo.atrasarAck();
+  const gravacao = fluxo.sessao.salvar({ ...fluxo.sessao.dados, progresso: [evidencia] });
+  assert.deepEqual((await ack.persistido).dados.progresso, [evidencia]);
+  const pagina = fluxo.abrir(progresso);
+  const voltar = pagina.encontrar('button', 'Voltar ao meu plano');
+  voltar.focus();
+  assert.match(pagina.texto, /Quando concluir uma conversa do plano/);
+  assert.equal(pagina.visiveis('h2').length, 0);
+
+  ack.liberar();
+  assert.equal(await gravacao, true);
+  const transporte = pagina.encontrar('h2', 'Usar transporte').pai;
+  assert.match(transporte.textContent, /Entendeu depois de ouvir de novo.*Respondeu por escrito/);
+  assert.deepEqual(pagina.visiveis('h2').map(no => no.textContent), ['Usar transporte']);
+  assert.equal(pagina.visiveis('p').some(no => no.textContent.includes('Quando concluir')), false);
+  assert.equal(pagina.doc.activeElement, voltar);
+  assert.equal(pagina.ctx.raiz.contains(voltar), true);
+  assert.deepEqual(JSON.parse(fluxo.sessao.exportar()).frases, [primeira]);
+
+  const praticar = pagina.encontrar('button', 'Praticar esta habilidade', transporte);
+  praticar.focus();
+  const recentes = { ...evidencia, escuta: 'texto' };
+  assert.equal(await fluxo.sessao.salvar({ ...fluxo.sessao.dados, progresso: [evidencia, recentes] }), true);
+  assert.equal(pagina.doc.activeElement, praticar);
+  assert.equal(pagina.ctx.raiz.contains(praticar), true);
+  assert.match(transporte.textContent, /Entendeu com ajuda do texto/);
+  assert.doesNotMatch(transporte.textContent, /Entendeu depois de ouvir de novo/);
+  assert.equal(pagina.visiveis('h3').length, 2);
+
+  const consultas = pagina.chamadas.resumos.length;
+  assert.equal(await fluxo.sessao.salvar({ ...fluxo.sessao.dados, tema: 'Praticar no aeroporto' }), true);
+  assert.equal(pagina.chamadas.resumos.length, consultas);
+  assert.equal(pagina.doc.activeElement, praticar);
+});
+
+test('se a habilidade deixa de aparecer, o progresso move apenas o foco que ficaria oculto', () => {
+  const pagina = ambiente({ progresso: [{ id: aeroporto.id, quando: Date.now() }] });
+  pagina.montar(progresso);
+  const cartao = pagina.encontrar('h2', 'Usar transporte').pai;
+  const praticar = pagina.encontrar('button', 'Praticar esta habilidade', cartao);
+  praticar.focus();
+  pagina.confirmar({ progresso: [] });
+  assert.equal(pagina.doc.activeElement, pagina.encontrar('h1', 'Meu progresso'));
+  assert.equal(pagina.visiveis('h2').length, 0);
+});
+
+test('progresso ignora notificações de um contexto abortado ou desmontado', () => {
+  for (const interromper of [pagina => pagina.controle.abort(), pagina => pagina.desmontar()]) {
+    const pagina = ambiente();
+    pagina.montar(progresso);
+    const consultas = pagina.chamadas.resumos.length;
+    interromper(pagina);
+    pagina.confirmar({ progresso: [{ id: aeroporto.id, quando: Date.now() }] });
+    assert.equal(pagina.chamadas.resumos.length, consultas);
+    assert.equal(pagina.visiveis('h2').length, 0);
+  }
+});
+
+test('progresso monta com os dados salvos mesmo sem notificação de confirmação no contexto', () => {
+  const pagina = ambiente({ progresso: [{ id: aeroporto.id, quando: Date.now() }] });
+  delete pagina.ctx.aoConfirmarDados;
+  pagina.montar(progresso);
+  assert.deepEqual(pagina.visiveis('h2').map(no => no.textContent), ['Usar transporte']);
+});
+
+test('o sinal de saída encerra áudio e desmonta o caderno sem chamada direta de limpeza', async () => {
+  const som = Promise.withResolvers();
+  const pagina = ambiente({ frases: [primeira] }, { falar: () => som.promise });
+  pagina.montar(frases);
+  const ouvir = pagina.encontrar('button', 'Ouvir');
+  pressionarDepoisDeFocar(pagina, ouvir);
+  assert.equal(ouvir.textContent, 'Parar áudio');
+
+  pagina.controle.abort();
+  assert.equal(pagina.chamadas.parar, 1);
+  assert.equal(pagina.texto, '');
+  assert.equal(pagina.ctx.raiz.contains(ouvir), false);
+  assert.equal(ouvir.textContent, 'Ouvir');
+  som.resolve(false);
+  await setImmediate();
+  assert.equal(pagina.texto, '');
+});
+
+test('o CSS esconde estados vazios e mostra os avisos de salvamento e falha de áudio preenchidos', async () => {
+  const css = readFileSync(new URL('../public/perfil.css', import.meta.url), 'utf8');
+  const seletores = [...css.matchAll(/([^{}]+)\{[^{}]*\bdisplay:\s*none\b[^{}]*\}/g)]
+    .flatMap(([, grupo]) => grupo.split(',').map(seletor => seletor.trim()));
+  const ocultoPeloCss = no => seletores.some(seletor => {
+    const classe = /^\.charles-app \.([\w-]+)(:empty)?$/.exec(seletor);
+    return classe && no.className.split(' ').includes(classe[1]) && (!classe[2] || !no.textContent);
+  });
+  const salvamento = Promise.withResolvers();
+  const pagina = ambiente({ frases: [primeira] }, {
+    falar: () => Promise.resolve(false),
+    salvar: () => salvamento.promise
+  });
+  pagina.montar(frases);
+  const estados = pagina.visiveis('p').filter(no => no.className.split(' ').includes('perfil-estado'));
+  assert.equal(estados.length, 2);
+  assert.ok(estados.every(ocultoPeloCss));
+
+  pagina.encontrar('button', 'Ouvir').click();
+  pagina.encontrar('button', 'Retirar das frases').click();
+  await setImmediate();
+  const audio = estados.find(no => no.textContent.startsWith('Áudio indisponível.'));
+  const gravando = estados.find(no => no.textContent === 'Salvando…');
+  assert.ok(audio && gravando);
+  assert.equal(ocultoPeloCss(audio), false);
+  assert.equal(ocultoPeloCss(gravando), false);
+  salvamento.resolve(false);
+  await setImmediate();
+  assert.equal(gravando.textContent, 'Ainda não foi salvo.');
+  assert.equal(ocultoPeloCss(gravando), false);
+});
+
+test('desfazer duas retiradas conserva a ordem que a pessoa vê mesmo após reabrir', async t => {
+  const terceira = { id: 'c', en: 'The window is open.' };
+  const inicial = { frases: [primeira, segunda, terceira] };
+  const fluxo = await sessaoComAckAtrasado(t, inicial);
+  const pagina = fluxo.abrir(frases);
+  const salvar = t.mock.method(pagina.ctx, 'salvar');
+  for (const frase of [primeira, segunda]) {
+    const cartao = pagina.encontrar('h2', frase.en).pai;
+    pagina.encontrar('button', 'Retirar das frases', cartao).click();
+    assert.equal(await salvar.mock.calls.at(-1).result, true);
+    await setImmediate();
+  }
+  assert.deepEqual(JSON.parse(fluxo.sessao.exportar()).frases, [terceira]);
+  for (const desfazer of pagina.visiveis('button').filter(no => no.textContent === 'Desfazer')) {
+    desfazer.click();
+    assert.equal(await salvar.mock.calls.at(-1).result, true);
+    await setImmediate();
+  }
+  const exibidas = pagina.visiveis('h2').map(no => no.textContent);
+  assert.deepEqual(exibidas, inicial.frases.map(frase => frase.en));
+  assert.deepEqual(JSON.parse(fluxo.sessao.exportar()), inicial);
+  assert.deepEqual(fluxo.abrir(frases).visiveis('h2').map(no => no.textContent), exibidas);
 });
