@@ -308,6 +308,54 @@ test('virada do hotel distingue o destino da chave em pickup e collection', () =
   }
 });
 
+for (const destino of [
+  'the locker and also my room',
+  'the locker and room 205',
+  'the locker, or for room three',
+  'the locker and/or my room',
+  'the locker or else room 205',
+  'the locker but also for my room',
+  'the locker as well as my room',
+  'the locker along with room 205',
+  'the locker together with my room',
+  'the locker plus room 205',
+  'the locker, room 205',
+  'the locker or maybe room 205',
+  'the locker or perhaps my room'
+]) {
+  test(`virada do hotel pede esclarecimento para "${destino}"`, () => {
+    for (const fala of [
+      `Can I pick a key up for ${destino}?`,
+      `Is a key pickup for ${destino} available?`,
+      `Can I get 2 keys for ${destino}?`,
+      `I can't pick one key up for ${destino}.`,
+      `I cannot pick a key up for ${destino}.`,
+      `Isn't 1 key collection for ${destino} offered?`
+    ]) {
+      const texto = `${fala} Actually, yes.`;
+      const { estado, copia, estrategia } = avaliar(cena('hotel'), 'virada', texto);
+      assert.deepEqual([estado, copia, estrategia], ['esclarecer', false, false], texto);
+    }
+  });
+}
+
+test('virada do hotel distingue o destino do armário de comentários sobre o quarto', () => {
+  for (const fala of [
+    'Can I pick 2 keys up for the locker and ask how to reach room 205?',
+    'Can I pick one key up for the locker and also room service?',
+    'Can I pick a key up for the locker and also my room is ready?',
+    'Can I pick a key up for the locker and room 205 is ready?',
+    'Is a key pickup for the locker and the room locker available?',
+    'Is one key collection for the locker and the room attendants offered?',
+    "I can't pick a key up for the locker or the room locker.",
+    'Can I pick a key up for the locker but not for room 205?',
+    'I have a key for room four.',
+    'I have 2 keys for room 205.'
+  ]) {
+    avancar('hotel', 'virada', `${fala} Actually, yes.`);
+  }
+});
+
 test('virada do hotel preserva a retratação direta nas duas formas de recusa', () => {
   for (const recusa of ["can't", 'cannot']) {
     avancar('hotel', 'virada', `No, I ${recusa} make it. Actually, yes.`);
