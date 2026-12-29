@@ -47,6 +47,6 @@ The four miniature arrangements have clearly separate silhouettes. Each lives ex
 
 ## Vozes das situações
 
-Os 96 MP3 em `public/audio/cenas/` usam a síntese local do modelo [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), com `kokoro-onnx` 0.7.0 e as vozes britânicas `bm_george` e `bf_emma`.
+Os 144 MP3 em `public/audio/cenas/` usam a síntese local do modelo [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), com `kokoro-onnx` 0.7.0 e as vozes britânicas `bm_george` e `bf_emma`.
 
-Cada situação tem gravações da abertura, da mudança, da confirmação e do exemplo. O nome do arquivo combina o identificador da situação e o nome da fala. O texto em inglês e a hash SHA-256 de cada MP3 estão em `test/voz-acervo.test.mjs`. A opção devagar toca o mesmo arquivo a 0,78×.
+Cada situação tem três falas do interlocutor e três exemplos de resposta. Os exemplos da mudança e da confirmação usam os sufixos `-exemplo-virada` e `-exemplo-confirmacao`. O texto em inglês e o SHA-256 de cada MP3 estão em `test/voz-acervo.test.mjs`, junto das traduções dos 48 novos exemplos. A opção devagar toca a mesma gravação a 0,78×.

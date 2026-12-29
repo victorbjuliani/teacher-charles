@@ -103,21 +103,144 @@ const conferidos = [
   ["cozinhar-juntas-exemplo","I like making soup.","556408f29520291ded396a716c8b38ecd19e1785766073cfca359d5d6a863192"]
 ];
 
-test('o acervo aprovado contém 96 gravações de 24 cenas, com quatro etapas por cena', async () => {
-  const pasta = new URL('../public/audio/cenas/', import.meta.url);
-  const etapas = ['abertura', 'virada', 'confirmacao', 'exemplo'];
-  const nomes = conferidos.map(([nome]) => nome);
-  const ids = new Set(nomes.map(nome => nome.slice(0, nome.lastIndexOf('-'))));
+// Identificador, inglês, tradução conferida e SHA-256 do MP3.
+const modelosConferidos = [
+  ["cafe-exemplo-virada", "Eleven works for me.", "Às onze dá para mim.", "1f22ed27105aeedd5523dc7a721850acd8297762faa1eef4f16cc8e414e3fabd"],
+  ["cafe-exemplo-confirmacao", "See you Friday at eleven.", "Até sexta às onze.", "101fdc8ecbba3385852bd9a471ee9ba866ea39ddf3df17edb98dd0c08697c24d"],
+  ["caminhada-exemplo-virada", "Let's meet inside the station.", "Vamos nos encontrar dentro da estação.", "6bbb9cfb5c402ea0374b8f9c3b2f6774409472c2b51a276c5cfe8119163ff0b8"],
+  ["caminhada-exemplo-confirmacao", "We'll meet inside the station on Saturday.", "Vamos nos encontrar dentro da estação no sábado.", "ebe8dc49e373ae51bb11f73f12a309543784fb54c8cf964c3ad30057b441d465"],
+  ["visita-museu-exemplo-virada", "Half past twelve is fine.", "Meio-dia e meia está bom.", "0ac6de27c6f1371164fafcc65ebf71f8c0cadd50f7a68f39a2b99938bde6ed6c"],
+  ["visita-museu-exemplo-confirmacao", "See you Sunday at twelve thirty.", "Até domingo ao meio-dia e meia.", "c75a82e1c7d8857b79fb626e5ba4c1fe700a4bed21b7132202698c3165f480b2"],
+  ["video-chamada-exemplo-virada", "Seven in the evening works for me.", "Às sete da noite dá para mim.", "34132097a3c68cb05960697ddb0536a896022474115b2e7cb3fd1216108ab6b4"],
+  ["video-chamada-exemplo-confirmacao", "Call me Tuesday at seven in the evening.", "Me ligue na terça às sete da noite.", "a364dbb7f141332535161e592226ae0d8b48624fd84f0a13108fb9c2cb8245ed"],
+  ["cha-padaria-exemplo-virada", "A small cup is fine.", "Pode ser uma xícara pequena.", "aeda5ee8014ea11ae8b3d9648eeff00c85590378f260dc6c02a3e9811016c1b7"],
+  ["cha-padaria-exemplo-confirmacao", "Three pounds for a small black tea.", "Três libras por um chá preto pequeno.", "3ded0211286ea08e391a9355a02f4c6157ce6fe86a504b0894ac9a17cbed22bd"],
+  ["fruta-feira-exemplo-virada", "No, I asked for two apples.", "Não, eu pedi duas maçãs.", "52bc8bc096bed3d047f0cb4341b66bbb65a3904b23d53cf9f286a134962333fe"],
+  ["fruta-feira-exemplo-confirmacao", "I'm paying for two apples.", "Vou pagar por duas maçãs.", "2751915bb835688305b0d483f7adf8507019b58989d392731d3a70b43f8a3d3c"],
+  ["sanduba-exemplo-virada", "Could you leave the cheese out?", "Pode tirar o queijo?", "724228129bcff632135fe4206c07efd650b47ecfc522dce6bbd7e01296c795c2"],
+  ["sanduba-exemplo-confirmacao", "A chicken sandwich without cheese, please.", "Um sanduíche de frango sem queijo, por favor.", "82e377c47a1eef805c1c262c98feda2a6c63451dbdf9e6fdc35b687100f49656"],
+  ["cachecol-exemplo-virada", "The green one is fine.", "Pode ser o verde.", "af48114aad0c74a00ce14a824163fd073260f0db760b2b6ffc49b237aceb9a1b"],
+  ["cachecol-exemplo-confirmacao", "Fifteen pounds for the green one.", "Quinze libras pelo verde.", "71195be248242835b3f06070618490254c75cfe128a7c3e542aa9c3ff1271751"],
+  ["aeroporto-exemplo-virada", "Yes, that works for me.", "Sim, para mim está bom.", "f78a5935348cd538b2b822a69b11e62712f3b1955e79dc492f6c29ab261d0130"],
+  ["aeroporto-exemplo-confirmacao", "An aisle seat near the front, please.", "Um assento no corredor, perto da frente, por favor.", "c921988d598414305220b196d8facaf42b13c87033e22e65fd44e023e7ad0132"],
+  ["trem-oxford-exemplo-virada", "I heard platform four.", "Ouvi que é a plataforma quatro.", "a31aec2d6f61a77af64a7d8d49cfcbd0643a712e7acc623fae601feba6364922"],
+  ["trem-oxford-exemplo-confirmacao", "Platform four for the train to Oxford.", "Plataforma quatro para o trem que vai para Oxford.", "5e6a4ba057f83f5bf6f470d5719dd455a0f46231a32e6583d223e7b9819ce890"],
+  ["onibus-centro-exemplo-virada", "I'll catch the number eight.", "Vou pegar o oito.", "2a94090264c748af4c25aff4cf01d5319d2bf7dd886b4a604a95a42eecd6519b"],
+  ["onibus-centro-exemplo-confirmacao", "I'll take bus number eight to the city centre.", "Vou pegar o ônibus número oito para o centro.", "b39517062c5f387b1948b26cbaa85771a2954fcc0bdd5ccc86088a3d17d99887"],
+  ["metro-a-pe-exemplo-virada", "The station is on King Street.", "A estação fica na King Street.", "99ed23f591d034bf76e61dcc70297347a1597b3c9983b24e96a9b215c0f1eefd"],
+  ["metro-a-pe-exemplo-confirmacao", "I'll turn left onto King Street.", "Vou virar à esquerda na King Street.", "3f1a761a1da5a80fa4e00dab045beae1c1fe28781e8093301984e7ce93db8c29"],
+  ["hotel-exemplo-virada", "Three is fine, thank you.", "Às três está bom, obrigada.", "58757e329522af6b90a69612b9e51e703480567680742e1bc3b5c8e486f5f79a"],
+  ["hotel-exemplo-confirmacao", "I'll pick up my key at three.", "Vou pegar minha chave às três.", "cfe17f92005ff70b93b2aa0bcce5bdcf3c85a77463c93fc93aa285c40931a682"],
+  ["mesa-restaurante-exemplo-virada", "Inside is fine, thank you.", "Pode ser lá dentro, obrigada.", "d87465a086eb1638d6148473c265ac7bd2ad60ccba3e920be09c9443646d492b"],
+  ["mesa-restaurante-exemplo-confirmacao", "A table inside for two people.", "Uma mesa para duas pessoas lá dentro.", "d2fa01ae710ffc255e78882d664190ad6800a18c4a0b2e59ce3e0f01d3896efd"],
+  ["passeio-barco-exemplo-virada", "I'll go to pier three.", "Vou para o píer três.", "46bd98e13e697e93f9fcd3db5a7a0999b17ec3006e6143ce665504c05460541f"],
+  ["passeio-barco-exemplo-confirmacao", "Ten o'clock from pier three.", "Às dez, no píer três.", "ae38cde940d0ec1748e843be9e533bcf8ab4392e271c68dfa7893aa0dc5618b9"],
+  ["biblioteca-exemplo-virada", "I'll pick up the book upstairs.", "Vou buscar o livro no andar de cima.", "56bacb7e0426a2bd9f7fcf235013c8bf855d3aef299b3986e9052cf1b60a203e"],
+  ["biblioteca-exemplo-confirmacao", "Upstairs at the information desk.", "No balcão de informações do andar de cima.", "e06233114805668072a48efb1fb37465e24a8a8103041ac327d2a4325093ca7a"],
+  ["troca-blusa-exemplo-virada", "I'll take a medium, please.", "Vou levar uma de tamanho médio, por favor.", "5533158d2bcac0d95fac2ff0a121bf7d1e391c307d1101b512b47489839b1a24"],
+  ["troca-blusa-exemplo-confirmacao", "I'll swap it for a medium.", "Vou trocar pelo tamanho médio.", "6bbabd16da1458afa468534ee0fbf8a3dc5948ebf63b5bd29adb07750208e0c6"],
+  ["bagagem-atrasada-exemplo-virada", "Yes, that works for me.", "Sim, para mim está bom.", "f78a5935348cd538b2b822a69b11e62712f3b1955e79dc492f6c29ab261d0130"],
+  ["bagagem-atrasada-exemplo-confirmacao", "Please deliver the bag to my hotel tomorrow.", "Por favor, entreguem a mala no meu hotel amanhã.", "faeabcc12609e72f9c9cc2bec913b6ff33b03a5f52175f813d7bf934b1ffc945"],
+  ["chave-quarto-exemplo-virada", "I can wait here at reception.", "Posso esperar aqui na recepção.", "854fefd8d0b991921867c38260435686e7b03b2a6bd3dd87cb31dc44bc99fff9"],
+  ["chave-quarto-exemplo-confirmacao", "I'll wait at reception.", "Vou esperar na recepção.", "41965f17223a6ad024ad2361edfc5de4e342f20a912c2ba14e15705193368933"],
+  ["cobranca-cafe-exemplo-virada", "Could you refund one to my card?", "Pode estornar uma das cobranças no meu cartão?", "9b5c8627696c49de238fcef5e95b3845e659a1410fa66ce7ad413c753c96fa48"],
+  ["cobranca-cafe-exemplo-confirmacao", "Please refund just one charge to my card.", "Só um estorno no meu cartão, por favor.", "1f4788d74fba0cf2585cd553a9e979ba6f8bacf3e06623afcd936e674ed90614"],
+  ["cinema-exemplo-virada", "I liked the music.", "Gostei da música.", "8889b27c15cd1da022815d8f64ae78aab5de64109805e946d957d1c2e2ed76f8"],
+  ["cinema-exemplo-confirmacao", "I'd watch it again because I loved the music.", "Eu assistiria de novo porque adorei a música.", "8135a5c27ca7f24397b126e71e7256fef4c0355481f2293056e981b41fc42bea"],
+  ["livro-clube-exemplo-virada", "I would like to try a travel guide.", "Gostaria de experimentar um guia de viagem.", "393f2cc8a83188792a70da3f9cd9d397868b4c9e3ac4255c7381309348edb2ee"],
+  ["livro-clube-exemplo-confirmacao", "I'll read a travel guide to discover new places.", "Vou ler um guia de viagem para conhecer lugares novos.", "36f1e714d690d5c793c41737dd97caaf60884fbf7345224b5250d1ef6146ceba"],
+  ["viagem-de-trem-exemplo-virada", "The scenery was beautiful.", "A paisagem era linda.", "e3ef571abed00c2349b86afbd7aa292c1b41c5bc8c478d91f8690be788524a94"],
+  ["viagem-de-trem-exemplo-confirmacao", "I'd take the train again because of the view.", "Eu viajaria de trem de novo pela vista.", "706721657665e027ea40d6dea42c5a2c69a9c723ac2b59bcf793e4c21e383db1"],
+  ["cozinhar-juntas-exemplo-virada", "Let's make carrot soup.", "Vamos fazer sopa de cenoura.", "d9c4799a39d587e863727a0d57dfb134a5fa3bc22af3005a869762b15e89a3ab"],
+  ["cozinhar-juntas-exemplo-confirmacao", "We're making carrot soup because we ran out of tomatoes.", "Vamos fazer sopa de cenoura porque os tomates acabaram.", "9ace5345d65a48121676011a22aaa3850987facd38a88a6a763824876532f5e9"],
+];
 
+const pastaDasCenas = new URL('../public/audio/cenas/', import.meta.url);
+const etapasOriginais = ['abertura', 'virada', 'confirmacao', 'exemplo'];
+const etapasDosModelos = ['virada', 'confirmacao'];
+const nomesOriginais = conferidos.map(([nome]) => nome);
+const nomesDosModelos = modelosConferidos.map(([nome]) => nome);
+const idsDasCenas = new Set(nomesOriginais.map(nome => nome.slice(0, nome.lastIndexOf('-'))));
+
+async function hashDoAudio(nome) {
+  const arquivo = await readFile(new URL(nome + '.mp3', pastaDasCenas));
+  return createHash('sha256').update(arquivo).digest('hex');
+}
+
+test('o acervo aprovado contém 96 gravações de 24 cenas, com quatro etapas por cena', async () => {
   assert.equal(conferidos.length, 96);
-  assert.equal(ids.size, 24);
-  assert.deepEqual(nomes.sort(), [...ids].flatMap(id => etapas.map(etapa => id + '-' + etapa)).sort());
-  assert.deepEqual((await readdir(pasta)).sort(), nomes.map(nome => nome + '.mp3').sort());
+  assert.equal(idsDasCenas.size, 24);
+  assert.deepEqual([...nomesOriginais].sort(),
+    [...idsDasCenas].flatMap(id => etapasOriginais.map(etapa => id + '-' + etapa)).sort());
 
   for (const [nome, texto, sha256] of conferidos) {
     assert.ok(texto.trim(), nome);
-    const arquivo = await readFile(new URL(nome + '.mp3', pasta));
-    assert.equal(createHash('sha256').update(arquivo).digest('hex'), sha256, nome);
+    assert.equal(await hashDoAudio(nome), sha256, nome);
+  }
+});
+
+test('a pasta contém exatamente os 144 áudios do inventário', async () => {
+  assert.equal(modelosConferidos.length, 48);
+  assert.deepEqual([...nomesDosModelos].sort(),
+    [...idsDasCenas].flatMap(id => etapasDosModelos.map(etapa => id + '-exemplo-' + etapa)).sort());
+  const nomes = [...nomesOriginais, ...nomesDosModelos];
+  assert.deepEqual((await readdir(pastaDasCenas)).sort(), nomes.map(nome => nome + '.mp3').sort());
+
+  for (const [nome, en, pt, sha256] of modelosConferidos) {
+    assert.ok(en.trim(), nome);
+    assert.ok(pt.trim(), nome);
+    assert.equal(await hashDoAudio(nome), sha256, nome);
+  }
+});
+
+test('os textos em inglês dos 96 áudios originais correspondem ao catálogo', async () => {
+  const { cenas } = await import('../public/cenas.js');
+  const esperado = new Map(conferidos.map(([id, texto]) => [id, texto]));
+  assert.deepEqual(cenas.map(cena => cena.id).sort(), [...idsDasCenas].sort());
+  for (const cena of cenas) {
+    for (const etapa of etapasOriginais) {
+      const id = cena.id + '-' + etapa;
+      assert.equal(cena[etapa].en, esperado.get(id), id);
+    }
+  }
+});
+
+test('48 novos áudios correspondem ao exemplo bilíngue da etapa', async () => {
+  const { cenas } = await import('../public/cenas.js');
+  const { exemploDaEtapa } = await import('../public/exemplos.js');
+  const esperado = new Map(modelosConferidos.map(([id, en, pt]) => [id, { en, pt }]));
+  for (const cena of cenas) {
+    for (const etapa of etapasDosModelos) {
+      const id = `${cena.id}-exemplo-${etapa}`;
+      const { frase, arquivo } = exemploDaEtapa(cena, etapa);
+      assert.equal(arquivo, `/audio/cenas/${id}.mp3`);
+      assert.deepEqual(frase, esperado.get(id), id);
+    }
+  }
+});
+
+test('os exemplos das 72 etapas satisfazem o avaliador da própria cena', async () => {
+  const { cenas } = await import('../public/cenas.js');
+  const { avaliar } = await import('../public/avaliar.js');
+  const { exemploDaEtapa } = await import('../public/exemplos.js');
+  for (const cena of cenas) {
+    const abertura = exemploDaEtapa(cena, 'abertura');
+    assert.equal(abertura.frase, cena.exemplo);
+    assert.equal(abertura.arquivo, `/audio/cenas/${cena.id}-exemplo.mp3`);
+    for (const etapa of ['abertura', 'virada', 'confirmacao']) {
+      const { frase } = exemploDaEtapa(cena, etapa);
+      assert.equal(avaliar(cena, etapa, frase.en).estado, 'avancar', `${cena.id}/${etapa}: ${frase.en}`);
+    }
+  }
+});
+
+test('cena com exemplo só na abertura mantém esse exemplo e seu áudio em todos os turnos', async () => {
+  const { exemploDaEtapa } = await import('../public/exemplos.js');
+  const cena = { id: 'terminal', exemplo: { en: 'An aisle seat, please.', pt: 'Um lugar no corredor, por favor.' } };
+  for (const etapa of ['abertura', 'virada', 'confirmacao']) {
+    assert.deepEqual(exemploDaEtapa(cena, etapa), {
+      frase: cena.exemplo, arquivo: '/audio/cenas/terminal-exemplo.mp3'
+    });
   }
 });
 
