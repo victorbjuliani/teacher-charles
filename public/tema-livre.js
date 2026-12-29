@@ -220,8 +220,9 @@ const nomeDoObjeto = texto => texto.trim().replace(/^(?:id|identification)$/, 'i
 function repeteObrigacao([, verbo, complemento], [, instrucao, restante]) {
   const objeto = restante.replace(/(?:,?\s+(?:please|por favor|when you have a (?:moment|minute)|quando (?:voce )?tiver um (?:momento|minuto)))+(?=[.!?]*$)/, '');
   if (/[,;:]|\b(?:if|when|once|upon|se|quando|caso|salvo|mediante)\b/.test(objeto)) return false;
+  if (['pay', 'pague'].includes(instrucao) && /\b(?:for|to|para)\b/.test(objeto)) return false;
   const pedido = objeto.split(new RegExp('[.!?]| (?=(?:at|in|on|by|before|after|no|na|em|ao?|ate|antes de|depois de|' +
-    `to (?:${determinantesEn}|reception|home)|para (?:[oa]s?|um|uns|umas?|seu|sua|casa))\\b)`), 1)[0];
+    `to (?:${determinantesEn}|(?:hotel )?reception|home)|para (?:[oa]s?|um|uns|umas?|seu|sua|casa|ca|la))\\b)`), 1)[0];
   if (/^(?:forget|skip|omit|esquecer|pular|omitir)$/.test(verbo)) return nomeDoObjeto(complemento) === nomeDoObjeto(pedido);
   if (!/^(?:leave|deixar)$/.test(verbo)) return false;
   const omitido = complemento.match(/^(.+) (behind|para tras|at home|em casa)$/);
@@ -244,7 +245,6 @@ function transcrever(turnos) {
     const conteudo = partes.filter(texto => !apenasAgradece(texto, acaoDoInterlocutor));
     const ultima = conteudo.at(-1);
     if (!ultima) return separarFala(papel, partes.filter(texto => apenasAgradece(texto)));
-
     const unidades = separarFala(papel, partes);
     if (acaoAnterior?.papel === papel && consequencia.test(normalizar(conteudo[0]))) {
       unidades[0].requisito = acaoAnterior;

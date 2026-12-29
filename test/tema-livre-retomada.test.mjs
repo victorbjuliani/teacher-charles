@@ -743,3 +743,66 @@ test('o destino mantém a ação sem repetir o reforço', () => {
     assert.ok(!obtido.includes(reforco), obtido);
   }
 });
+
+test('um pagamento com finalidade nominal preserva a obrigação independente', () => {
+  for (const [instrucao, obrigacao] of [
+    ['Pague o depósito para o check-in antecipado.', 'Obrigada por explicar por que não posso pular o depósito.'],
+    ['Pague o depósito para o check-in antecipado.', 'Obrigada por explicar why I cannot skip the deposit.'],
+    ['Pay the deposit at reception for early check-in.', 'Thanks for explaining why I cannot skip the deposit.'],
+    ['Pay the deposit at reception to check in early.', 'Thanks for explaining why I cannot skip the deposit.'],
+    ['Pague o depósito na recepção para antecipar o check-in.', 'Obrigada por explicar por que não posso pular o depósito.'],
+    ['Please, pay the deposit para o check-in antecipado.', 'Thanks for explaining why I cannot skip the deposit.'],
+    ['Pague o depósito to arrange early check-in.', 'Obrigada por explicar por que não posso pular o depósito.'],
+    ['Pay the deposit to the hotel for early check-in.', 'Thanks for explaining why I cannot skip the deposit.']
+  ]) {
+    const falas = [charles(acordo + ' ' + instrucao), aluna(obrigacao), charles(perda)];
+    const resumo = resumir(falas, contextoComTamanho(100));
+    assert.ok(resumo.includes(instrucao), resumo);
+    assert.ok(resumo.includes(obrigacao), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(!resumo.includes('Confira as mudanças.'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+  }
+});
+
+test('um destino curto ou sem artigo mantém a instrução junto da consequência', () => {
+  for (const [instrucao, reforco, tamanho] of [
+    ['Bring your passport to hotel reception.', 'Thanks for reminding me why I cannot forget my passport.', 190],
+    ['Traga a chave para cá.', 'Obrigada por lembrar por que não posso esquecer a chave.', 190],
+    ['Send your identification to hotel reception.', 'Obrigada por explicar why I cannot forget my ID.', 190],
+    ['Leve a chave para lá.', 'Obrigada por lembrar por que não posso esquecer a chave.', 190],
+    ['Envie a identificação para lá.', 'Obrigada por explicar why I cannot forget my ID.', 190],
+    ['Take your passport to hotel reception.', 'Thanks for reminding me why I cannot forget my passport.', 190],
+    ['Show your passport to hotel reception.', 'Thanks for reminding me why I cannot forget my passport.', 190],
+    ['Mostre a identificação para cá.', 'Obrigada por explicar why I cannot forget my ID.', 190],
+    ['Pay the deposit at reception.', 'Thanks for explaining why I cannot skip the deposit.', 190],
+    ['Pay the deposit at Fort Reception.', 'Thanks for explaining why I cannot skip the deposit.', 190],
+    ['Pague o depósito no Pátio Alto.', 'Obrigada por explicar por que não posso pular o depósito.', 190]
+  ]) {
+    const resumo = resumir([charles(acordo + ' ' + instrucao), aluna(reforco), charles(perda)],
+      contextoComTamanho(tamanho));
+    assert.ok(resumo.includes(instrucao + '”\nCharles: “' + perda), resumo);
+    assert.ok(!resumo.includes(reforco), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(!resumo.includes('Confira as mudanças.'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+  }
+});
+
+test('uma finalidade verbal ou condição junto do destino mantém a obrigação', () => {
+  for (const [instrucao, obrigacao] of [
+    ['Bring your passport to confirm your identity.', 'Thanks for explaining why I cannot forget my passport.'],
+    ['Send your identification to contact reception.', 'Obrigada por explicar why I cannot forget my ID.'],
+    ['Traga a chave para cadastrar o acesso.', 'Obrigada por explicar por que não posso esquecer a chave.'],
+    ['Leve a chave para lavar o balcão.', 'Obrigada por explicar por que não posso esquecer a chave.'],
+    ['Bring your passport to hotel reception if asked.', 'Thanks for explaining why I cannot forget my passport.'],
+    ['Traga a chave para cá se pedirem.', 'Obrigada por explicar por que não posso esquecer a chave.']
+  ]) {
+    const resumo = resumir([charles(acordo + ' ' + instrucao), aluna(obrigacao), charles(perda)],
+      contextoComTamanho(100));
+    assert.ok(resumo.includes(instrucao), resumo);
+    assert.ok(resumo.includes(obrigacao), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+  }
+});
