@@ -38,6 +38,7 @@ class Elemento {
     this.pai = null;
   }
   setAttribute(nome, valor) { this.atributos.set(nome, valor); }
+  removeAttribute(nome) { this.atributos.delete(nome); }
   focus() { this.ownerDocument.activeElement = this; }
   click() {
     if (!this.disabled) {
@@ -1361,6 +1362,7 @@ const avisoAnalise = {
 const avisosComAnalise = { ...aviso, pronuncia: avisoAnalise };
 const enviarAnalise = 'Enviar áudio para transcrever e conferir a clareza';
 const enviarSoTexto = 'Enviar áudio só para transcrever';
+const atalhoSoTexto = 'Quero só transcrever';
 const dicaDeTeste = { tipo: 'dica', trecho: 'aisle', dica: 'Pratique o som inicial da palavra.' };
 const duvidaDeTeste = { tipo: 'duvida', trecho: 'aisle', alternativa: 'window' };
 
@@ -1385,28 +1387,47 @@ test('clareza: cada escolha informa quem recebe o áudio, finalidade, retenção
   await tela.clicar('Parar de ouvir');
   assert.deepEqual(tela.pedidos, []);
   await tela.clicar('Ver como transcrever');
-  assert.equal(tela.doc.activeElement, tela.buscar('Como você quer usar o áudio?', 'H2'));
+  assert.equal(tela.doc.activeElement, tela.buscar('Transcrever e conferir a clareza', 'H2'));
   assert.equal(tela.doc.activeElement.tabIndex, -1);
   assert.equal(tela.pedidos.length, 1);
   assert.equal(tela.pedidos[0].method, undefined);
   assert.equal(tela.pedidos[0].body, undefined);
   assert.deepEqual(tela.decodificacoes, []);
-  for (const [rotulo, dados] of [[enviarAnalise, avisoAnalise], [enviarSoTexto, aviso]]) {
+
+  const conferirAviso = (titulo, atalho, rotulo, dados) => {
+    assert.equal(tela.doc.activeElement, tela.buscar(titulo, 'H2'));
+    const alternativas = tela.botao(atalho).pai;
+    assert.ok(alternativas.contains(tela.botao('Voltar à gravação')));
     const botao = tela.botao(rotulo);
-    const detalhes = botao.pai.filhos[1];
+    assert.equal(alternativas.pai, botao.pai);
+    assert.equal(botao.pai.filhos[1], alternativas);
+    const detalhes = botao.pai.filhos[2];
     assert.equal(detalhes.tagName, 'DL');
     assert.ok(detalhes.id);
+    assert.equal(botao.pai.filhos[3], botao);
     assert.equal(botao.atributos.get('aria-describedby'), detalhes.id);
     assert.deepEqual(detalhes.filhos.map(el => el.textContent), [
       'Quem recebe o áudio', dados.processador, 'Para quê', dados.finalidade,
-      'Por quanto tempo pode guardar', dados.retencao, 'Versão do aviso', dados.versaoAviso
+      'Por quanto tempo pode guardar', dados.retencao
     ]);
-    assert.equal(botao.pai.filhos[2], botao);
-  }
-  assert.equal(tela.botao(enviarAnalise).className, 'principal');
-  assert.equal(tela.botao(enviarSoTexto).className, 'apoio');
-  assert.notEqual(tela.botao(enviarAnalise).atributos.get('aria-describedby'),
-    tela.botao(enviarSoTexto).atributos.get('aria-describedby'));
+    const versao = botao.pai.filhos[4];
+    assert.equal(versao.tagName, 'DETAILS');
+    assert.equal(versao.filhos[0].textContent, 'Versão do aviso');
+    assert.equal(versao.filhos[1].textContent, dados.versaoAviso);
+    return detalhes.id;
+  };
+
+  const avisoPrincipal = conferirAviso('Transcrever e conferir a clareza', atalhoSoTexto, enviarAnalise, avisoAnalise);
+  assert.match(tela.botao(enviarAnalise).className, /\bprincipal\b/);
+  assert.equal(tela.buscar(enviarSoTexto), undefined);
+  await tela.clicar(atalhoSoTexto);
+  const avisoSimples = conferirAviso('Só transcrever', 'Quero conferir a clareza', enviarSoTexto, aviso);
+  assert.notEqual(avisoPrincipal, avisoSimples);
+  assert.equal(tela.buscar(enviarAnalise), undefined);
+  assert.equal(tela.pedidos.length, 1);
+  await tela.clicar('Quero conferir a clareza');
+  conferirAviso('Transcrever e conferir a clareza', atalhoSoTexto, enviarAnalise, avisoAnalise);
+  assert.equal(tela.pedidos.length, 1);
   await tela.clicar('Voltar à gravação');
   assert.match(tela.status(), /só neste aparelho/);
   assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
@@ -1437,6 +1458,7 @@ test('clareza: enviar só para transcrever ignora qualquer análise na resposta'
   });
   const { eventos } = montar(tela, { copiarTexto: true });
   await lerAvisos(tela);
+  await tela.clicar(atalhoSoTexto);
   await tela.clicar(enviarSoTexto);
   const post = tela.pedidos.filter(pedido => pedido.method === 'POST');
   assert.equal(post.length, 1);
@@ -1464,7 +1486,7 @@ test('clareza: anúncio ausente ou inválido mantém somente a transcrição ant
       const { eventos } = montar(tela);
       await lerAvisos(tela);
       assert.equal(tela.buscar(enviarAnalise), undefined);
-      assert.equal(tela.buscar(enviarSoTexto), undefined);
+      assert.equal(tela.buscar(atalhoSoTexto), undefined);
       await tela.clicar('Enviar áudio para transcrever');
       assert.equal(tela.pedidos.at(-1).destino, '/api/transcricao');
       assert.equal(tela.pedidos.at(-1).headers['X-Charles-Aviso'], aviso.versaoAviso);
@@ -1479,7 +1501,7 @@ test('clareza: um aviso de análise sozinho não autoriza envio', async t => {
   montar(tela);
   await lerAvisos(tela);
   assert.equal(tela.buscar(enviarAnalise), undefined);
-  assert.equal(tela.buscar(enviarSoTexto), undefined);
+  assert.equal(tela.buscar(atalhoSoTexto), undefined);
   assert.equal(tela.buscar('Enviar áudio para transcrever'), undefined);
   tela.botao('Ouvir minha gravação');
   tela.botao('Prefiro escrever');
@@ -1507,6 +1529,7 @@ test('clareza: só a página de ensaio com o indicador ativo marca a consulta e 
       ]);
       await tela.clicar('Descartar e voltar');
       await lerAvisos(tela);
+      await tela.clicar(atalhoSoTexto);
       await tela.clicar(enviarSoTexto);
       assert.equal(tela.pedidos.at(-1).destino, '/api/transcricao');
     });
@@ -1534,6 +1557,9 @@ test('clareza: dúvida acessível aparece na conferência e nunca segue como dic
     if (corrigir) {
       await tela.clicar('Editar texto');
       campo.value = esperado;
+      campo.oninput();
+      assert.equal(tela.buscar('window', 'Q'), undefined);
+      assert.equal(campo.atributos.has('aria-describedby'), false);
       campo.oninput();
     }
     await tela.clicar('Enviar resposta');
@@ -1567,7 +1593,7 @@ test('clareza: editar, até revertendo o texto, deixa a análise para trás', as
     await tela.clicar('Editar texto');
     campo.value = 'Thanks.';
     if (entrada === 'edição revertida') {
-      campo.oninput();
+      assert.doesNotThrow(() => campo.oninput());
       campo.value = frase;
       campo.oninput();
     }
@@ -1623,6 +1649,7 @@ test('clareza: erro deixa a escolha explícita e usa a mesma chave se trocar de 
     assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
     await tela.clicar('Ver como transcrever');
     assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+    await tela.clicar(atalhoSoTexto);
     await tela.clicar(enviarSoTexto);
     const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
     assert.equal(primeiro.destino, '/api/pronuncia');
@@ -1736,7 +1763,7 @@ test('clareza: ditado sem análise mantém as funções de transcrição simples
   const { eventos } = montar(tela, { aceitarAnalise: false, copiarTexto: true });
   await lerAvisos(tela);
   assert.equal(tela.buscar(enviarAnalise), undefined);
-  assert.equal(tela.buscar(enviarSoTexto), undefined);
+  assert.equal(tela.buscar(atalhoSoTexto), undefined);
   await tela.clicar('Enviar áudio para transcrever');
   await tela.clicar('Usar este texto');
   assert.equal(tela.pedidos.at(-1).destino, '/api/transcricao');

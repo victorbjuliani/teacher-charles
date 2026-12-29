@@ -5,6 +5,10 @@ const avisos = [
   ['Processador', 'processador'], ['Finalidade', 'finalidade'],
   ['Retenção', 'retencao'], ['Versão do aviso', 'versaoAviso']
 ];
+const camposConsentimento = [
+  ['Quem recebe o áudio', 'processador'], ['Para quê', 'finalidade'],
+  ['Por quanto tempo pode guardar', 'retencao']
+];
 const textoValido = texto => typeof texto === 'string' && texto.trim().length > 0;
 const avisoValido = aviso => aviso?.ativo === true && aviso.maxMs === maxMs &&
   avisos.every(([, campo]) => textoValido(aviso[campo]));
@@ -350,49 +354,52 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     }
   }
 
-  function detalhesAviso(aviso, rotulos = avisos.map(([rotulo]) => rotulo)) {
+  function detalhesAviso(aviso, campos = avisos) {
     const detalhes = criar('dl');
-    for (const [i, [, campo]] of avisos.entries()) {
-      detalhes.append(criar('dt', rotulos[i]), criar('dd', aviso[campo]));
+    for (const [rotulo, campo] of campos) {
+      detalhes.append(criar('dt', rotulo), criar('dd', aviso[campo]));
     }
     return detalhes;
   }
 
-  function escolhaEnvio(titulo, aviso, envio) {
-    const secao = criar('section');
-    secao.className = 'voz-escolha';
-    const detalhes = detalhesAviso(aviso, [
-      'Quem recebe o áudio', 'Para quê', 'Por quanto tempo pode guardar', 'Versão do aviso'
-    ]);
+  function mostrarEscolha(aviso, analise, comAnalise) {
+    const opcao = comAnalise ? {
+      dados: analise, titulo: 'Transcrever e conferir a clareza',
+      envio: 'Enviar áudio para transcrever e conferir a clareza', alternativa: 'Quero só transcrever'
+    } : {
+      dados: aviso, titulo: 'Só transcrever',
+      envio: 'Enviar áudio só para transcrever', alternativa: 'Quero conferir a clareza'
+    };
+    const titulo = Object.assign(criar('h2', opcao.titulo), { tabIndex: -1 });
+    const atalhos = criar('div');
+    atalhos.className = 'voz-atalhos';
+    atalhos.append(botao(opcao.alternativa, () => mostrarEscolha(aviso, analise, !comAnalise), 'apoio'),
+      botao('Voltar à gravação', () => local()));
+
+    const detalhes = detalhesAviso(opcao.dados, camposConsentimento);
     detalhes.id = 'voz-aviso-' + ++ultimaDescricao;
-    envio.setAttribute('aria-describedby', detalhes.id);
-    secao.append(criar('h3', titulo), detalhes, envio);
-    return secao;
+    const enviar = botao(opcao.envio, () => transcrever(opcao.dados, comAnalise), 'principal voz-envio');
+    enviar.setAttribute('aria-describedby', detalhes.id);
+    const versao = criar('details');
+    versao.append(criar('summary', 'Versão do aviso'), criar('p', opcao.dados.versaoAviso));
+    mostrar('Confira como o áudio será usado antes de enviar.', [
+      titulo, atalhos, detalhes, enviar, versao, descartar(), ...escrever()
+    ], titulo);
   }
 
   function mostrarAviso(aviso) {
     if (!textoValido(conta) || !avisoValido(aviso)) {
       return local('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
     }
-    const mensagem = 'Confira como o áudio será usado antes de enviar.';
-    const cancelar = botao('Voltar à gravação', () => local());
-    const saidas = [cancelar, descartar(), ...escrever()];
     const analise = aviso.pronuncia;
     if (aceitarAnalise && avisoValido(analise) && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(analise.versaoAviso) &&
         analise.versaoAviso !== aviso.versaoAviso) {
-      const titulo = Object.assign(criar('h2', 'Como você quer usar o áudio?'), { tabIndex: -1 });
-      return mostrar(mensagem, [
-        titulo,
-        escolhaEnvio('Transcrever e conferir a clareza', analise,
-          botao('Enviar áudio para transcrever e conferir a clareza', () => transcrever(analise, true), 'principal')),
-        escolhaEnvio('Só transcrever', aviso,
-          botao('Enviar áudio só para transcrever', () => transcrever(aviso), 'apoio')),
-        ...saidas
-      ], titulo);
+      return mostrarEscolha(aviso, analise, true);
     }
-    mostrar(mensagem, [
+    const cancelar = botao('Voltar à gravação', () => local());
+    mostrar('Confira como o áudio será usado antes de enviar.', [
       detalhesAviso(aviso), botao('Enviar áudio para transcrever', () => transcrever(aviso), 'principal'),
-      ...saidas
+      cancelar, descartar(), ...escrever()
     ], cancelar);
   }
 
@@ -401,10 +408,11 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     const campo = criar('label', copiarTexto ? 'Sua transcrição' : 'Sua resposta');
     campo.append(resposta);
     const duvida = pronuncia?.tipo === 'duvida';
+    let pergunta;
     const observacoes = [];
     if (duvida) {
       const citar = trecho => Object.assign(criar('q', trecho), { lang: 'en' });
-      const pergunta = criar('p');
+      pergunta = criar('p');
       pergunta.append(criar('span', 'Entendi '), citar(pronuncia.trecho),
         criar('span', '. Você quis dizer '), citar(pronuncia.alternativa), criar('span', '?'));
       pergunta.id = 'voz-duvida-' + ++ultimaDescricao;
@@ -426,6 +434,11 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       aoConfirmar(frase, modo);
     }, 'principal');
     resposta.oninput = () => {
+      if (pergunta) {
+        pergunta.remove();
+        resposta.removeAttribute('aria-describedby');
+        pergunta = null;
+      }
       editada = true;
       confirmar.disabled = !resposta.value.trim();
     };
