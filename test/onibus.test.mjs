@@ -67,6 +67,7 @@ test('confirmação pede esclarecimento se falta a linha ou o destino, ou se há
   for (const frase of [
     'The 6 bus downtown.',
     'Bus number six to the city centre.',
+    'Number six downtown.',
     'The 80 bus downtown.',
     'The number eight bus.',
     "I'll take the 8 bus to the airport.",
