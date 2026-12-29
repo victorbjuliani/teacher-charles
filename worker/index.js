@@ -36,7 +36,8 @@ async function apiPrivada(request, env, url) {
   switch (url.pathname) {
     case '/api/conta': return apiConta(request, env, id);
     case '/api/pratica': return apiServico(request, env, id, servicoProfessor);
-    case '/api/transcricao': return apiServico(request, env, id, servicoTranscricao);
+    case '/api/transcricao': return apiTranscricao(request, env, id, url);
+    case '/api/pronuncia': return apiServico(request, env, id, servicoPronuncia, configurarPronuncia(env, url));
     default: return erroApi(404, 'Esta ação não está disponível.');
   }
 }

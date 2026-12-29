@@ -96,7 +96,7 @@ export async function enviar(env, {
   rota = 'pratica', id = idDona, conta = env.contas?.[id], metodo = 'POST', solicitacao = randomUUID(),
   dados = rota === 'transcricao' ? wav() : inicio,
   corpo = typeof dados === 'string' || dados instanceof Uint8Array ? dados : JSON.stringify(dados),
-  headers = {}, signal
+  headers = {}, signal, aplicacao = worker
 } = {}) {
   const padrao = {
     origin: origem, 'content-type': rota === 'transcricao' ? 'audio/wav' : 'application/json; charset=utf-8',
@@ -106,7 +106,7 @@ export async function enviar(env, {
   };
   const cabecalhos = Object.fromEntries(Object.entries({ ...padrao, ...headers })
     .filter(([, valor]) => valor !== undefined && valor !== null));
-  const resposta = await worker.fetch(new Request(origem + '/api/' + rota, {
+  const resposta = await aplicacao.fetch(new Request(origem + '/api/' + rota, {
     method: metodo, headers: cabecalhos, body: metodo === 'GET' || metodo === 'HEAD' ? undefined : corpo,
     signal, ...(corpo instanceof ReadableStream ? { duplex: 'half' } : {})
   }), env);

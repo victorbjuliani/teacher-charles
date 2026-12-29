@@ -29,7 +29,7 @@ function configurarServico(env, servico) {
     if (![diarioConta, diarioGlobal, vitalicioConta, vitalicioGlobal].every(valor => inteiroServico(valor, 1)) ||
         !inteiroServico(porMinuto, 1, 60)) return null;
 
-    const { modelo, reserva, processador, finalidade, retencao, versaoAviso } = JSON.parse(env[servico.config]);
+    const { modelo, reserva, processador, finalidade, retencao, versaoAviso, modo } = JSON.parse(env[servico.config]);
     const chave = env[servico.chave]?.trim();
     if (!chave || modelo !== servico.modelo || !inteiroServico(reserva, servico.reservaMinima) ||
         processador !== servico.processador || !textoServico(finalidade, 500) || !textoServico(retencao, 500) ||
@@ -37,7 +37,7 @@ function configurarServico(env, servico) {
         typeof env.DB?.batch !== 'function' || typeof env.DB?.prepare !== 'function') return null;
 
     return {
-      limites, chave, modelo, reserva,
+      limites, chave, modelo, reserva, modo,
       aviso: { processador, finalidade: finalidade.trim(), retencao: retencao.trim(), versaoAviso }
     };
   } catch {
@@ -83,9 +83,14 @@ function wavCanonico(bytes) {
     u32(40) === bytes.length - cabecalhoWav;
 }
 
-async function prepararTranscricao(request, { chave, modelo }) {
+async function lerWavServico(request) {
   const bytes = await lerBytesServico(request, maxWav);
   if (!wavCanonico(bytes)) throw new ErroServico(400, 'Não consegui ler a gravação. Grave de novo ou escreva.');
+  return bytes;
+}
+
+async function prepararTranscricao(request, { chave, modelo }) {
+  const bytes = await lerWavServico(request);
   const body = new FormData();
   body.set('model', modelo);
   body.set('file', new Blob([bytes], { type: 'audio/wav' }), 'gravacao.wav');
@@ -152,7 +157,7 @@ const falhasProvedor = new Map([
 
 async function falhaProvedor(resposta, servico, signal) {
   let falha = falhasProvedor.get(resposta.status) ?? ['resposta_provedor', 502];
-  const erroCotaOpenAI = servico.nome === 'transcricao' && resposta.status === 429;
+  const erroCotaOpenAI = servico.chave === 'OPENAI_API_KEY' && resposta.status === 429;
   const erroPagamentoAnthropic = servico.nome === 'pratica' && [400, 402].includes(resposta.status);
   if (erroCotaOpenAI || erroPagamentoAnthropic) {
     const dados = await lerJsonServico(resposta, maxJsonProvedor).catch(() => null);
@@ -201,13 +206,14 @@ async function chamarProvedor(request, servico, opcoes) {
   }
 }
 
-async function apiServico(request, env, id, servico) {
-  const cfg = configurarServico(env, servico);
-  if (request.method === 'GET') {
-    return Response.json(cfg
-      ? { ativo: true, ...cfg.aviso, ...servico.extra }
-      : { ativo: false, ...semAviso, ...servico.extra });
-  }
+function metadadosServico(cfg, servico) {
+  return cfg
+    ? { ativo: true, ...cfg.aviso, ...servico.extra }
+    : { ativo: false, ...semAviso, ...servico.extra };
+}
+
+async function apiServico(request, env, id, servico, cfg = configurarServico(env, servico)) {
+  if (request.method === 'GET') return Response.json(metadadosServico(cfg, servico));
   if (request.method !== 'POST') return erroApi(405, 'Esta ação não está disponível.', { Allow: 'GET, POST' });
   if (!cfg) return erroApi(503, servico.indisponivel);
 
