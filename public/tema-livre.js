@@ -114,7 +114,7 @@ const confirmacao = [
   /\b((?:i|we) (?:can )?confirm|confirmed|booked|all set|is included|(?:the )?total is|works for me|we have a deal|see you (?:at|on))\b/
 ];
 const sinaisDeRevisao = [
-  /\b(na verdade|mudei de ideia|em vez de|pode ser outro|prefiro|nao (?:posso|consigo|quero|tenho certeza|concordo|aceito|esta|foi|vai dar)|deixou de|sem confirmar|cancelad[oa]s?|foi um engano|talvez|depende|indisponivel|quis dizer)\b/,
+  /\b(na verdade|mudei de ideia|em vez de|pode ser outro|prefiro|nao (?:posso|podemos|podem|consigo|conseguimos|conseguem|quero|tenho certeza|concordo|aceito|esta|foi|vai dar)|deixou de|sem confirmar|cancelad[oa]s?|foi um engano|talvez|depende|indisponivel|quis dizer)\b/,
   /\b(actually|changed my mind|instead|i(?: would|'d|’d) rather|i prefer|not sure|not interested|no longer|maybe|might work|cannot|(?:can|could|is|was|does|won)['’]t|(?:do not|don['’]t) (?:agree|want|know)|cancell?ed|depends|unavailable|i meant)\b/,
   /\b(?:subject to|(?:conditional|contingent|depending) (?:on|upon)|pending (?:approval|availability|confirmation|payment)|on (?:the )?condition that|provided that|only if|as long as|unless|otherwise)\b/,
   /\b(?:sujeit[oa]s? a|condicionad[oa]s? a|pendente de|a depender de|(?:com a|sob(?: a)?) condicao de|desde que|contanto que|so se|somente se|a menos que|caso contrario)\b/,
@@ -125,15 +125,13 @@ const orientacaoRotineira = [
   /^(?:please[, ]+)?(?:bring|take|show) (?:your|the|an?) (?:id(?:entification)?|passport|key|document|receipt)(?: with the (?:registration|contact) information)?(?: from the front desk)?(?: and (?:head|go) to the front desk)?(?: next to the (?:main )?entrance)?(?: when you have a moment)?[.!]?$/,
   /^(?:por favor[, ]+)?(?:traga|leve|mostre) (?:su[ao]|[oa]|um[ao]?) (?:identificacao|passaporte|chave|documento(?: de identificacao)?|comprovante)(?: que foi emitido pela recepcao(?: para os hospedes(?: do andar de (?:cima|baixo))?)?)?[.!]?$/
 ];
-const pedeAcao = /^(?:(?:please[, ]+)?(?:bring|take|show|send|pay)|(?:por favor[, ]+)?(?:traga|leve|mostre|envie|pague))\b\s*(?:(?:your|the|an?|seu|sua|[oa]|um[ao]?)\s+)?(.*)$/;
+const pedeAcao = /^(?:(?:please|por favor)[, ]+)?(bring|take|show|send|pay|traga|leve|mostre|envie|pague)\b\s*(?:(?:your|the|an?|seu|sua|[oa]|um[ao]?)\s+)?(.*)$/;
 const consequencia = /^(?:otherwise|caso contrario)\b/;
 const cortesia = /^(?:(?:ok(?:ay)?|certo)[, ]+)?(?:(?:thanks|thank you)(?: (?:very much|so much|a lot))?(?: for [^.!?,;:]+)?|(?:muito )?obrigad[ao](?: (?:por|pel[oa]s?) [^.!?,;:]+)?)[.!]*$/;
 const novoAssuntoAposCortesia = /\b(?:and|then|so|e|entao|agora) (?:i|we|you|let['’]s|please|eu|nos|voce|quero|preciso|gostaria|vamos|por favor)\b/;
 const obrigacaoRelatada = new RegExp(
   /\b(?:telling me|explaining|reminding me|clarifying|letting me know|(?:me )?(?:avisar|explicar|esclarecer|lembrar)|(?:explicacao|aviso|esclarecimento)(?: de| sobre)?) (?:why|por que) /.source +
-  /(?:(?:i|we|eu|nos) )?(?:cannot|can['’]t|nao (?:posso|consigo|podemos)) /.source +
-  /(?:(?:forget|skip|omit|esquecer|pular|omitir) |(?:leave|deixar) (?=[^.,!?;:]+ (?:behind\b|para tras\b|(?:at|in|no|na|em) [a-z])))/.source +
-  /(?:(?:the|my|our|[oa]|meu|minha|nosso|nossa) )?(?=([^.!?,;:]+))/.source);
+  /(?:i |eu )?(?:cannot|can['’]t|nao (?:posso|consigo)) ([a-z]+) (?:(?:the|my|[oa]|meu|minha) )?([^.!?,;:]+)[.!]*$/.source);
 const respostaDireta = /^(?:(?:yes|no|sim|nao)(?:[,!. ]|$)|combinado\b|sounds good\b|that works\b|works for me\b|agreed\b)/;
 const ofereceEscolha = [
   /\b(prefere|preferiria|quer|gostaria de)\b.+\bou\b.*\?$/,
@@ -151,28 +149,24 @@ const recusaDireta = /^(?:no|nao)(?:[,.! ]|$)/;
 const perguntaIndireta = /^(?:can you tell|could you tell|do you know|you know if|voce sabe|voce pode (?:me )?dizer|queria saber)\b/;
 const comecoDePergunta = /^(?:(?:what|which|when|where|why|who|how|can|could|would|will|do|does|did|is|are|should)\b|(?:qual|quais|quando|onde|por que|quem|como|que (?:dia|horas?|horario)|voce (?:pode|consegue|vai|tem|prefere))\b)/;
 const auxiliares = 'can|could|may|might|would|will|shall|do|does|did|is|are|should';
+const determinantesEn = 'the|a|an|my|your|his|her|its|our|their|this|that';
+const nomeEn = /(?!(?:some|more|less|also|then|not|at|in|on|to|for|from|with|about|before|after|and|or)\b)[a-z]+(?:[-'][a-z]+)*/.source;
+const sujeitoEn = `(?:(?:${determinantesEn}) ${nomeEn}|(?!(?:${determinantesEn}|be|still|really|just|already)\\b)${nomeEn})`;
+const sujeitoPt = /(?:eu|nos|a gente|voces?|el[ea]s?|(?:[oa]s?|meus?|minhas?|seus?|suas?) [a-z]+(?: [a-z]+)?) /.source;
+const modaisPt = /posso|podemos|podem?|poderia(?:mos|m)?|consigo|conseguimos|conseguem?|devo|devemos|devem?|quero|queremos|quer(?:em)?/.source;
 const perguntaNoTema = new RegExp(/^(?:(?:and|or|e|ou)\s+)?(?:(?:at|in|near|no|na|em|perto)\b[^,.?!;:]*,\s*)?/.source +
-  `(?:(?:when|where|why|how(?: (?:long|much|many|often|far))?) (?:${auxiliares})|(?:${auxiliares}) (?:i|you|he|she|we|they|it|the|my|your|our|their)|` +
-  /what|which|who|qual|quais|onde|por que|quem|como|que (?:dia|horas?|horario)|(?:(?:eu|nos|a gente|voce|voces) )?(?:posso|podemos|podem?|poderia(?:mos|m)?|consigo|conseguimos|conseguem?|devo|devemos|devem?)|voce (?:vai|tem|prefere)|quando (?:e|sao|posso|podemos|pode|vai|vao|devo|devemos|deve|abre|fecha|comeca|termina|sai|chega|parte)/.source + ')\\b');
+  `(?:(?:when|where|why|how(?: (?:long|much|many|often|far))?) (?:${auxiliares})|(?:when|where|why|how)['’](?:s|re|d|ll)|` +
+  `(?:${auxiliares}) ${sujeitoEn} (?:not )?(?!(?:${determinantesEn})\\b)${nomeEn}|(?:is|are) ${sujeitoEn}|` +
+  /what|which|who|qual|quais|onde|por que|quem|como|que (?:dia|horas?|horario)|voce (?:vai|tem|prefere)|/.source +
+  `(?:${sujeitoPt})?(?:${modaisPt})|quando (?:${sujeitoPt})?(?:${modaisPt}|e|sao|vai|vao|abre|fecha|comeca|termina|sai|chega|parte))\\b`);
 const limiteDePedido = new RegExp(limiteDeOracao.source + '|' +
   /(?:\s*,\s*|\s+)\b(?:and|e|or|ou)\s+/.source + '(?=' + perguntaNoTema.source.slice(1) + ')');
 const pedidoDeConfirmacao = /^(?:right|correct|(?:isn|aren|wasn|weren|don|doesn|didn|won|can|couldn|wouldn)['’]t (?:it|that|they|you|we)|certo|correto|ne|nao e(?: mesmo)?|confere|(?:(?:voce )?confirma|pode confirmar))\?$/;
 
-function eMarcacao(papel, texto) {
-  return papel === 'charles' && marcacao.some(expressao => expressao.test(texto));
-}
-
-function afirmaAcordo(papel, texto) {
-  return confirmacao.some(expressao => expressao.test(texto)) || eMarcacao(papel, texto);
-}
-
-function revisaAcordo(texto) {
-  return sinaisDeRevisao.some(expressao => expressao.test(texto));
-}
-
-function ePergunta(texto) {
-  return texto.endsWith('?') || perguntaIndireta.test(normalizar(texto));
-}
+const eMarcacao = (papel, texto) => papel === 'charles' && marcacao.some(expressao => expressao.test(texto));
+const afirmaAcordo = (papel, texto) => confirmacao.some(expressao => expressao.test(texto)) || eMarcacao(papel, texto);
+const revisaAcordo = texto => sinaisDeRevisao.some(expressao => expressao.test(texto));
+const ePergunta = texto => texto.endsWith('?') || perguntaIndireta.test(normalizar(texto));
 
 function frases(texto) {
   const linha = texto.replace(/\s*[\r\n]+\s*/g, ' ').trim();
@@ -209,23 +203,29 @@ function separarFala(papel, partes) {
   return unidades;
 }
 
-const objetoDaAcao = texto =>
-  texto.split(/[.!?,;:]| (?=(?:at|in|to|on|by|before|after|behind|no|na|em|ate|antes de|depois de|para tras)\b)/, 1)[0]
-    .trim().replace(/^(?:id|identification)$/, 'identificacao').replace(/^deposit$/, 'deposito');
-
-function apenasAgradece(texto, objeto) {
+const nomeDoObjeto = texto => texto.trim().replace(/^(?:id|identification)$/, 'identificacao').replace(/^deposit$/, 'deposito');
+function repeteObrigacao([, verbo, complemento], [, instrucao, objeto]) {
+  const pedido = objeto.split(/[.!?,;:]| (?=(?:at|in|to|on|by|before|after|no|na|em|ate|antes de|depois de)\b)/, 1)[0];
+  if (/^(?:forget|skip|omit|esquecer|pular|omitir)$/.test(verbo)) return nomeDoObjeto(complemento) === nomeDoObjeto(pedido);
+  if (!/^(?:leave|deixar)$/.test(verbo)) return false;
+  const omitido = complemento.match(/^(.+) (behind|para tras|at home|em casa)$/);
+  const levar = /^(?:bring|take|traga|leve)$/.test(instrucao);
+  const mostrar = /^(?:show|mostre)$/.test(instrucao);
+  return omitido && (levar || (mostrar && /^(?:behind|para tras)$/.test(omitido[2]))) &&
+    nomeDoObjeto(omitido[1]) === nomeDoObjeto(pedido);
+}
+function apenasAgradece(texto, acao) {
   const frase = normalizar(texto);
-  const analisada = objeto ? frase.replace(obrigacaoRelatada, (pedido, referido) =>
-    objetoDaAcao(referido) === objeto ? '' : pedido) : frase;
+  const relato = acao && !revisaAcordo(acao[2]) && frase.match(obrigacaoRelatada);
+  const analisada = relato && repeteObrigacao(relato, acao) ? frase.slice(0, relato.index) : frase;
   return cortesia.test(frase) && !revisaAcordo(analisada) &&
     !limiteDeOracao.test(frase) && !novoAssuntoAposCortesia.test(frase);
 }
-
 function transcrever(turnos) {
   let acaoAnterior;
   return turnos.flatMap(({ papel, partes }) => {
-    const objeto = papel !== acaoAnterior?.papel && acaoAnterior?.objeto;
-    const conteudo = partes.filter(texto => !apenasAgradece(texto, objeto));
+    const acaoDoInterlocutor = papel !== acaoAnterior?.papel && acaoAnterior?.acao;
+    const conteudo = partes.filter(texto => !apenasAgradece(texto, acaoDoInterlocutor));
     const ultima = conteudo.at(-1);
     if (!ultima) return separarFala(papel, partes.filter(texto => apenasAgradece(texto)));
 
@@ -235,7 +235,7 @@ function transcrever(turnos) {
       acaoAnterior.nucleo = acaoAnterior.texto;
     }
     const acao = !ePergunta(ultima) && normalizar(ultima).match(pedeAcao);
-    acaoAnterior = acao ? Object.assign(unidades.at(-1), { objeto: objetoDaAcao(acao[1]) }) : undefined;
+    acaoAnterior = acao ? Object.assign(unidades.at(-1), { acao }) : undefined;
     return unidades;
   });
 }

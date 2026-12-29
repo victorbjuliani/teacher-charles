@@ -267,8 +267,8 @@ const obrigacoesRelatadas = [
   ['Confirmo domingo.', 'Mostre a identificação.',
     'Obrigada por me explicar why I cannot leave the ID behind.', 'Caso contrário, perderá a vaga.', 180],
   [acordo, 'Send the deposit.', 'Thanks for explaining why não posso pular o depósito.', perda, 180],
-  [acordo, 'Show your key.', 'Thanks for letting me know why I cannot leave my key in the locker.', perda, 180],
-  ['Confirmo domingo.', 'Traga a chave.', 'Obrigada por esclarecer por que não posso omitir a chave.', perda, 180]
+  ['Confirmo domingo.', 'Traga a chave.', 'Obrigada por esclarecer por que não posso omitir a chave.', perda, 180],
+  ['Confirmo domingo.', 'Please, traga a chave.', 'Obrigada por esclarecer por que não posso omitir a chave.', perda, 180]
 ];
 
 const contextoComTamanho = tamanho => contexto.padEnd(tamanho, 'x');
@@ -281,6 +281,7 @@ test('uma explicação relatada pode reforçar a exigência sem atribuir uma rec
     assert.ok(obtido.includes(base), obtido);
     assert.ok(obtido.includes('Charles: “' + cedo + ' ' + primeiro + '”\nCharles: “' + depois + '”'), obtido);
     assert.ok(!obtido.includes('Confira as mudanças.'), obtido);
+    assert.ok(!obtido.includes(resposta), obtido);
     assert.ok(obtido.includes('Agora: “' + atual + '”'), obtido);
     assert.ok(obtido.length <= 400, obtido);
   }
@@ -320,10 +321,14 @@ test('uma recusa continua valendo quando a aluna declara que não pode cumprir a
 });
 
 test('a negativa relatada permanece quando não há exigência anterior do interlocutor', () => {
-  const relato = 'Thanks for explaining why I cannot leave my key in the locker.';
-  for (const falas of [[aluna(relato)], [charles('Show your key.'), charles(relato)]]) {
-    const obtido = resumir(falas);
-    assert.ok(obtido.includes(relato), obtido);
+  for (const relato of [
+    'Thanks for explaining why I cannot leave my key in the locker.',
+    'Thanks for explaining why I cannot leave my key behind.'
+  ]) {
+    for (const falas of [[aluna(relato)], [charles('Show your key.'), charles(relato)]]) {
+      const obtido = resumir(falas);
+      assert.ok(obtido.includes(relato), obtido);
+    }
   }
 });
 
@@ -365,6 +370,7 @@ test('orações temporais coordenadas continuam sendo contexto da tradução', (
 test('uma restrição sobre outro objeto ou outra pessoa permanece no resumo', () => {
   for (const [instrucao, restricao] of [
     ['Bring your passport to the front desk.', 'Thanks for explaining why I cannot leave my room at night.'],
+    ['Bring your passport.', 'Thanks for explaining why I cannot leave my wallet behind.'],
     ['Traga seu passaporte à recepção.', 'Obrigada pela explicação de por que não posso deixar o quarto no horário combinado.'],
     ['Bring your passport.', 'Obrigada por explicar why I cannot skip work.'],
     ['Show your key.', 'Thanks for explaining why my sister cannot leave the key at home.'],
@@ -404,4 +410,69 @@ test('cada declaração agrupada no mesmo turno aparece uma vez no resumo', () =
   const obtido = resumir([charles(turno)]);
   assert.ok(obtido.includes('Charles: “' + acordo + ' ' + nota + '”'), obtido);
   assert.equal(obtido.split(nota).length, 2, obtido);
+});
+
+test('perguntas coordenadas aceitam sujeitos nominais, contrações e pronomes em português', () => {
+  for (const pergunta of [
+    'and can Alex check in?', 'and may Ana check in?', 'and when can Morgan check in?',
+    'and can my younger colleague check in?', 'and can guests check in?',
+    'and can she not check in?', 'and is Alex at the hotel?',
+    'and where’s the hotel?', "and where's the hotel?",
+    'e quando eu posso fazer check-in?', 'e quando nós podemos fazer check-in?',
+    'e quando o hotel abre?', 'e meu irmão pode fazer check-in?',
+    'e você consegue reservar um quarto?', 'e você quer fazer check-in?'
+  ]) {
+    for (const abertura of ['Como digo “bom dia”', 'How do I say “good morning”']) {
+      assert.equal(habilidade(abertura + ' ' + pergunta), 'reservas', pergunta);
+    }
+  }
+});
+
+test('adjuntos temporais ou ações subordinadas não acrescentam outra intenção à tradução', () => {
+  for (const fim of [
+    'antes de sair e quando a estação fechar?',
+    'antes de sair e quando vocês pegarem o ônibus?',
+    'before I leave and when my sister gets to the airport?',
+    'before I leave and do some shopping?',
+    'before I leave and do the shopping at the hotel?',
+    'before I leave and can catch the train?',
+    'before I leave and can still catch trains?',
+    'before I leave and may be delayed at the airport?'
+  ]) {
+    assert.equal(habilidade('Como digo “bom dia” ' + fim), undefined, fim);
+    assert.equal(habilidade('Como digo “tenho uma reserva no hotel” ' + fim), 'reservas', fim);
+  }
+});
+
+test('uma nova ação ou condição sobre o mesmo objeto permanece no resumo', () => {
+  for (const [instrucao, restricao] of [
+    ['Show your ID.', 'Obrigada por explicar why I cannot leave my ID at the front desk.'],
+    ['Bring your key to the front desk.', 'Thanks for explaining why I cannot leave my key at the front desk.'],
+    ['Show your key.', 'Thanks for letting me know why I cannot leave my key in the locker.'],
+    ['Pague o depósito.', 'Obrigada por explicar por que não posso deixar o depósito em dinheiro.'],
+    ['Bring your luggage.', 'Thanks for explaining why I cannot leave luggage at the hotel overnight.'],
+    ['Traga a bagagem.', 'Obrigada por explicar por que não posso deixar bagagem na recepção.'],
+    ['Mostre a identificação.', 'Obrigada por explicar why I cannot leave identification at the front desk.'],
+    ['Bring your badge.', 'Thanks for explaining why I cannot forget the badge after noon.'],
+    ['Bring your receipt.', 'Thanks for explaining why we cannot forget the receipt.'],
+    ['Bring your receipt.', 'Thanks for explaining why my sister cannot forget the receipt.'],
+    ['Bring your receipt.', 'Thanks for explaining why I cannot forget your receipt.'],
+    ['Traga a chave.', 'Obrigada por explicar por que não podemos esquecer a chave.'],
+    ['Traga a chave.', 'Obrigada por explicar por que não conseguimos levar a chave.'],
+    ['Show your ID.', 'Thanks for explaining why I cannot leave my ID at home.'],
+    ['Bring your laptop.', 'Thanks for explaining why I cannot charge my laptop at home.'],
+    ['Pay the deposit.', 'Thanks for explaining why I cannot leave the deposit behind.'],
+    ['Bring your passport.', 'Thanks for explaining why I cannot leave the passport at home overnight.'],
+    ['Bring your badge to the office only if asked.', 'Thanks for explaining why I cannot forget the badge.'],
+    ['Bring your passport.', 'Thanks for saying I cannot travel and explaining why I cannot forget the passport.']
+  ]) {
+    const falas = [charles(acordo + ' ' + instrucao), aluna(restricao), charles(perda)];
+    for (const tamanho of [100, 145, 300, 335]) {
+      const obtido = resumir(falas, contextoComTamanho(tamanho));
+      if (tamanho <= 145) assert.ok(obtido.includes(restricao), obtido);
+      assert.ok(obtido.includes(restricao) || obtido.includes('Confira as mudanças.'), obtido);
+      assert.ok(obtido.includes('Agora: “' + atual + '”'), obtido);
+      assert.ok(obtido.length <= 400);
+    }
+  }
 });
