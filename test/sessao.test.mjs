@@ -524,6 +524,7 @@ class No {
   append(no) { this.filhos.push(no); if (typeof no === 'object') no.pai = this; }
   remove() {
     if (!this.pai) return;
+    if (this.contains(this.foco.atual)) this.foco.atual = this.foco.corpo;
     this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1);
     this.pai = undefined;
   }
@@ -542,11 +543,12 @@ function montar(t, sessao, armazenamento = new Map(), catalogo = {
   falas: [['Can I book a room?', 'Posso reservar um quarto?']]
 }) {
   const foco = {};
+  foco.corpo = new No('body', foco);
   const raiz = new No('main', foco);
   raiz.raiz = true;
   const registro = [], avisos = [];
   const criar = tipo => new No(tipo, foco);
-  const globais = { document: { createElement: criar, get activeElement() { return foco.atual; } }, localStorage: {
+  const globais = { document: { body: foco.corpo, createElement: criar, get activeElement() { return foco.atual; } }, localStorage: {
     getItem(chave) { registro.push(chave); return armazenamento.get(chave) ?? null; }
   }, ...catalogo };
   for (const [chave, valor] of Object.entries(globais)) {
@@ -588,6 +590,7 @@ test('a dona revisa texto literal e importa só os itens marcados, uma única ve
   assert.deepEqual(tela.registro, []);
   assert.equal(tela.foco.atual.tipo, 'h1');
   const revisar = tela.achar('Revisar registros');
+  revisar.focus();
   await revisar.click();
   const marcar = tela.todos().filter(({ tipo }) => tipo === 'input');
   assert.equal(marcar.length, 3);
@@ -680,12 +683,39 @@ test('catálogo legado opcional com vazio e leitura impedida oferece a escolha d
   assert.equal(tela.avisos.at(-1), 'Este navegador não permitiu ler os registros anteriores.');
   assert.equal(tela.achar('Revisar registros'), revisar);
   mapa.get = Map.prototype.get;
+  revisar.focus();
   await revisar.click();
   const vazio = tela.achar('Nenhum registro disponível para importar neste navegador.');
   assert.equal(vazio.tabIndex, -1);
   assert.equal(tela.foco.atual, vazio);
   assert.ok(tela.achar('Ignorar importação'));
 });
+
+for (const [rotulo, registros] of [['vazia', []], ['preenchida', [['charles.assunto', 'Exemplo de tema']]]]) {
+  for (const destino of ['Baixar meus dados', 'Ignorar importação', 'body após desabilitar', 'body sem foco inicial']) {
+    test('revisão de lista ' + rotulo + ' respeita o foco em ' + destino, async t => {
+      const { abrir, respostas } = fixture(t);
+      const sessao = await abrir();
+      const tela = montar(t, sessao, new Map(registros));
+      const revisar = tela.achar('Revisar registros');
+      const corpo = tela.foco.corpo;
+      const espera = suspender(respostas);
+      (destino === 'body sem foco inicial' ? corpo : revisar).focus();
+      const abertura = revisar.click();
+      await espera.pronto;
+      const focoDuranteEspera = destino.startsWith('body') ? corpo : tela.achar(destino);
+      focoDuranteEspera.focus();
+      espera.soltar();
+      await abertura;
+
+      const resultado = registros.length
+        ? tela.todos().find(no => no.tipo === 'input')
+        : tela.achar('Nenhum registro disponível para importar neste navegador.');
+      assert.ok(resultado);
+      assert.equal(tela.foco.atual, destino === 'body após desabilitar' ? resultado : focoDuranteEspera);
+    });
+  }
+}
 
 test('troca de conta e desmontagem invalidam revisar, importar e excluir já visíveis', async t => {
   const { abrir, trocar, chamadas } = fixture(t);

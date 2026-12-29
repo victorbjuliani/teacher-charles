@@ -46,11 +46,10 @@
   width: 100%;
 }
 
-.charles-app .perfil-audio {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.charles-app .perfil-audio > button {
+  flex: 1 1 auto;
+  padding-inline: .375rem;
 }
-.charles-app .perfil-audio > button { padding-inline: .375rem; }
 
 .charles-app .perfil-pagina > h1 + :is(.perfil-lista, .perfil-bloco) {
   margin-block-start: 1rem;

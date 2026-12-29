@@ -302,6 +302,7 @@ export function montarConta(container, sessao, avisar) {
     }
     const revisar = botao(acoesLegado, 'Revisar registros', 'apoio', async () => {
       if (!vigente() || !sessao.podeReverLegado) return;
+      const revisarTinhaFoco = document.activeElement === revisar;
       revisar.disabled = true;
       const conferida = await sessao.conferir();
       revisar.disabled = false;
@@ -314,11 +315,14 @@ export function montarConta(container, sessao, avisar) {
         avisar('Este navegador não permitiu ler os registros anteriores.');
         return;
       }
+      const focoAtual = document.activeElement;
+      // O navegador pode devolver o foco ao body ao desabilitar o botão.
+      const focarResultado = focoAtual === revisar || (revisarTinhaFoco && focoAtual === document.body);
       revisar.remove();
       if (!registros.length) {
         const vazio = elemento(lista, 'p', 'Nenhum registro disponível para importar neste navegador.');
         vazio.tabIndex = -1;
-        vazio.focus();
+        if (focarResultado) vazio.focus();
         return;
       }
       const opcoes = registros.map(({ rotulo }) => {
@@ -328,7 +332,7 @@ export function montarConta(container, sessao, avisar) {
         linha.append(' ' + rotulo);
         return campo;
       });
-      opcoes[0].focus();
+      if (focarResultado) opcoes[0].focus();
       const estadoSelecao = elemento(lista, 'p');
       estadoSelecao.setAttribute('role', 'status');
       const escolhas = elemento(lista, 'div', '', 'acoes');
@@ -340,6 +344,7 @@ export function montarConta(container, sessao, avisar) {
       });
       ignorar.remove();
       escolhas.append(ignorar);
+      if (focoAtual === ignorar) ignorar.focus();
     });
     const ignorar = botao(acoesLegado, 'Ignorar importação', 'simples', () => decidir(null));
   }
