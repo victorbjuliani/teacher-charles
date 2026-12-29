@@ -15,7 +15,8 @@ body.charles-app {
   min-height: 44px;
   max-width: 100%;
 }
-.charles-app :is(button, a, input, select, textarea, summary):focus-visible {
+.charles-app :is(button, a, input, select, textarea, summary):focus-visible,
+.charles-app select:focus-visible + .plano-valor {
   outline: 3px solid var(--rust, #923616);
   outline-offset: 3px;
 }
@@ -35,7 +36,7 @@ body.charles-app {
   color: var(--green, #005b50);
 }
 
-.charles-app [aria-disabled="true"] {
+.charles-app :is([aria-disabled="true"], select:disabled + .plano-valor) {
   opacity: .65;
   cursor: default;
 }
@@ -99,6 +100,7 @@ body.charles-app {
   margin: -1rem var(--plano-borda) 0;
 }
 .charles-app .plano-destaque > .papel { text-align: center; }
+.charles-app .plano-config > .papel { margin-inline: min(4vw, 2rem); padding-inline: min(4vw, 2rem); }
 .charles-app .plano-pagina h1 + p { margin-top: .6rem; }
 .charles-app .plano-config .apoio { margin-top: .85rem; }
 .charles-app .plano-destaque .acoes {
@@ -188,20 +190,21 @@ body.charles-app {
   border: 0;
   padding: 0;
 }
-.charles-app .plano-campos label { display: grid; gap: .35rem; font-weight: 800; }
-.charles-app .plano-campos select {
-  width: 100%;
-  padding: .45em .65em;
+.charles-app .plano-campos label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; font-weight: 800; }
+/* O texto quebra em linhas. O seletor nativo recebe o foco e o toque. */
+.charles-app .plano-campos :is(select, .plano-valor) { grid-area: 2 / 1; }
+.charles-app .plano-campos select { width: 100%; height: 100%; opacity: 0; font: inherit; }
+.charles-app .plano-valor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4em;
+  padding: .35em min(.45em, 3vw);
   border: 1px solid var(--green, #005b50);
   border-radius: .65rem;
-  background-color: var(--milk, #fffdf8);
-  color: var(--ink, #123237);
-  font: inherit;
+  pointer-events: none;
 }
-.charles-app .plano-interesse { display: none; }
-@container charles (max-width: 23rem) {
-  .charles-app .plano-interesse:not(:empty) { display: block; }
-}
+.charles-app .plano-valor::after { content: "▾"; }
 @container charles (min-width: 48rem) {
   .charles-app .dupla { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
   .charles-app :is(.plano-inicio, .plano-config) { padding: 1rem var(--plano-borda) 2rem; }

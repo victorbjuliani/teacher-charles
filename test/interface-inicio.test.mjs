@@ -19,7 +19,12 @@ class No extends EventTarget {
 
   get textContent() { return this.texto + this.children.map(filho => filho.textContent).join(''); }
   set textContent(texto) { this.texto = texto; this.replaceChildren(); }
-  get parentElement() { return this.parent; }
+  get value() {
+    if (this.tagName === 'select') return this.valor ?? this.children[0]?.value ?? '';
+    return this.valor;
+  }
+  set value(valor) { this.valor = valor; }
+  get selectedOptions() { return this.children.filter(filho => filho.value === this.value); }
   get isConnected() { return this === this.ownerDocument.documentElement || Boolean(this.parent?.isConnected); }
   append(...filhos) {
     for (const filho of filhos) filho.parent = this;
@@ -78,12 +83,15 @@ function fixture(dadosIniciais = {}, opcoes = {}) {
   };
 
   const chamadas = { navegacao: [], gravacoes: [], recomendacoes: [], audio: [], parar: 0 };
-  const controle = new AbortController();
+  let controle = new AbortController();
   let dados = dadosIniciais;
+  let confirmados = dadosIniciais;
   let podeSair = () => true;
   const ctx = {
-    raiz, habilidades, cenas, signal: controle.signal,
+    raiz, habilidades, cenas,
+    get signal() { return controle.signal; },
     get dados() { return dados; },
+    get confirmados() { return confirmados; },
     recomendar(...args) {
       chamadas.recomendacoes.push(args);
       return (opcoes.recomendar ?? recomendar)(...args);
@@ -94,8 +102,9 @@ function fixture(dadosIniciais = {}, opcoes = {}) {
     },
     async salvar(atualizado) {
       chamadas.gravacoes.push(atualizado);
+      if (opcoes.reterNaFila) dados = atualizado;
       const ok = await (opcoes.salvar?.() ?? true);
-      if (ok) dados = atualizado;
+      if (ok) dados = confirmados = atualizado;
       return ok;
     },
     falar(...args) {
@@ -110,8 +119,13 @@ function fixture(dadosIniciais = {}, opcoes = {}) {
     for (const filho of no.children) yield* nos(filho);
   }
   return {
-    ctx, documento, chamadas, controle, classes,
-    importar: novos => { dados = novos; },
+    ctx, documento, chamadas, classes,
+    get controle() { return controle; },
+    renovarContexto() {
+      controle = new AbortController();
+      podeSair = () => true;
+    },
+    enfileirar: novos => { dados = novos; },
     buscar: (tag, texto) => [...nos()].find(no => no.tagName === tag && no.textContent === texto),
     todos: tag => [...nos()].filter(no => no.tagName === tag),
     campo: nome => [...nos()].find(no => no.tagName === 'select' && no.name === nome),
@@ -135,6 +149,7 @@ function mudar(campo, valor) {
 test('início usa a recomendação injetada com dados da sessão e abre sua cena', () => {
   const dados = { preferencias: { boasVindas: true, interesse: 'transporte' } };
   const tela = fixture(dados);
+  tela.enfileirar({ preferencias: { boasVindas: true, interesse: 'combinar' } });
   const sair = inicio(tela.ctx);
   conferirTitulo(tela, 'Uma passagem de trem');
   assert.deepEqual(tela.chamadas.recomendacoes, [[dados, cenas]]);
@@ -282,7 +297,7 @@ test('ajustes carregam preferências, removem interesse antigo e preservam outro
   mudar(tela.campo('interesse'), '');
   assert.equal(tela.classes.has('large'), false);
   const importado = { ...inicial, frases: [{ id: 'exemplo', en: 'Thanks.', pt: 'Obrigada.', origem: 'cafe' }] };
-  tela.importar(importado);
+  tela.enfileirar(importado);
   tela.buscar('button', 'Salvar e voltar ao plano').click();
   await setImmediate();
   assert.deepEqual(tela.chamadas.gravacoes, [{
@@ -328,17 +343,69 @@ for (const modo of ['recusado', 'rejeitado']) {
   });
 }
 
-test('ajustes exibem o interesse selecionado por inteiro em telas estreitas', () => {
+test('falha incerta preserva a fila e volta da Ajuda às preferências confirmadas', async () => {
+  const tela = fixture({}, {
+    salvar: async () => new Response(null, { status: 503 }).ok,
+    reterNaFila: true
+  });
+  const sair = inicio(tela.ctx);
+  mudar(tela.campo('grande'), 'grande');
+  mudar(tela.campo('ajuda'), 'mais');
+  mudar(tela.campo('interesse'), 'transporte');
+  tela.buscar('button', 'Ir para meu plano').click();
+  await setImmediate();
+  assert.match(tela.texto, /Não foi possível salvar suas escolhas/);
+  assert.deepEqual(tela.ctx.confirmados, {});
+  assert.deepEqual(tela.ctx.dados.preferencias, {
+    boasVindas: true, grande: true, ajuda: 'mais', interesse: 'transporte'
+  });
+  assert.ok(tela.classes.has('large'));
+
+  tela.buscar('button', 'Ajuda').click();
+  tela.controle.abort();
+  sair();
+  assert.deepEqual(tela.chamadas.navegacao, [['ajuda']]);
+  assert.equal(tela.classes.has('large'), false);
+
+  tela.renovarContexto();
+  inicio(tela.ctx);
+  conferirTitulo(tela, 'Boas-vindas!');
+  assert.equal(tela.campo('grande').value, 'normal');
+  assert.equal(tela.campo('ajuda').value, 'normal');
+  assert.equal(tela.campo('interesse').value, '');
+  assert.deepEqual(tela.chamadas.gravacoes, [tela.ctx.dados]);
+});
+
+test('campos mantêm o texto inteiro das opções inicial e escolhida no controle', () => {
   const tela = fixture({ preferencias: { boasVindas: true, interesse: 'problemas' } });
   ajustes(tela.ctx);
+  for (const [nome, rotulo, inicial, valor, texto] of [
+    ['grande', 'Tamanho da letra', 'Normal', 'grande', 'Maior'],
+    ['ajuda', 'Ajuda nas conversas', 'Quando eu pedir', 'menos', 'Menos ajuda'],
+    ['interesse', 'O que você quer praticar?', 'Resolver um problema', 'conversar', 'Conversar por prazer']
+  ]) {
+    const campo = tela.campo(nome);
+    const label = campo.parent;
+    assert.equal(label.tagName, 'label');
+    assert.equal(label.texto, rotulo);
+    const escolhido = label.children[1];
+    assert.equal(escolhido.className, 'plano-valor');
+    assert.equal(escolhido.getAttribute('aria-hidden'), 'true');
+    assert.equal(escolhido.textContent, inicial);
+    mudar(campo, valor);
+    assert.equal(escolhido.textContent, texto);
+  }
   const interesse = tela.campo('interesse');
-  const escolhido = interesse.parent.children[1];
-  assert.equal(escolhido.textContent, 'Resolver um problema');
-  assert.equal(escolhido.getAttribute('aria-hidden'), 'true');
-  mudar(interesse, 'conversar');
-  assert.equal(escolhido.textContent, 'Conversar por prazer');
   mudar(interesse, '');
-  assert.equal(escolhido.textContent, '');
+  assert.equal(interesse.parent.children[1].textContent, 'Deixar para depois');
+});
+
+test('interesse salvo que saiu do catálogo volta à opção de escolher depois', () => {
+  const tela = fixture({ preferencias: { boasVindas: true, interesse: 'habilidade-antiga' } });
+  ajustes(tela.ctx);
+  const interesse = tela.campo('interesse');
+  assert.equal(interesse.value, '');
+  assert.equal(interesse.parent.children[1].textContent, 'Deixar para depois');
 });
 
 test('desmontar sem confirmação descarta a letra provisória e encerra o áudio', async () => {
@@ -431,14 +498,36 @@ test('tema restringe os alvos e o layout novo à classe de escopo', () => {
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /interface\.css|plano-ui\.js|charles-app/);
-  for (const [, seletor] of css.matchAll(/([^{}]+)\{[^{}]+\}/g)) {
+  for (const [, seletor] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]+\}/g)) {
     assert.match(seletor.trim(), /^(body)?\.charles-app\b/);
   }
   assert.match(css, /:is\(button, a, select, summary\)\s*{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
   assert.match(css, /\.charles-app main\s*{[^}]*container:\s*charles\s*\/\s*inline-size;/);
   assert.match(css, /\.principal\s*{[^}]*min-height:\s*56px;/);
   assert.match(css, /\.dupla\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
-  assert.match(css, /\.plano-interesse\s*{[^}]*display:\s*none;/);
-  assert.match(css, /@container charles\s*\(max-width: 23rem\)\s*{\s*\.charles-app \.plano-interesse:not\(:empty\)\s*{[^}]*display:\s*block;/);
   assert.match(css, /@container charles\s*\(min-width: 48rem\)\s*{\s*\.charles-app \.dupla\s*{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+});
+
+test('tema realça o catálogo e o progresso somente em dispositivos com hover', () => {
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  assert.equal([...css.matchAll(/\.charles-app [^{}]+:hover\s*{/g)].length, 1);
+  assert.match(css, /@media\s*\(hover:\s*hover\)\s*{\s*\.charles-app :is\(\.plano-escolha, \.plano-progresso\):hover\s*{/);
+});
+
+test('tema deixa a opção quebrar linhas sobre a área clicável e mostra o foco do seletor', () => {
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  assert.match(css, /\.plano-campos label\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+  assert.match(css, /\.plano-campos :is\(select, \.plano-valor\)\s*{[^}]*grid-area:\s*2 \/ 1;/);
+  const cartao = css.match(/\.plano-config > \.papel\s*{([^}]*)}/g).join(' ');
+  assert.match(cartao, /margin-inline:\s*min\(4vw, 2rem\);/);
+  assert.match(cartao, /padding-inline:\s*min\(4vw, 2rem\);/);
+  const seletor = css.match(/\.plano-campos select\s*{([^}]*)}/)?.[1] ?? '';
+  for (const regra of ['width: 100%;', 'height: 100%;', 'opacity: 0;', 'font: inherit;']) {
+    assert.ok(seletor.includes(regra), regra);
+  }
+  const rotulo = css.match(/\.charles-app \.plano-valor\s*{([^}]*)}/)?.[1] ?? '';
+  assert.match(rotulo, /padding:\s*\.35em min\(\.45em, 3vw\);/);
+  assert.match(rotulo, /pointer-events:\s*none;/);
+  assert.match(css, /\.charles-app select:focus-visible \+ \.plano-valor\s*{[^}]*outline:/);
+  assert.match(css, /select:disabled \+ \.plano-valor\)\s*{[^}]*opacity:/);
 });

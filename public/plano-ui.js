@@ -27,9 +27,9 @@ function pagina(ctx, classe = '') {
 }
 
 export function inicio(ctx) {
-  if (!ctx.dados.preferencias?.boasVindas) return preferencias(ctx, true);
+  if (!ctx.confirmados.preferencias?.boasVindas) return preferencias(ctx, true);
 
-  const { cena, motivo, retomar } = ctx.recomendar(ctx.dados, ctx.cenas);
+  const { cena, motivo, retomar } = ctx.recomendar(ctx.confirmados, ctx.cenas);
   const tela = pagina(ctx, 'plano-inicio');
   const destaque = elemento(tela, 'div', '', 'dupla plano-destaque');
   elemento(destaque, 'div', '', 'cena ' + (cena?.arte ?? 'charles'));
@@ -84,7 +84,12 @@ function escolha(pai, nome, rotulo, opcoes, atual) {
   const campo = elemento(label, 'select');
   campo.name = nome;
   for (const [valor, texto] of opcoes) elemento(campo, 'option', texto).value = valor;
-  campo.value = atual;
+  if (opcoes.some(([valor]) => valor === atual)) campo.value = atual;
+  const escolhido = elemento(label, 'span', '', 'plano-valor');
+  escolhido.setAttribute('aria-hidden', 'true');
+  function mostrarEscolha() { escolhido.textContent = campo.selectedOptions[0].textContent; }
+  campo.addEventListener('change', mostrarEscolha);
+  mostrarEscolha();
   return campo;
 }
 
@@ -93,7 +98,7 @@ export function ajustes(ctx) {
 }
 
 function preferencias(ctx, primeira) {
-  const atual = ctx.dados.preferencias ?? {};
+  const atual = ctx.confirmados.preferencias ?? {};
   const tela = pagina(ctx, 'dupla plano-config');
   elemento(tela, 'div', '', 'cena charles');
   const papel = elemento(tela, 'div', '', 'papel');
@@ -130,13 +135,6 @@ function preferencias(ctx, primeira) {
     [['normal', 'Quando eu pedir'], ['mais', 'Mais ajuda'], ['menos', 'Menos ajuda']], atual.ajuda ?? 'normal');
   const interesse = escolha(campos, 'interesse', 'O que você quer praticar?',
     [['', 'Deixar para depois'], ...ctx.habilidades.map(item => [item.id, item.titulo])], atual.interesse ?? '');
-  const escolhido = elemento(interesse.parentElement, 'span', '', 'plano-interesse');
-  escolhido.setAttribute('aria-hidden', 'true');
-  function mostrarInteresse() {
-    escolhido.textContent = ctx.habilidades.find(item => item.id === interesse.value)?.titulo ?? '';
-  }
-  interesse.addEventListener('change', mostrarInteresse);
-  mostrarInteresse();
 
   const estado = elemento(papel, 'p', '', 'plano-estado');
   estado.setAttribute('role', 'status');
@@ -166,7 +164,7 @@ function preferencias(ctx, primeira) {
   const desmontar = montar(ctx, tela, titulo);
   return () => {
     if (som) pararSom();
-    raiz.classList.toggle('large', Boolean(ctx.dados.preferencias?.grande));
+    raiz.classList.toggle('large', Boolean(ctx.confirmados.preferencias?.grande));
     desmontar();
   };
 }
