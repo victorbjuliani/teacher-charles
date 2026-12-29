@@ -40,8 +40,22 @@
 .charles-app .pratica { padding-inline: min(4vw, 1.5rem); padding-block: 1rem; }
 .charles-app .pratica > div:has(> h2) > p { margin-block: .75rem; }
 .charles-app .pratica textarea { max-block-size: 50svh; padding: .5em; }
+.charles-app .pratica-editor > label {
+  display: block;
+  font-weight: 800;
+}
+.charles-app .pratica-editor > label > textarea {
+  margin-block-start: .25rem;
+  border: 1px solid var(--green);
+  border-radius: .75rem;
+}
+.charles-app .pratica-editor > :is(label, details),
+.charles-app .pratica-editor .voz,
+.charles-app .pratica-alternativas { margin-block-start: .65rem; }
+.charles-app .pratica-alternativas > p { flex-basis: 100%; }
 .charles-app :is(.pratica, .guiada) textarea { margin-bottom: .65rem; }
 .charles-app .guiada-turno .voz { margin-block: .65rem; }
+.charles-app .pratica-voz-secundaria .principal:not(.voz-parar),
 .charles-app .guiada-turno:has(> div > div:not([hidden]) > label > textarea) .voz .principal:not(.voz-parar) {
   background: var(--mint);
   color: var(--ink);

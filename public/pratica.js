@@ -49,7 +49,7 @@ export function livre(ctx, temaInicial = '') {
   const titulo = criar('h1', 'Prática livre');
   titulo.tabIndex = -1;
   const conversa = criar('div');
-  const editor = criar('section', '', 'papel');
+  const editor = criar('section', '', 'papel pratica-editor');
   const avisoTexto = criar('div');
   const voz = criar('div');
   // Um novo uso do gravador invalida a transcrição anterior, mesmo se o campo ficar intacto.
@@ -57,7 +57,7 @@ export function livre(ctx, temaInicial = '') {
   const estado = criar('p');
   estado.setAttribute('role', 'status');
   const acoes = criar('div', '', 'acoes');
-  const alternativas = criar('div');
+  const alternativas = criar('div', '', 'pratica-alternativas acoes');
   const revisao = criar('div');
   const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar(), 'apoio');
   painel.append(titulo, conversa, editor, estado, acoes, alternativas, revisao);

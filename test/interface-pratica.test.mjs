@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { livre } from '../public/pratica.js';
@@ -63,7 +64,16 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
     raiz, signal: vida.signal, conta: 'conta-sintetica', dados, confirmados, habilidades: [habilidade],
     cenas: [{ id: 'reserva', habilidade: habilidade.id }],
     aoSair() {}, ir() {}, pararAudio() {}, avisar,
-    montarVoz: () => () => {},
+    montarVoz(container, opcoes) {
+      const painel = doc.createElement('section');
+      painel.className = 'voz';
+      const gravar = doc.createElement('button');
+      gravar.textContent = opcoes.rotulo;
+      gravar.className = 'principal';
+      painel.append(gravar);
+      container.append(painel);
+      return () => painel.remove();
+    },
     salvar: async proximo => { gravacoes.push(proximo); return aguardar ?? true; },
     sugerirHabilidade: () => habilidade.id,
     sugerirResumo: () => 'Confira a data e o que foi combinado.',
@@ -174,4 +184,46 @@ test('a falha ao guardar tema usa o status global que acompanha a operação', a
   await f.clicar('Guardar tema na conta');
   assert.match(avisos[0], /Ainda não foi salvo/);
   assert.doesNotMatch(f.status(), /Ainda não foi salvo/);
+});
+
+test('a prática livre liga o espaçamento ao editor, às ações e às alternativas após uma falha', async t => {
+  const f = fixture(t, { ativo: true, post: () => new Response(null, { status: 502 }) });
+  await setImmediate();
+  const botao = texto => f.buscar(no => no.tag === 'button' && no.textContent === texto);
+  const editor = f.campo().pai.pai;
+  assert.match(editor.className, /\bpratica-editor\b/);
+  assert.equal(botao('Começar a conversa').pai, editor);
+  assert.equal(botao('Dizer meu tema').pai.className, 'voz');
+  f.editar(pedido);
+  await f.clicar('Começar a conversa');
+  const alternativas = botao('Guardar tema na conta').pai;
+  assert.equal(alternativas.hidden, false);
+  assert.equal(botao('Praticar com os áudios').pai, alternativas);
+  assert.match(alternativas.className, /\bpratica-alternativas\b/);
+  assert.match(alternativas.className, /\bacoes\b/);
+  const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
+  assert.match(css, /\.pratica-editor > :is\(label, details\),\s*\.charles-app \.pratica-editor \.voz,\s*\.charles-app \.pratica-alternativas\s*\{[^}]*margin-block-start:\s*\.65rem/);
+  assert.match(css, /\.pratica-editor > label\s*\{[^}]*display:\s*block[^}]*font-weight:\s*800/);
+  assert.match(css, /\.pratica-editor > label > textarea\s*\{[^}]*margin-block-start:\s*\.25rem[^}]*border:[^}]*border-radius:/);
+  assert.match(css, /\.pratica-alternativas > p\s*\{[^}]*flex-basis:\s*100%/);
+});
+
+test('a ação principal alterna entre gravar e enviar no tema e na resposta', async t => {
+  const f = fixture(t, { ativo: true });
+  await setImmediate();
+  function conferir(envio, gravacao) {
+    const enviar = f.buscar(no => no.tag === 'button' && no.textContent === envio);
+    const gravar = f.buscar(no => no.tag === 'button' && no.textContent === gravacao);
+    f.editar('');
+    assert.equal(enviar.className, 'apoio');
+    assert.equal(gravar.pai.pai.className, '');
+    f.editar(pedido);
+    assert.equal(enviar.className, 'principal');
+    assert.equal(gravar.pai.pai.className, 'pratica-voz-secundaria');
+  }
+  conferir('Começar a conversa', 'Dizer meu tema');
+  await f.clicar('Começar a conversa');
+  conferir('Enviar resposta', 'Gravar minha resposta');
+  const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
+  assert.match(css, /\.pratica-voz-secundaria \.principal:not\(\.voz-parar\),[^{]+\{[^}]*background:\s*var\(--mint\)[^}]*box-shadow:\s*none/);
 });
