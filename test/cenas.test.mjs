@@ -1362,3 +1362,95 @@ test('catálogo enquadra experiências e preferências como fatos do papel', () 
   assert.match(cena('viagem-de-trem').tarefas.abertura, /Na cena, você já viajou de trem/);
   assert.match(cena('viagem-de-trem').tarefas.virada, /Nessa viagem, você gostou da paisagem/);
 });
+
+test('uma negativa sobre a retirada continua pendente com modificadores e verbos contínuos', () => {
+  for (const anterior of [
+    "I can't pick up the hotel key. Can I leave my bag here?",
+    "I can't pick my front door key up. Can I leave my bag here?",
+    "I won't be picking up my key. Can I leave my bag here?",
+    "I won't be picking the front door key up. Can I leave my bag here?",
+    "I won't be collecting the spare key. Can I leave my bag here?",
+    "I won't be getting my new key. Can I leave my bag here?",
+    'When can I get my spare hotel room key with my bags?',
+    'When can I collect the front-door key with my bags?'
+  ]) {
+    for (const [fim, esperado] of [['yes.', 'esclarecer'], ['three is fine.', 'avancar'], ['could you repeat the time?', 'repetir']]) {
+      const fala = `${anterior} Actually, ${fim}`;
+      assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, esperado, fala);
+    }
+  }
+  for (const pergunta of [
+    'Can I get my bag with the key?', 'Can I collect bags and return keys?',
+    'Can I get bags or return keys?', 'Can I get my bag to the key desk?',
+    'Can I get my bag for the key deposit?', 'Can I get my bag from the key desk?'
+  ]) {
+    const fala = `${pergunta} Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, 'avancar', fala);
+  }
+});
+
+test('uma condição ligada ao horário fica em aberto depois de a.m. ou p.m.', () => {
+  for (const [id, proposta, outraOracao, certa] of [
+    ['hotel', 'I can come back at three p.m.', 'Is reception open?', 'Three is fine.'],
+    ['cafe', 'I can meet at eleven a.m.', 'Is parking free?', 'Eleven works for me.']
+  ]) {
+    for (const conjuncao of ['if', 'only if', 'unless', 'provided', 'as long as']) {
+      for (const ponto of ['?', '.']) {
+        for (const [fim, esperado] of [['yes.', 'esclarecer'], [certa, 'avancar'], ['could you repeat the time?', 'repetir']]) {
+          const fala = `${proposta} ${conjuncao} parking is free${ponto} Actually, ${fim}`;
+          assert.equal(avaliar(cena(id), 'virada', fala).estado, esperado, fala);
+        }
+      }
+    }
+    const fala = `${proposta} ${outraOracao} Actually, yes.`;
+    assert.equal(avaliar(cena(id), 'virada', fala).estado, 'avancar', fala);
+  }
+  for (const horario of ['At three p.m.', 'At three pm', 'At three p.m.,']) {
+    const fala = `${horario} if parking is free. Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, 'esclarecer', fala);
+  }
+});
+
+test('perguntar sobre o funcionamento ou a localização do balcão pode acompanhar o aceite', () => {
+  for (const [pergunta, esperado] of [
+    ['Is reception open?', 'avancar'],
+    ['Is the front desk on the ground floor?', 'avancar'],
+    ['Is the hotel reception open now?', 'avancar'],
+    ['Is the front desk closed?', 'avancar'],
+    ['When does reception open?', 'avancar'],
+    ['When is the front desk open?', 'avancar'],
+    ['When does the front desk close?', 'avancar'],
+    ['Is the front desk expecting me?', 'esclarecer'],
+    ['Is reception opening the door for me?', 'esclarecer'],
+    ['When do you need me at reception, is the front desk open?', 'esclarecer'],
+    ['When can I pick up my hotel key from reception?', 'esclarecer']
+  ]) {
+    for (const prefixo of ['', 'I can come back at three p.m. ']) {
+      const fala = `${prefixo}${pergunta} Actually, yes.`;
+      assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, esperado, fala);
+    }
+  }
+});
+
+test('uma ocupação no momento da fala não impede o horário oferecido', () => {
+  for (const [anterior, esperado] of [
+    ["I'm busy packing my bag right now.", 'avancar'],
+    ['I am busy right now.', 'avancar'],
+    ['I am busy now, packing my bag.', 'avancar'],
+    ['We are busy packing at the moment.', 'avancar'],
+    ["We're busy at the moment.", 'avancar'],
+    ["I'm busy packing my bag.", 'esclarecer'],
+    ["I'm busy then, and my bag is here right now.", 'esclarecer'],
+    ["I'm busy unpacking then, and my bag is here right now.", 'esclarecer'],
+    ["I'm busy unpacking my bag, but I am free right now.", 'esclarecer'],
+    ["I'm busy at eleven.", 'esclarecer'],
+    ["I'm busy right now at eleven.", 'esclarecer'],
+    ["I'm busy packing my bag at eleven and getting things ready right now.", 'esclarecer'],
+    ["I'm busy packing my bag then and getting things ready right now.", 'esclarecer'],
+    ["I'm busy packing my bag at home right now.", 'avancar'],
+    ["I'm busy right now. I can't meet at eleven.", 'esclarecer']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, esperado, fala);
+  }
+});
