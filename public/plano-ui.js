@@ -37,6 +37,12 @@ function ilustrar(pai, grupo) {
   pai.prepend(objeto);
 }
 
+function tituloIlustrado(pai, tag, texto, grupo) {
+  const titulo = elemento(pai, tag, texto, 'plano-ilustrado');
+  ilustrar(titulo, grupo);
+  return titulo;
+}
+
 export function inicio(ctx) {
   if (!ctx.confirmados.preferencias?.boasVindas) return preferencias(ctx, true);
 
@@ -67,7 +73,9 @@ export function inicio(ctx) {
 export function catalogo(ctx, destino = '') {
   const habilidade = ctx.habilidades.find(item => item.id === destino);
   const tela = pagina(ctx, 'plano-catalogo');
-  const titulo = elemento(tela, 'h1', habilidade?.titulo ?? 'O que você quer fazer?');
+  const titulo = habilidade
+    ? tituloIlustrado(tela, 'h1', habilidade.titulo, habilidade.grupo)
+    : elemento(tela, 'h1', 'O que você quer fazer?');
   let foco = titulo;
   if (habilidade) {
     elemento(tela, 'p', habilidade.descritor);
@@ -80,8 +88,7 @@ export function catalogo(ctx, destino = '') {
     const areas = elemento(tela, 'div', '', 'plano-grupos');
     for (const [nome, itens] of grupos) {
       const grupo = elemento(areas, 'section', '', 'plano-grupo');
-      const subtitulo = elemento(grupo, 'h2', nome);
-      ilustrar(subtitulo, nome);
+      const subtitulo = tituloIlustrado(grupo, 'h2', nome, nome);
       if (nome === destino) foco = subtitulo;
       const lista = elemento(grupo, 'ul', '', 'plano-lista');
       for (const item of itens) {
@@ -128,7 +135,7 @@ function preferencias(ctx, primeira) {
     ctx.pararAudio();
     rotuloSom.textContent = 'Testar o som';
   }
-  const ouvir = botao(balao, '', 'principal', async () => {
+  const ouvir = botao(balao, '', primeira ? 'principal' : 'apoio', async () => {
     if (som) return pararSom();
     estadoSom.textContent = '';
     const teste = ctx.falar({ en: '', pt: '' }, false, '/audio/3.mp3').catch(() => false);

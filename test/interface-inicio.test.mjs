@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
+import { cenas as acervo, habilidades as areasReais } from '../public/cenas.js';
 import { recomendar } from '../public/evolucao.js';
 import { ajustes, catalogo, inicio } from '../public/plano-ui.js';
+import { lerRegras } from './support/regras-css.mjs';
 
 class No extends EventTarget {
   constructor(tag, documento, parent = null) {
@@ -55,7 +57,10 @@ class No extends EventTarget {
   setAttribute(nome, valor) { this.attributes.set(nome, valor); }
   removeAttribute(nome) { this.attributes.delete(nome); }
   getAttribute(nome) { return this.attributes.get(nome); }
-  focus() { this.ownerDocument.activeElement = this; }
+  focus(opcoes) {
+    this.ownerDocument.activeElement = this;
+    this.ownerDocument.opcoesDoFoco = opcoes;
+  }
   click() {
     if (!this.disabled) this.dispatchEvent(new Event('click'));
   }
@@ -553,9 +558,12 @@ test('os objetos do plano levam às áreas correspondentes e o catálogo recebe 
     assert.equal(atalho.children[0].getAttribute('aria-hidden'), 'true');
     atalho.click();
     assert.deepEqual(tela.chamadas.navegacao, [['catalogo', nome]]);
+    assert.deepEqual(tela.documento.opcoesDoFoco, { preventScroll: true }, 'o plano abre no topo');
     catalogo(tela.ctx, nome);
     assert.equal(tela.documento.activeElement, tela.buscar('h2', nome));
     assert.equal(tela.documento.activeElement.tabIndex, -1);
+    assert.deepEqual(tela.documento.opcoesDoFoco, { preventScroll: false }, 'a página rola até a área');
+    assert.equal(tela.documento.activeElement.children[0].className, 'object object-' + sprite);
     assert.equal(tela.todos('h2').length, 3);
     assert.equal(tela.todos('li').length, 6);
   }
@@ -575,4 +583,94 @@ test('plano e recepção montam cena e balão juntos, com ícones sem repetir os
     assert.equal(balao.children[0].getAttribute('class'), 'balao-ponta');
     if (!boasVindas) assert.match(balao.textContent, /Sou o Charles\./);
   }
+});
+
+test('ajustes usam o som como apoio e deixam o destaque para salvar', () => {
+  const tela = fixture({ preferencias: { boasVindas: true } });
+  ajustes(tela.ctx);
+  const som = tela.buscar('button', 'Testar o som');
+  assert.equal(som.className, 'apoio');
+  assert.equal(som.parent.className, 'balao');
+  assert.deepEqual(tela.todos('button').filter(no => no.className === 'principal').map(no => no.textContent),
+    ['Salvar e voltar ao plano']);
+  assert.doesNotMatch(tela.texto, /Sou o Charles/);
+});
+
+test('cada habilidade do acervo mostra ao lado do título o objeto de sua área', () => {
+  const objetos = { 'Dia a dia': 'object-1', 'Viagens': 'object-2', 'Outras conversas': 'object-0' };
+  assert.deepEqual([...new Set(areasReais.map(item => item.grupo))], Object.keys(objetos));
+  for (const { id, titulo, grupo } of areasReais) {
+    const tela = fixture();
+    tela.ctx.habilidades = areasReais;
+    catalogo(tela.ctx, id);
+    conferirTitulo(tela, titulo);
+    const [h1] = tela.todos('h1');
+    assert.equal(h1.className, 'plano-ilustrado');
+    assert.equal(h1.children[0].className, 'object ' + objetos[grupo]);
+    assert.equal(h1.children[0].getAttribute('aria-hidden'), 'true');
+  }
+  const tela = fixture();
+  catalogo(tela.ctx);
+  assert.deepEqual(tela.todos('h1')[0].children, []);
+});
+
+test('primeiro plano do acervo convida para o café', () => {
+  const tela = fixture({ preferencias: { boasVindas: true } });
+  tela.ctx.cenas = acervo;
+  inicio(tela.ctx);
+  conferirTitulo(tela, 'Vamos tomar um café?');
+  assert.ok(tela.buscar('p', 'Descobri um café perto do parque. Vamos combinar um horário?'));
+});
+
+// [consulta, seletor, declarações que a tela precisa]
+const regrasDaMesa = [
+  ['', '.mesa > .cena', 'height: min(60vw, 23rem)', 'min-height: 0'],
+  ['', '.balao', 'margin-top: -1rem', 'background: var(--milk)', 'text-align: center'],
+  ['', '.balao > button', 'flex-wrap: wrap', 'width: min(100%, 22rem)', 'min-height: 3.75rem'],
+  ['', '.plano-areas', 'grid-template-columns: repeat(3, minmax(0, 1fr))'],
+  ['', '.plano-area', 'flex-direction: column', 'overflow-wrap: normal'],
+  ['', '.plano-ilustrado', 'display: flex', 'align-items: center'],
+  ['', '.plano-ilustrado .object', 'width: 3rem'],
+  ['', '.plano-grupo h2:focus', 'background: var(--mint)'],
+  ['@container charles (max-width: 18rem)', '.plano-areas', 'grid-template-columns: minmax(0, 1fr)'],
+  ['@container charles (max-width: 18rem)', '.plano-area', 'flex-direction: row', 'justify-content: flex-start'],
+  ['@container charles (max-width: 14rem)', ':is(.balao, .plano-catalogo)', 'padding-inline: .25rem'],
+  ['@container charles (max-width: 14rem)', '.plano-ilustrado', 'flex-wrap: wrap'],
+  ['@container charles (max-width: 14rem)', '.plano-escolha', 'padding-inline: .25rem'],
+  ['@container charles (min-width: 54rem)', '.mesa', 'grid-template-columns: minmax(0, 45.5%) minmax(0, 1fr)',
+    'min-height: min(37.88vw, 42rem)'],
+  ['@container charles (min-width: 54rem)', '.mesa > .cena', 'position: absolute', 'inset: 0', 'z-index: -1'],
+  ['@container charles (min-width: 54rem)', '.mesa > .cena::before', 'background-position-x: 64%'],
+  ['@container charles (min-width: 54rem)', '.mesa > .cena.charles', 'left: 46%'],
+  ['@container charles (min-width: 54rem)', '.balao', 'margin: 0', 'border-radius: 2.5rem', 'text-align: start'],
+  ['@container charles (min-width: 54rem)', '.balao-ponta', 'left: calc(100% - 2px)', 'transform: none'],
+  ['@container charles (min-width: 54rem)', '.balao > h1', 'font-size: clamp(2.5rem, 4.05vw, 4rem)'],
+  ['@container charles (min-width: 54rem)', '.balao > h1 + p', 'margin: 1rem 0 0'],
+  ['@container charles (min-width: 54rem)', '.balao > button', 'width: auto'],
+  ['@container charles (min-width: 54rem)', '.plano-atalhos', 'grid-template-columns: minmax(0, 1fr) auto'],
+  ['@container charles (min-width: 54rem)', '.plano-atalhos::before', 'inset-inline: calc((100% - 100cqw) / 2)'],
+  ['@container charles (min-width: 54rem)', '.plano-progresso', 'grid-area: 1 / 2'],
+  ['@container charles (min-width: 54rem)', '.plano-areas', 'grid-column: 1 / -1'],
+  ['@container charles (min-width: 54rem)', '.plano-area', 'flex-direction: row'],
+  ['@container charles (min-width: 54rem)', '.plano-area + .plano-area::before', 'border-inline-start: 1px solid var(--line)']
+];
+
+test('a mesa muda de composição pela largura e pela letra, sem reduzir a fonte', () => {
+  const regra = lerRegras('interface.css');
+  for (const [consulta, seletor, ...esperadas] of regrasDaMesa) {
+    const declaracoes = regra(seletor, consulta);
+    for (const esperada of esperadas) assert.ok(declaracoes.includes(esperada), `${consulta} ${seletor} { ${esperada} }`);
+  }
+  for (const consulta of ['@container charles (max-width: 18rem)', '@container charles (max-width: 14rem)']) {
+    for (const seletor of ['.plano-areas', '.plano-area', '.plano-ilustrado', '.plano-escolha', ':is(.balao, .plano-catalogo)']) {
+      assert.ok(regra(seletor, consulta).every(item => !item.startsWith('font')), seletor);
+    }
+  }
+});
+
+test('a área escolhida fica em menta e só ganha contorno com foco de teclado', () => {
+  const regra = lerRegras('interface.css');
+  assert.ok(regra('.plano-grupo h2:focus').every(item => !item.startsWith('outline')));
+  const foco = regra(':is(button, a, input, select, textarea, summary, h2):focus-visible,\nselect:focus-visible + .plano-valor');
+  assert.ok(foco.includes('outline: 3px solid var(--rust, #923616)'));
 });

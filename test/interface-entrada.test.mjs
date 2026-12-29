@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { criarCiclo } from '../public/ciclo-pagina.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
+import { lerRegras } from './support/regras-css.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 
 const pasta = new URL('../public/', import.meta.url);
@@ -434,15 +435,45 @@ test('avisos de ação saem quando a conversa apresenta outro título', () => {
 });
 
 
+test('o cabeçalho mantém Aa e Menu antes das abas no documento e reorganiza a grade pela letra', () => {
+  const ordem = [...navegacaoHtml.matchAll(/id="letter"|<summary aria-label="Menu">|<nav\b/g)].map(([trecho]) => trecho);
+  assert.deepEqual(ordem, ['id="letter"', '<summary aria-label="Menu">', '<nav']);
+  assert.match(navegacaoHtml, /<div class="controles">\s*<button[^>]+id="letter"[\s\S]*<details id="menu">[\s\S]*<\/details>\s*<\/div>\s*<nav\b/);
+  const estreito = '@container mast (max-width: 23rem)';
+  const ampliado = '@container mast (max-width: 16rem)';
+  const largo = '@container mast (min-width: 58rem)';
+  const regra = lerRegras('navegacao.css');
+  for (const [consulta, seletor, ...esperadas] of [
+    ['', '.bar', 'display: grid', 'grid-template-columns: minmax(0, 1fr) auto', 'gap: .25rem .5rem'],
+    ['', '.navegacao', 'display: contents'],
+    ['', '.controles', 'display: flex', 'align-items: center'],
+    ['', '.navegacao nav', 'display: flex', 'grid-area: auto / 1 / auto / -1'],
+    ['', '#letter', 'padding-inline: .5rem'],
+    ['', '#letter::before', 'display: none'],
+    ['', '#letter .type-label', 'display: none'],
+    ['', '#menu summary', 'padding: .5rem'],
+    [estreito, '.navegacao nav', 'display: grid', 'grid-template-columns: repeat(3, minmax(0, 1fr))'],
+    [estreito, '.navegacao nav button', 'flex-direction: column'],
+    [ampliado, '.bar', 'grid-template-columns: minmax(0, 1fr)'],
+    [ampliado, '.controles', 'justify-self: center'],
+    [ampliado, '.navegacao nav', 'grid-template-columns: minmax(0, 1fr)'],
+    [ampliado, '.navegacao nav button', 'flex-direction: row'],
+    [largo, '.bar', 'grid-template-columns: minmax(0, 1fr) auto auto', 'reading-flow: grid-rows'],
+    [largo, '.navegacao nav', 'display: flex', 'grid-area: 1 / 2', 'border: 0'],
+    [largo, '.navegacao nav button', 'min-height: 3rem'],
+    [largo, '#letter .type-label', 'display: inline']
+  ]) {
+    const declaracoes = regra(seletor, consulta);
+    for (const esperada of esperadas) assert.ok(declaracoes.includes(esperada), `${consulta} ${seletor} { ${esperada} }`);
+  }
+});
+
 test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legíveis ao rolar', () => {
   const css = navegacaoCss;
   assert.match(css, /\.charles-app \.bar\s*{[^}]*position:\s*relative/);
   assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
   assert.match(css, /\.mast:has\(#menu\[open\]\)\s*{\s*z-index: 3;/);
   assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
-  assert.match(css, /\.navegacao\s*{[^}]*display: contents/);
-  assert.match(css, /\.navegacao nav\s*{[^}]*display:\s*flex[^}]*grid-column:\s*1 \/ -1/);
-  assert.match(css, /@container mast \(max-width: 16rem\)[\s\S]*\.navegacao nav \{ grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
 
   assert.match(css, /\.avisos\s*{[^}]*position:\s*sticky[^}]*overflow:\s*auto/);

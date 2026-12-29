@@ -41,6 +41,22 @@ test('recomenda começar sem sessão ou escolher uma habilidade do interesse', (
   });
 });
 
+test('o convite da cena aparece só quando a conversa abre uma habilidade', () => {
+  const comConvite = cena('base', 'base', 'combinar', { convite: 'Vamos combinar um horário?' });
+  const cenas = [comConvite, mudanca];
+  assert.deepEqual(recomendar({}, cenas, dia(1)), {
+    cena: comConvite, motivo: 'Vamos combinar um horário?', retomar: false
+  });
+  const outros = [
+    recomendar({ preferencias: { interesse: 'combinar' } }, cenas, dia(1)),
+    recomendar({ pendentes: { base: { etapa: 'virada', quando: dia(1) } } }, cenas, dia(1)),
+    recomendar(salvar({}, comConvite, 1), [comConvite], dia(20)),
+    recomendar(salvar({}, comConvite, 1), [comConvite], dia(1, 23))
+  ];
+  assert.deepEqual(outros.map(item => item.cena), Array(4).fill(comConvite));
+  for (const { motivo } of outros) assert.doesNotMatch(motivo, /Vamos combinar/);
+});
+
 test('retoma pelo ponto mais recente e ignora sugestões inexistentes', () => {
   const dados = { pendentes: {
     base: Object.freeze({ etapa: 'abertura', quando: dia(2) }),

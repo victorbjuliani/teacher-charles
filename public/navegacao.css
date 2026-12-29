@@ -3,9 +3,9 @@
 .charles-app .bar {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: .25rem;
+  gap: .25rem .5rem;
   padding: .5rem min(4vw, 1rem);
 }
 .charles-app .brand {
@@ -16,10 +16,11 @@
 }
 .charles-app .brand img { flex: none; width: 1.85em; }
 .charles-app .navegacao { display: contents; }
+.charles-app .controles { display: flex; align-items: center; gap: .25rem; }
 .charles-app .navegacao nav {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 1 / -1;
+  grid-area: auto / 1 / auto / -1;
   gap: .25rem;
   border-top: 1px solid var(--line);
   margin: 0;
@@ -33,12 +34,13 @@
 }
 .charles-app .navegacao nav .icone { width: 1.2em; height: 1.2em; }
 .charles-app .navegacao [aria-current] { background: var(--mint); color: var(--green); }
+.charles-app #letter { padding-inline: .5rem; }
 .charles-app #letter::before { display: none; }
 .charles-app #letter .type-label { display: none; }
 .charles-app #menu summary {
   display: grid;
   place-items: center;
-  padding: .625rem;
+  padding: .5rem;
   color: var(--ink);
   font-size: 1rem;
   border-radius: .875rem;
@@ -172,17 +174,17 @@
   .charles-app .navegacao nav button { flex-direction: column; gap: .15rem; }
 }
 @container mast (max-width: 16rem) {
-  .charles-app .bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .charles-app .brand { grid-column: 1 / -1; }
-  .charles-app #letter { justify-self: end; }
-  .charles-app #menu { justify-self: start; }
+  .charles-app .bar { grid-template-columns: minmax(0, 1fr); }
+  .charles-app .controles { justify-self: center; }
   .charles-app .navegacao nav { grid-template-columns: minmax(0, 1fr); }
   .charles-app .navegacao nav button { flex-direction: row; gap: .5rem; }
 }
 @container mast (min-width: 58rem) {
   .charles-app .bar {
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: .5rem;
+    /* O foco acompanha as abas à esquerda. O menu fica em .controles porque o Chrome pula um details filho direto da grade. */
+    reading-flow: grid-rows;
     padding: 1.125rem var(--edge);
   }
   .charles-app .navegacao nav {

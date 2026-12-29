@@ -15,7 +15,7 @@ body.charles-app {
   min-height: 44px;
   max-width: 100%;
 }
-.charles-app :is(button, a, input, select, textarea, summary):focus-visible,
+.charles-app :is(button, a, input, select, textarea, summary, h2):focus-visible,
 .charles-app select:focus-visible + .plano-valor {
   outline: 3px solid var(--rust, #923616);
   outline-offset: 3px;
@@ -132,7 +132,8 @@ body.charles-app {
   line-height: 1.4;
   text-wrap: balance;
 }
-.charles-app .balao > .principal {
+.charles-app .balao > button {
+  flex-wrap: wrap;
   width: min(100%, 22rem);
   min-height: 3.75rem;
   margin-top: 1.25rem;
@@ -195,8 +196,10 @@ body.charles-app {
   padding: 1.75rem max(1rem, 4vw) 2rem;
 }
 .charles-app .plano-catalogo h1 + p { margin-top: .6rem; }
-.charles-app .plano-grupo h2:focus { outline: 3px solid var(--rust); outline-offset: 3px; }
-.charles-app .plano-grupo h2 .object { width: 3rem; }
+.charles-app .plano-ilustrado { display: flex; align-items: center; gap: .65rem; }
+.charles-app .plano-ilustrado .object { width: 3rem; }
+.charles-app .plano-grupo h2 { padding: .35rem 0; border-radius: .875rem; }
+.charles-app .plano-grupo h2:focus { background: var(--mint); }
 
 .charles-app .plano-grupos {
   display: grid;
@@ -206,7 +209,6 @@ body.charles-app {
 .charles-app .plano-grupos,
 .charles-app .plano-catalogo > .plano-lista { margin-top: 1.25rem; }
 .charles-app .plano-grupo { padding: .6rem 0; border-top: 1px solid var(--line); }
-.charles-app .plano-grupo h2 { display: flex; align-items: center; gap: .65rem; }
 .charles-app .plano-lista { list-style: none; padding: 0; }
 .charles-app .plano-lista li + li { border-top: 1px solid var(--line, #dfd7cb); }
 
@@ -258,6 +260,11 @@ body.charles-app {
   .charles-app .plano-areas { grid-template-columns: minmax(0, 1fr); }
   .charles-app .plano-area { flex-direction: row; justify-content: flex-start; text-align: start; }
 }
+@container charles (max-width: 14rem) {
+  .charles-app :is(.balao, .plano-catalogo) { padding-inline: .25rem; }
+  .charles-app .plano-ilustrado { flex-wrap: wrap; }
+  .charles-app .plano-escolha { padding-inline: .25rem; }
+}
 @container charles (min-width: 54rem) {
   .charles-app .mesa {
     grid-template-columns: minmax(0, 45.5%) minmax(0, 1fr);
@@ -290,9 +297,8 @@ body.charles-app {
   .charles-app .balao > h1 + p {
     margin: 1rem 0 0;
     font-size: clamp(1.125rem, 1.6vw, 1.375rem);
-    text-wrap: balance;
   }
-  .charles-app .balao > .principal {
+  .charles-app .balao > button {
     width: auto;
     margin-top: 1.75rem;
     padding-inline: 1.5rem;
