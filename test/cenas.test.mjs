@@ -971,6 +971,175 @@ test('a interrogação depois de um meridiano pertence à oração inteira', () 
   }
 });
 
+test('um modificador de data preserva a dúvida sobre qual ocorrência do período', () => {
+  for (const [id, etapa, periodo, outroPeriodo, certa] of [
+    ['cafe', 'abertura', 'morning', 'another Friday', 'Friday at ten works for me.'],
+    ['cafe', 'virada', 'morning', 'a different weekday', 'Eleven works for me.'],
+    ['visita-museu', 'virada', 'afternoon', 'another Sunday afternoon', 'Half past twelve is fine.'],
+    ['video-chamada', 'virada', 'evening', 'a different Tuesday evening', '7 p.m. works for me.'],
+    ['hotel', 'virada', 'afternoon', 'another appointment', 'Three is fine.'],
+    ['mesa-restaurante', 'virada', 'night', 'a different evening', 'Inside works for us.']
+  ]) {
+    for (const anterior of [`I meant a different ${periodo}.`, `I meant another ${periodo}.`, `I meant ${outroPeriodo}.`]) {
+      for (const [fim, estado] of [['yes.', 'esclarecer'], [certa, 'avancar'], ['could you repeat the time?', 'repetir']]) {
+        const fala = `${anterior} Actually, ${fim}`;
+        assert.equal(avaliar(cena(id), etapa, fala).estado, estado, fala);
+      }
+    }
+    const fala = `In the ${periodo}. Actually, yes.`;
+    assert.equal(avaliar(cena(id), etapa, fala).estado, 'avancar', fala);
+  }
+});
+
+test('a ação e o alvo indicam se a pergunta incide sobre a oferta', () => {
+  for (const [id, etapa, ligada, paralela] of [
+    ['cafe', 'abertura', 'When can we meet by the parking lot?', 'Can I go to the parking lot first?'],
+    ['cafe', 'virada', 'Can we meet near the lift?', 'Can I go to the lift with my bag?'],
+    ['visita-museu', 'virada', 'Can we get there with our bags?', 'Can I go to the lockers with my bag?'],
+    ['video-chamada', 'virada', 'When do I need to join the call from reception?', 'Can I call reception first?'],
+    ['hotel', 'virada', 'When can I pick up my key from reception?', 'Can I go to the lift with my bag?'],
+    ['mesa-restaurante', 'virada', 'When can we arrive with our bags?', 'Can we go to the elevator with our bags?']
+  ]) {
+    for (const [antes, estado] of [[ligada, 'esclarecer'], [paralela, 'avancar']]) {
+      for (const marcador of ['Actually,', 'Correction:']) {
+        const fala = `${antes} ${marcador} yes.`;
+        assert.equal(avaliar(cena(id), etapa, fala).estado, estado, fala);
+      }
+    }
+  }
+  for (const [id, antes, esperado] of [
+    ['hotel', 'When can I arrive at reception?', 'esclarecer'],
+    ['hotel', 'When can I arrive at reception with my bags?', 'esclarecer'],
+    ['hotel', 'When can I check in at the front desk?', 'esclarecer'],
+    ['hotel', 'When can I check in with my bag?', 'esclarecer'],
+    ['hotel', 'When do you need me at reception?', 'esclarecer'],
+    ['hotel', 'Is the front desk expecting me?', 'esclarecer'],
+    ['hotel', 'Can I go to reception with my bag?', 'esclarecer'],
+    ['hotel', 'Can I arrive at the parking lot first?', 'avancar'],
+    ['hotel', 'Can I go to parking first?', 'avancar'],
+    ['hotel', 'Can I go to the locker with my bag?', 'avancar'],
+    ['hotel', 'Can I go to the lifts with my bag?', 'avancar'],
+    ['hotel', 'Can I go to the elevators with my bag?', 'avancar'],
+    ['hotel', 'Can I pick up our keys from the locker?', 'esclarecer'],
+    ['hotel', 'Can I collect room keys with my bags?', 'esclarecer'],
+    ['hotel', 'Where can I return your room key?', 'avancar'],
+    ['hotel', 'Is the parking busy?', 'avancar'],
+    ['hotel', 'The ticket costs ten euros?', 'avancar'],
+    ['hotel', 'What does the ticket cost?', 'avancar'],
+    ['hotel', 'Can I pick up the room key after I leave my bag?', 'esclarecer'],
+    ['hotel', 'Where can I collect the room key with my bags?', 'esclarecer'],
+    ['hotel', 'When can I get my key with my bags?', 'esclarecer'],
+    ['hotel', 'Where can I collect my bags at reception?', 'avancar'],
+    ['hotel', 'Where can I get my bags at reception?', 'avancar'],
+    ['hotel', 'Where can I return the room key?', 'avancar'],
+    ['video-chamada', 'When can I join the video call from the parking lot?', 'esclarecer'],
+    ['video-chamada', 'Can I join our call from the parking lot?', 'esclarecer'],
+    ['video-chamada', 'Can I speak from the parking lot?', 'esclarecer'],
+    ['video-chamada', 'Can we video call from the parking lot?', 'esclarecer'],
+    ['video-chamada', 'What does the video call cost?', 'avancar'],
+    ['video-chamada', 'Can I get on the call from the parking lot?', 'esclarecer'],
+    ['video-chamada', 'Can I take the call from the parking lot?', 'esclarecer'],
+    ['video-chamada', 'Can I take my bag to the lift before we start?', 'avancar'],
+    ['mesa-restaurante', 'Can we take the table inside near the lift?', 'esclarecer'],
+    ['mesa-restaurante', 'Can we take a table near the lift?', 'esclarecer'],
+    ['mesa-restaurante', 'Can we take our bags to the table inside?', 'avancar']
+  ]) {
+    const fala = `${antes} Actually, yes.`;
+    assert.equal(avaliar(cena(id), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('uma oração paralela não resolve recusa ou pedido de mudar o combinado', () => {
+  for (const [id, anterior, certa] of [
+    ['hotel', "I can't pick up the key. Can I leave my bag here?", 'Three is fine.'],
+    ['hotel', "I can't pick my key up. Can I leave my bag here?", 'Three is fine.'],
+    ['hotel', "I'm not going to pick up my key.", 'Three is fine.'],
+    ['hotel', "I don't want to pick up the key.", 'Three is fine.'],
+    ['hotel', 'I do not plan to pick up the key.', 'Three is fine.'],
+    ['hotel', "I don't think I can pick up my key with my bags.", 'Three is fine.'],
+    ['hotel', 'I do not think I can pick up my key with my bags.', 'Three is fine.'],
+    ['hotel', "I won't be able to pick up the key.", 'Three is fine.'],
+    ['hotel', "I can't collect the room key with my bag.", 'Three is fine.'],
+    ['hotel', "I can't get my key at the front desk.", 'Three is fine.'],
+    ['hotel', "I can't check in at reception.", 'Three is fine.'],
+    ['hotel', "I can't return to reception with my bag.", 'Three is fine.'],
+    ['hotel', 'I need to rebook the reservation.', 'Three is fine.'],
+    ['video-chamada', "I won't join the call from reception.", '7 p.m. works for me.'],
+    ['video-chamada', "I can't take the call from the parking lot.", '7 p.m. works for me.'],
+    ['cafe', 'I need to cancel the meeting.', 'Eleven works for me.'],
+    ['cafe', 'A different arrangement, please.', 'Eleven works for me.'],
+    ['cafe', 'I am busy then.', 'Eleven works for me.'],
+    ['cafe', "I'm busy then.", 'Eleven works for me.'],
+    ['cafe', 'We are busy then.', 'Eleven works for me.'],
+    ['cafe', "We're busy then.", 'Eleven works for me.'],
+    ['cafe', 'I am free at eleven, but I have another appointment.', 'Eleven works for me.'],
+    ['cafe', "I'm not sure I can meet by the parking lot.", 'Eleven works for me.'],
+    ['mesa-restaurante', "We can't take the table near the lift.", 'Inside works for us.']
+  ]) {
+    for (const [fim, esperado] of [['yes.', 'esclarecer'], [certa, 'avancar'], ['could you repeat the time?', 'repetir']]) {
+      const fala = `${anterior} Actually, ${fim}`;
+      assert.equal(avaliar(cena(id), 'virada', fala).estado, esperado, fala);
+    }
+  }
+  for (const [anterior, fim, esperado] of [
+    ['When can I pick up my key from reception?', 'three is fine.', 'avancar'],
+    ['When can I pick up my key from reception?', 'could you repeat the time?', 'repetir'],
+    ['Can we reschedule?', 'could we meet on Thursday instead?', 'alternativa']
+  ]) {
+    const id = anterior.includes('key') ? 'hotel' : 'cafe';
+    const fala = `${anterior} Actually, ${fim}`;
+    assert.equal(avaliar(cena(id), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('uma nova oração após a abreviação pode começar pelo sujeito', () => {
+  for (const [id, etapa, horario] of [
+    ['cafe', 'abertura', 'At ten a.m.'],
+    ['cafe', 'virada', 'At eleven a.m.'],
+    ['visita-museu', 'virada', 'At twelve thirty p.m.'],
+    ['video-chamada', 'virada', 'At seven p.m.'],
+    ['hotel', 'virada', 'I can come back at three p.m.'],
+    ['mesa-restaurante', 'virada', 'At seven p.m.']
+  ]) {
+    for (const paralelo of [
+      'Parking is free?', 'The parking lot is open?', 'Parking lot is open?', 'The locker costs ten euros?',
+      'A parking spot is open?', 'An accessible lift is available?', 'Any nearby lockers are free?',
+      'My small bag can stay here?', 'Our heavy bags can stay here?', 'Your guest parking is available?',
+      'Parking has a charge?', 'The lockers have space?', 'Parking had a charge?',
+      'Parking opens on request?', 'The lockers close soon?', 'My bags stay here?', 'The elevator works?',
+      "I'm keeping my bag here?", "The lift's open?", "We're near the lift?",
+      "I'll leave my bag here?", "I've got my bag?", "I'd leave my bag here?"
+    ]) {
+      const fala = `${horario} ${paralelo} Actually, yes.`;
+      assert.equal(avaliar(cena(id), etapa, fala).estado, 'avancar', fala);
+    }
+    for (const pendencia of ['near the lift?', 'sharp?', 'from reception?', 'there?', 'this evening?', 'that evening?',
+      'The time is right?', 'Parking is free? Is that the time?']) {
+      const fala = `${horario} ${pendencia} Actually, yes.`;
+      assert.equal(avaliar(cena(id), etapa, fala).estado, 'esclarecer', fala);
+    }
+  }
+  const fala = 'At seven p.m. by the parking lot. Actually, yes.';
+  assert.equal(avaliar(cena('video-chamada'), 'virada', fala).estado, 'avancar', fala);
+});
+
+test('um agradecimento na recusa curta permite a retratação direta', () => {
+  for (const recusa of ['No thanks.', 'No   thanks.', 'No, thanks.', 'No thank you.', 'No, thank you.', "No, I can't make it, thanks."]) {
+    for (const [fim, estado] of [
+      ['Actually, yes.', 'avancar'],
+      ['Correction: that works for me.', 'avancar'],
+      ['Sorry, yes.', 'esclarecer'],
+      ['Is parking free? Actually, yes.', 'esclarecer'],
+      ['Actually, at ten. Correction: yes.', 'esclarecer']
+    ]) {
+      const fala = `${recusa} ${fim}`;
+      assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, estado, fala);
+    }
+  }
+  const fala = 'No thanks, actually yes.';
+  assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, 'avancar', fala);
+});
+
 test('cortesia e pedidos de alternativa mantêm o significado na resposta completa', () => {
   const cafe = cena('cafe');
   assert.equal(avaliar(cafe, 'virada', 'Okay, eleven works for me, thank you.').estado, 'avancar');
