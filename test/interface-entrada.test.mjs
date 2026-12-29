@@ -252,6 +252,18 @@ test('o aviso emitido pela página aparece no cabeçalho até confirmar a mesma 
   assert.equal(f.elementos.repetir.hidden, true);
 });
 
+test('avisos de outras operações continuam legíveis ao lado da falha de gravação', () => {
+  const f = fixture();
+  const erro = f.elementos['erro-sessao'];
+  const aviso = f.elementos['aviso-sessao'];
+  f.exibir({ erro: { mensagem: 'Ainda não foi salvo.', repetivel: true }, aviso: 'O áudio não tocou.' });
+  assert.equal(erro.textContent, 'Ainda não foi salvo.');
+  assert.equal(aviso.textContent, 'O áudio não tocou.');
+  f.exibir({ erro: { mensagem: 'Sua conta chegou ao limite.' }, aviso: 'A frase ainda não foi guardada.' });
+  assert.equal(erro.textContent, 'Sua conta chegou ao limite.');
+  assert.equal(aviso.textContent, 'A frase ainda não foi guardada.');
+});
+
 test('Voltar passa pela guarda e restaura a posição quando a pessoa cancela', () => {
   const f = fixture();
   const [inicio] = f.registros.navegacao;

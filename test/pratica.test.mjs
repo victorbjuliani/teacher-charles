@@ -178,7 +178,7 @@ test('abrir, escolher habilidade, escolher uma frase e editar o tema não autori
   assert.equal(tela.campo().pai.tag, 'label');
   assert.equal(tela.campo().maxLength, 400);
   assert.match(tela.raiz.textContent, /Anthropic.*Finalidade.*Retenção.*Versão do aviso/);
-  assert.doesNotMatch(tela.raiz.textContent, /voz do Charles é gerada no aparelho/);
+  assert.match(tela.raiz.textContent, /voz do Charles é gerada no aparelho/);
   tela.clicar('Usar transporte');
   assert.equal(tela.campo().value, 'Quero confirmar a plataforma.');
   tela.clicar('Where is the station?');
@@ -718,11 +718,11 @@ test('os ritmos da prática livre trocam de controle e ignoram uma reprodução 
   assert.equal(tela.botao('Ouvir'), ouvir);
   assert.equal(tela.botao('Parar áudio'), devagar);
   pendentes[0].reject(new Error('áudio antigo'));
-  await normal;
+  await assert.doesNotReject(normal);
   assert.equal(tela.status(), '');
   assert.equal(tela.botao('Parar áudio'), devagar);
   pendentes[1].reject(new Error('áudio atual'));
-  await lenta;
+  await assert.doesNotReject(lenta);
   assert.match(tela.status(), /O áudio não tocou/);
   assert.equal(tela.botao('Devagar'), devagar);
 });

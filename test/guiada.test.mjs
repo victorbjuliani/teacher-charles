@@ -245,7 +245,11 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.match(tela.no('button', 'Ouvir o Charles').className, /\bprincipal\b/);
   assert.ok(tela.no('p', cena.objetivo));
   assert.doesNotMatch(tela.visivel, /I have|Tenho um assento|Could I have|Janela no fundo|Escrever/);
-  await abrir(tela);
+  await tela.tocar('Ouvir o Charles');
+  assert.ok(tela.no('button', 'Janela no fundo'));
+  assert.match(tela.no('button', 'Ouvir novamente').className, /\bapoio\b/);
+  assert.ok(tela.no('p', cena.objetivo));
+  tela.clique('Janela no fundo');
   assert.equal(tela.marcado.textContent, 'Sua vez');
   assert.deepEqual(tela.marcado.rolagem, { block: 'center' });
   assert.equal(tela.no('p', cena.objetivo), undefined);
@@ -264,6 +268,7 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.equal(tela.no('label').textContent, 'Sua resposta em inglês');
   await tela.texto(frases.abertura);
   assert.equal(tela.marcado.textContent, 'Mudança de planos');
+  assert.equal(tela.no('p', cena.objetivo), undefined);
   assert.equal(tela.no('button', 'Escrever'), undefined);
   const escritas = tela.escritas.length;
   tela.clique('Traduzir');
@@ -386,6 +391,8 @@ test('gabarito fecha a marcação e permite prosseguir sem acerto', async () => 
 test('seguir pelo gabarito sem tocar áudio não atribui prática de escuta', async () => {
   const tela = fixture();
   tela.clique('Ver a resposta e seguir');
+  assert.match(tela.no('button', 'Ouvir o Charles').className, /\bapoio\b/);
+  assert.deepEqual(tela.marcado.rolagem, { block: 'center' });
   tela.clique('Continuar sem avaliação');
   for (const etapa of ['virada', 'confirmacao']) {
     tela.clique('Ver texto');
@@ -732,6 +739,19 @@ test('guardar uma fala usa o caderno, expõe o apoio de leitura e aguarda o ACK'
   atrasada.resolve(true);
   await espera;
   assert.equal(tela.no('p', 'Frase guardada.').getAttribute('role'), 'status');
+});
+
+test('a confirmação de frase guardada sai quando começa a escrita ou vem uma nova resposta', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  await tela.clique('Guardar frase');
+  assert.ok(tela.no('p', 'Frase guardada.'));
+  tela.clique('Escrever');
+  assert.equal(tela.no('p', 'Frase guardada.'), undefined);
+  await tela.clique('Guardar frase');
+  assert.ok(tela.no('p', 'Frase guardada.'));
+  await tela.texto('Uma resposta em português');
+  assert.equal(tela.no('p', 'Frase guardada.'), undefined);
 });
 
 test('o desfecho espera a escrita confirmada e reage a um ACK recuperado sem novo PUT', async () => {
@@ -1235,6 +1255,7 @@ test('guardar falha sem confirmar uma frase; mensagem atrasada não aparece apó
   const erro = fixture({ guardar: () => Promise.reject(new Error('Erro de teste')) });
   await erro.clique('Guardar frase');
   assert.deepEqual(erro.avisos, ['A frase ainda não foi guardada.']);
+  assert.equal(erro.no('p', 'Frase guardada.'), undefined);
   assert.equal(erro.no('button', 'Guardar frase').getAttribute('aria-disabled'), 'false');
   const atrasada = Promise.withResolvers();
   const tela = fixture({ guardar: () => atrasada.promise });
@@ -1275,7 +1296,7 @@ test('não mostra calendário novo após falha técnica sem dado de escuta ou in
   tela.clique('Encerrar conversa');
   await setImmediate();
   assert.match(tela.visivel, /O áudio falhou. A escuta ficou sem avaliação./);
-  assert.equal(tela.visivel.match(/Sem revisão agendada/g).length, 2);
+  assert.equal(tela.visivel.match(/Sem revisão agendada/g)?.length ?? 0, 2);
   assert.equal(tela.ctx.confirmados.progresso[0].escuta, 'falha');
   assert.equal(tela.agendas.length, 1);
 });

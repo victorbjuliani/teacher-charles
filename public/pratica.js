@@ -81,8 +81,8 @@ export function livre(ctx, temaInicial = '') {
         ['retencao', 'Retenção'], ['versaoAviso', 'Versão do aviso']]) {
         dados.append(criar('dt', rotulo), criar('dd', aviso[chave]));
       }
-      const termos = detalhes('Privacidade e versão do aviso', dados);
-      if (fase === 'resposta') termos.append(criar('p', 'A voz do Charles é gerada no aparelho.'), criar('p', avisoClareza));
+      const termos = detalhes('Privacidade e versão do aviso', dados, criar('p', 'A voz do Charles é gerada no aparelho.'));
+      if (fase === 'resposta') termos.append(criar('p', avisoClareza));
       termos.open = versaoLida !== aviso.versaoAviso;
       const contexto = resumoConfirmado ? 'o resumo da rodada anterior' : 'o tema';
       const partes = { tema: 'o tema', resposta: `${contexto}, esta resposta e as falas desta rodada`,
