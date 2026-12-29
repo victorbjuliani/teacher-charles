@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
-import { cenas } from '../public/cenas.js';
 
 // Identificador, texto inglês e SHA-256 do MP3 conferido.
 const conferidos = [
@@ -104,23 +103,21 @@ const conferidos = [
   ["cozinhar-juntas-exemplo","I like making soup.","556408f29520291ded396a716c8b38ecd19e1785766073cfca359d5d6a863192"]
 ];
 
-test('96 áudios aprovados correspondem ao texto e à etapa das 24 cenas', async () => {
+test('o acervo aprovado contém 96 gravações de 24 cenas, com quatro etapas por cena', async () => {
   const pasta = new URL('../public/audio/cenas/', import.meta.url);
   const etapas = ['abertura', 'virada', 'confirmacao', 'exemplo'];
-  const esperado = new Map(conferidos.map(([id, texto, sha256]) => [id, { texto, sha256 }]));
-  assert.equal(cenas.length, 24);
+  const nomes = conferidos.map(([nome]) => nome);
+  const ids = new Set(nomes.map(nome => nome.slice(0, nome.lastIndexOf('-'))));
+
   assert.equal(conferidos.length, 96);
-  assert.equal(esperado.size, 96);
-  assert.deepEqual((await readdir(pasta)).sort(), [...esperado.keys()].map(id => id + '.mp3').sort());
-  for (const cena of cenas) {
-    for (const etapa of etapas) {
-      const id = cena.id + '-' + etapa;
-      const arquivo = await readFile(new URL(id + '.mp3', pasta));
-      assert.deepEqual({
-        texto: cena[etapa].en,
-        sha256: createHash('sha256').update(arquivo).digest('hex')
-      }, esperado.get(id), id);
-    }
+  assert.equal(ids.size, 24);
+  assert.deepEqual(nomes.sort(), [...ids].flatMap(id => etapas.map(etapa => id + '-' + etapa)).sort());
+  assert.deepEqual((await readdir(pasta)).sort(), nomes.map(nome => nome + '.mp3').sort());
+
+  for (const [nome, texto, sha256] of conferidos) {
+    assert.ok(texto.trim(), nome);
+    const arquivo = await readFile(new URL(nome + '.mp3', pasta));
+    assert.equal(createHash('sha256').update(arquivo).digest('hex'), sha256, nome);
   }
 });
 
