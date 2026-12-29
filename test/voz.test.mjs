@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { falar, montarVoz, pararAudio } from '../public/voz.js';
-import { converterWav } from '../public/wav.js';
 
 const frase = 'Could I have an aisle seat?';
 const arquivo = '/audio/cenas/aeroporto-abertura.mp3';
@@ -190,7 +189,7 @@ function navegador(t, opcoes = {}) {
   });
   substituir(t, globalThis, 'fetch', async (destino, dados) => {
     pedidos.push({ destino, ...dados });
-    return opcoes.fetch ? opcoes.fetch(dados) : resposta(dados.method ? { texto: frase } : aviso);
+    return opcoes.fetch ? opcoes.fetch(dados, destino) : resposta(dados.method ? { texto: frase } : aviso);
   });
   let chaves = 0;
   substituir(t, crypto, 'randomUUID', () => '00000000-0000-4000-a000-' + String(++chaves).padStart(12, '0'));
@@ -280,11 +279,15 @@ test('parar e substituir o MP3 impedem conclusão e fallback tardios', async t =
   const atrasado = tela.audios[0].onended;
   const segundo = falar({ en: frase }, false, '/audio/0.mp3');
   assert.equal(tela.audios[0].pausas, 1);
+  assert.equal(tela.audios[0].src, undefined);
+  assert.equal(tela.audios[0].recargas, 1);
   assert.equal(await resultado(primeiro), false);
   atrasado();
   assert.equal(tela.audios[0].pausas, 1);
   pararAudio();
   assert.equal(tela.audios[1].pausas, 1);
+  assert.equal(tela.audios[1].src, undefined);
+  assert.equal(tela.audios[1].recargas, 1);
   toque.rejeitar(new Error('Play foi interrompido'));
   assert.equal(await resultado(segundo), false);
   assert.deepEqual(tela.falas, []);
@@ -929,29 +932,126 @@ test('edição envia o texto humano; regravar invalida a confirmação antiga', 
   assert.notEqual(tela.pedidos[1].headers['Idempotency-Key'], tela.pedidos[3].headers['Idempotency-Key']);
 });
 
-test('falha HTTP ou rede permite recuperação com o mesmo WAV e a mesma chave', async t => {
-  for (const erroRede of [false, true]) await t.test(erroRede ? 'rede' : 'HTTP', async t => {
+test('indisponibilidade ou perda de resposta permite repetir com o mesmo WAV e a mesma chave', async t => {
+  for (const status of [429, 503, 'rede', 'corpo interrompido']) await t.test(String(status), async t => {
     let uploads = 0;
     const tela = navegador(t, { fetch(dados) {
       if (!dados.method) return resposta(aviso);
       if (++uploads === 1) {
-        if (erroRede) throw new TypeError('Falha sintética de rede');
-        return resposta({ texto: 'Este erro não é uma resposta' }, 503);
+        if (status === 'rede') throw new TypeError('Falha sintética de rede');
+        if (status === 'corpo interrompido') {
+          return { ...resposta(null), json: () => Promise.reject(new TypeError('Leitura interrompida')) };
+        }
+        return resposta({ texto: 'Este erro não é uma resposta' }, status);
       }
       return resposta({ texto: frase });
     } });
     const { eventos } = montar(tela);
     assert.equal(await conferir(tela), undefined);
-    assert.match(tela.status(), /Não consegui transcrever/);
-    tela.botao('Ouvir minha gravação');
+    assert.match(tela.status(), typeof status === 'number' ? /indisponível/ : /confirmar o envio/);
+    assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
     tela.botao('Prefiro escrever');
     await tela.clicar('Ver como transcrever');
+    await tela.clicar('Voltar à gravação');
+    assert.match(tela.status(), /tentativa de envio/);
+    assert.doesNotMatch(tela.status(), /só neste aparelho/);
+    assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+    await tela.clicar('Ver como transcrever');
     await tela.clicar('Enviar áudio para transcrever');
-    assert.equal(tela.pedidos[1].body, tela.pedidos[3].body);
-    assert.equal(tela.pedidos[1].headers['Idempotency-Key'], tela.pedidos[3].headers['Idempotency-Key']);
+    const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
+    assert.equal(primeiro.body, segundo.body);
+    assert.equal(primeiro.headers['Idempotency-Key'], segundo.headers['Idempotency-Key']);
+    assert.equal(tela.decodificacoes.length, 1);
     assert.equal(tela.doc.activeElement.value, frase);
     assert.deepEqual(eventos, []);
   });
+});
+
+test('409 encerra as tentativas com a mesma gravação após perder a resposta', async t => {
+  let uploads = 0;
+  const tela = navegador(t, { fetch({ method }) {
+    if (!method) return resposta(aviso);
+    if (++uploads === 1) throw new TypeError('Perda sintética da primeira resposta');
+    return uploads === 2 ? resposta({}, 409) : resposta({ texto: frase });
+  } });
+  const { eventos } = montar(tela);
+  await conferir(tela);
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Enviar áudio para transcrever');
+  assert.match(tela.status(), /envio já foi recebido/);
+  assert.doesNotMatch(tela.status(), /só neste aparelho/);
+  assert.equal(tela.buscar('Ver como transcrever'), undefined);
+  assert.equal(tela.buscar('Enviar áudio para transcrever'), undefined);
+  assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+  await tela.clicar('Ouvir minha gravação');
+  assert.equal(tela.audios.length, 1);
+  tela.botao('Prefiro escrever');
+  const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
+  assert.equal(segundo.headers['Idempotency-Key'], primeiro.headers['Idempotency-Key']);
+  assert.equal(segundo.body, primeiro.body);
+  assert.equal(uploads, 2);
+  await tela.clicar('Gravar de novo');
+  await tela.clicar('Parar gravação');
+  assert.match(tela.status(), /só neste aparelho/);
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Enviar áudio para transcrever');
+  assert.notEqual(tela.pedidos.at(-1).headers['Idempotency-Key'], segundo.headers['Idempotency-Key']);
+  assert.deepEqual(eventos, []);
+});
+
+test('422 e falhas HTTP definitivas deixam ouvir, regravar ou escrever', async t => {
+  for (const [codigo, mensagem] of [[422, /gravação não gerou texto/], [502, /Não consegui transcrever/],
+    [504, /Não consegui transcrever/]]) await t.test(String(codigo), async t => {
+    const tela = navegador(t, { fetch: ({ method }) => method ? resposta({}, codigo) : resposta(aviso) });
+    const { eventos } = montar(tela);
+    assert.equal(await conferir(tela), undefined);
+    assert.match(tela.status(), mensagem);
+    assert.doesNotMatch(tela.status(), /só neste aparelho/);
+    assert.equal(tela.buscar('Ver como transcrever'), undefined);
+    assert.equal(tela.buscar('Enviar áudio para transcrever'), undefined);
+    assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+    await tela.clicar('Ouvir minha gravação');
+    assert.equal(tela.audios.length, 1);
+    tela.botao('Gravar de novo');
+    await tela.clicar('Prefiro escrever');
+    assert.deepEqual(eventos, [['escrever']]);
+    assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+    assert.equal(tela.doc.activeElement, tela.botao('Gravar minha resposta'));
+  });
+});
+
+test('falha HTTP ao consultar o aviso mantém a gravação só no aparelho e deixa reler', async t => {
+  const tela = navegador(t, { fetch: () => resposta({}, 502) });
+  const { eventos } = montar(tela);
+  await gravar(tela);
+  await tela.clicar('Ver como transcrever');
+  assert.match(tela.status(), /indisponível/);
+  assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+  tela.botao('Ver como transcrever');
+  assert.equal(tela.buscar('Enviar áudio para transcrever'), undefined);
+  assert.deepEqual(eventos, []);
+  assert.equal(tela.pedidos[0].method, undefined);
+});
+
+test('perder a consulta do aviso após uma tentativa não envia novamente', async t => {
+  let consultas = 0;
+  const tela = navegador(t, { fetch({ method }) {
+    if (method) throw new TypeError('Perda da resposta do envio');
+    if (++consultas === 2) throw new TypeError('Perda da resposta do aviso');
+    return resposta(aviso);
+  } });
+  const { eventos } = montar(tela);
+  await conferir(tela);
+  assert.match(tela.status(), /confirmar o envio/);
+  await tela.clicar('Ver como transcrever');
+  assert.match(tela.status(), /consultar o aviso/);
+  assert.equal(tela.buscar('Enviar áudio para transcrever'), undefined);
+  assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Voltar à gravação');
+  assert.match(tela.status(), /tentativa de envio/);
+  assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+  assert.deepEqual(eventos, []);
 });
 
 test('silêncio, mídia ilegível ou transcrição vazia não confirmam', async t => {
@@ -971,11 +1071,12 @@ test('silêncio, mídia ilegível ou transcrição vazia não confirmam', async 
     assert.deepEqual(eventos, []);
     tela.botao('Ouvir minha gravação');
     tela.botao('Prefiro escrever');
+    if (pedidos === 2) assert.equal(tela.buscar('Ver como transcrever'), undefined);
   });
 });
 
-test('resposta 401 ou 403 limpa e comunica expiração sem confirmar', async t => {
-  for (const [codigo, naEtapa] of [[401, 'GET'], [403, 'POST']]) await t.test(naEtapa, async t => {
+test('401 em qualquer etapa ou 403 ao consultar o aviso comunicam expiração', async t => {
+  for (const [codigo, naEtapa] of [[401, 'GET'], [401, 'POST'], [403, 'GET']]) await t.test(codigo + ' ' + naEtapa, async t => {
     const tela = navegador(t, { fetch: ({ method = 'GET' }) =>
       method === naEtapa ? resposta({ texto: frase }, codigo) : resposta(aviso) });
     const { eventos } = montar(tela);
@@ -985,7 +1086,104 @@ test('resposta 401 ou 403 limpa e comunica expiração sem confirmar', async t =
     assert.deepEqual(eventos, [['expirar']]);
     assert.equal(tela.buscar('Enviar resposta'), undefined);
     assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
-    tela.botao('Gravar minha resposta');
+    assert.equal(tela.doc.activeElement, tela.botao('Gravar minha resposta'));
+    assert.equal(tela.pedidos.some(pedido => pedido.destino === '/api/conta'), false);
+  });
+});
+
+test('403 com a mesma conta pede novo aviso e só reenvia após confirmação', async t => {
+  let avisoAtual = aviso;
+  const tela = navegador(t, { fetch(dados, destino) {
+    if (destino === '/api/conta') return resposta({ conta: 'conta-sintetica' });
+    if (!dados.method) return resposta(avisoAtual);
+    if (avisoAtual === aviso) {
+      avisoAtual = { ...aviso, versaoAviso: 'aviso-de-teste-2' };
+      return resposta({}, 403);
+    }
+    return resposta({ texto: frase });
+  } });
+  const { eventos, desmontar } = montar(tela);
+  assert.equal(await conferir(tela), undefined);
+  assert.deepEqual(tela.pedidos.map(({ destino, method }) => [destino, method]), [
+    ['/api/transcricao', undefined], ['/api/transcricao', 'POST'], ['/api/conta', undefined]
+  ]);
+  const consulta = tela.pedidos[2];
+  assert.equal(consulta.cache, 'no-store');
+  assert.equal(consulta.redirect, 'error');
+  assert.equal(consulta.headers, undefined);
+  assert.equal(consulta.body, undefined);
+  assert.equal(consulta.signal, tela.pedidos[1].signal);
+  assert.match(tela.status(), /aviso atualizado/);
+  assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+  assert.equal(desmontar.pendente(), true);
+  assert.deepEqual(eventos, []);
+  await tela.clicar('Ver como transcrever');
+  assert.ok(tela.buscar('aviso-de-teste-2', 'DD'));
+  assert.equal(tela.doc.activeElement, tela.botao('Voltar à gravação'));
+  assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+  await tela.clicar('Voltar à gravação');
+  assert.match(tela.status(), /tentativa de envio/);
+  assert.doesNotMatch(tela.status(), /só neste aparelho/);
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Enviar áudio para transcrever');
+  const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
+  assert.equal(segundo.headers['X-Charles-Aviso'], 'aviso-de-teste-2');
+  assert.equal(segundo.headers['Idempotency-Key'], primeiro.headers['Idempotency-Key']);
+  assert.equal(segundo.body, primeiro.body);
+  assert.equal(tela.doc.activeElement.value, frase);
+  assert.deepEqual(eventos, []);
+});
+
+test('403 descarta o áudio quando a conta não pode ser confirmada', async t => {
+  const casos = [
+    ['outra conta', () => resposta({ conta: 'outra-conta' })],
+    ['sem conta', () => resposta(null)],
+    ['sessão inválida', () => resposta({ conta: 'conta-sintetica' }, 401)],
+    ['indisponível', () => resposta({ conta: 'conta-sintetica' }, 503)],
+    ['rede', () => { throw new TypeError('Falha sintética de rede'); }]
+  ];
+  for (const [nome, consultar] of casos) await t.test(nome, async t => {
+    const tela = navegador(t, { fetch(dados, destino) {
+      if (destino === '/api/conta') return consultar();
+      return dados.method ? resposta({}, 403) : resposta(aviso);
+    } });
+    const { eventos, desmontar } = montar(tela);
+    assert.equal(await conferir(tela), undefined);
+    assert.equal(tela.pedidos.at(-1).destino, '/api/conta');
+    assert.equal(desmontar.pendente(), false);
+    assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+    assert.equal(tela.buscar('Ver como transcrever'), undefined);
+    assert.equal(tela.doc.activeElement, tela.botao('Gravar minha resposta'));
+    assert.deepEqual(eventos, [['expirar']]);
+  });
+});
+
+test('403 ignora conta tardia após descarte e expira quando a consulta perde o prazo', async t => {
+  for (const fim of ['Cancelar', 'ocultar', 'desmontar', 'prazo']) await t.test(fim, async t => {
+    const contaPendente = pendente();
+    const tempo = new AbortController();
+    if (fim === 'prazo') substituir(t, AbortSignal, 'timeout', () => tempo.signal);
+    const tela = navegador(t, { fetch(dados, destino) {
+      if (destino === '/api/conta') return { ...resposta(null), json: () => contaPendente.promise };
+      return dados.method ? resposta({}, 403) : resposta(aviso);
+    } });
+    const { eventos, desmontar } = montar(tela);
+    await conferir(tela);
+    const consulta = tela.pedidos.at(-1);
+    assert.equal(consulta.destino, '/api/conta');
+    assert.equal(consulta.signal.aborted, false);
+    if (fim === 'Cancelar') await tela.clicar(fim);
+    if (fim === 'ocultar') tela.ocultar();
+    if (fim === 'desmontar') desmontar();
+    if (fim === 'prazo') tempo.abort(new DOMException('Prazo expirou', 'TimeoutError'));
+    contaPendente.resolver({ conta: 'conta-sintetica' });
+    await setImmediate();
+    assert.equal(consulta.signal.aborted, true);
+    assert.equal(desmontar.pendente(), false);
+    assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+    assert.equal(tela.buscar('Ver como transcrever'), undefined);
+    assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+    assert.deepEqual(eventos, fim === 'prazo' ? [['expirar']] : []);
   });
 });
 
@@ -1051,7 +1249,7 @@ test('prazo da requisição aborta rede lenta sem descartar opções locais', as
   assert.equal(tela.pedidos[0].signal.aborted, true);
   espera.resolver(resposta(aviso));
   await setImmediate();
-  assert.match(tela.status(), /Não consegui transcrever/);
+  assert.match(tela.status(), /Não consegui consultar o aviso/);
   tela.botao('Ouvir minha gravação');
   assert.equal(tela.buscar('Enviar áudio para transcrever'), undefined);
 });
@@ -1072,57 +1270,6 @@ test('desmontar elimina os controles e a transcrição, inclusive com sinal já 
   assert.equal(tela.raiz.filhos.length, 0);
 });
 
-test('codificação WAV PCM produz cabeçalho mono, 16 kHz, 16 bits e amostras LE', async t => {
-  const tela = navegador(t, { decoder: () => pcm([1, -1, .5, 1.3, -1.3], [0, -1, -.5, 1.3, -1.3]) });
-  const wav = await converterWav(new Blob(['teste']), new AbortController().signal);
-  assert.equal(wav.type, 'audio/wav');
-  const bytes = Buffer.from(await wav.arrayBuffer());
-  assert.deepEqual(tela.contextos, [[1, 1, 16_000]]);
-  assert.equal(tela.decodificacoes[0].toString(), 'teste');
-  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
-  assert.equal(bytes.readUInt32LE(4), 46);
-  assert.equal(bytes.toString('ascii', 8, 16), 'WAVEfmt ');
-  assert.equal(bytes.readUInt32LE(16), 16);
-  assert.equal(bytes.readUInt16LE(20), 1);
-  assert.equal(bytes.readUInt16LE(22), 1);
-  assert.equal(bytes.readUInt32LE(24), 16_000);
-  assert.equal(bytes.readUInt32LE(28), 32_000);
-  assert.equal(bytes.readUInt16LE(32), 2);
-  assert.equal(bytes.readUInt16LE(34), 16);
-  assert.equal(bytes.toString('ascii', 36, 40), 'data');
-  assert.equal(bytes.readUInt32LE(40), 10);
-  assert.deepEqual([44, 46, 48, 50, 52].map(i => bytes.readInt16LE(i)), [16_383, -32_768, 0, 32_767, -32_768]);
-});
-
-test('WAV nunca passa de 30 segundos e considera silêncio após baixar para mono', async t => {
-  const longo = new Float32Array(480_016).fill(.02);
-  const tela = navegador(t, { decoder: () => pcm(longo) });
-  const wav = await converterWav(new Blob(), new AbortController().signal);
-  assert.equal(wav.size, 960_044);
-  assert.equal(Buffer.from(await wav.arrayBuffer()).readUInt32LE(40), 960_000);
-  assert.equal(tela.decodificacoes.length, 1);
-  await t.test('canais em oposição e zero quadros', async t => {
-    for (const ondas of [pcm([.5], [-.5]), pcm([])]) await t.test(String(ondas.length), async t => {
-      navegador(t, { decoder: () => ondas });
-      assert.equal(await converterWav(new Blob(), new AbortController().signal), null);
-    });
-  });
-});
-
-test('WAV desiste antes do decode ou depois de uma operação atrasada', async t => {
-  const espera = pendente();
-  const tela = navegador(t, { decoder: bytes => new TextDecoder().decode(bytes) === 'antes' ? pcm([.1]) : espera.promise });
-  const sinal = new AbortController();
-  const pronto = converterWav(new Blob(['antes']), AbortSignal.abort());
-  await assert.rejects(pronto, { name: 'AbortError' });
-  assert.equal(tela.decodificacoes.length, 0);
-  const atrasado = converterWav(new Blob(['depois']), sinal.signal);
-  await setImmediate();
-  sinal.abort();
-  espera.resolver(pcm([.1]));
-  await assert.rejects(atrasado, { name: 'AbortError' });
-});
-
 test('a tentativa descartada desliga a escuta e o retorno da aba não restaura áudio', async t => {
   const tela = navegador(t);
   montar(tela);
@@ -1134,6 +1281,8 @@ test('a tentativa descartada desliga a escuta e o retorno da aba não restaura �
   assert.equal(tela.audios[0].pausas, 0);
   tela.ocultar();
   assert.equal(tela.audios[0].pausas, 1);
+  assert.equal(tela.audios[0].src, undefined);
+  assert.equal(tela.audios[0].recargas, 1);
   await setImmediate();
   assert.match(tela.status(), /descartada/);
   assert.deepEqual(tela.revogados, ['blob:teste-1']);

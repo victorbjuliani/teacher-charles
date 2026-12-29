@@ -222,7 +222,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     ]);
   }
 
-  function local(mensagem = '') {
+  function local(mensagem = '', podeTranscrever = true) {
     let escuta;
     const ouvir = botao('Ouvir minha gravação', async controle => {
       if (escuta) return pararAudio();
@@ -239,10 +239,31 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       inicio();
       aoEnsaio();
     }, 'apoio')] : [];
-    mostrar(mensagem || 'A gravação está só neste aparelho.', [
+    const privacidade = chave ? 'Já houve uma tentativa de envio deste áudio.' : 'A gravação está só neste aparelho.';
+    const transcricao = podeTranscrever ? [botao('Ver como transcrever', () => transcrever(), 'apoio')] : [];
+    mostrar(mensagem || privacidade, [
       criar('h2', 'Quer se ouvir?'), ouvir, regravar(), descartar('Descartar'), ...ensaio,
-      criar('h3', 'Responder ao Charles'), botao('Ver como transcrever', () => transcrever(), 'apoio'), escrever()
+      criar('h3', 'Responder ao Charles'), ...transcricao, escrever()
     ]);
+  }
+
+  function expirar() {
+    inicio();
+    aoExpirar();
+  }
+
+  async function conferirConta(pedido, sinal) {
+    try {
+      const resposta = await fetch('/api/conta', { signal: pedido, cache: 'no-store', redirect: 'error' });
+      const dados = await resposta.json();
+      pedido.throwIfAborted();
+      if (resposta.ok && dados?.conta === conta) {
+        return local('Confira o aviso atualizado e confirme de novo para transcrever.');
+      }
+    } catch {
+      // Uma conta que não pôde ser conferida não autoriza novo envio.
+    }
+    if (!sinal.aborted) expirar();
   }
 
   async function transcrever(aviso) {
@@ -267,19 +288,29 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       }
       const resposta = await fetch('/api/transcricao', opcoes);
       pedido.throwIfAborted();
-      if ([401, 403].includes(resposta.status)) {
-        inicio();
-        return aoExpirar();
+      if (aviso && resposta.status === 403) return conferirConta(pedido, sinal);
+      if ([401, 403].includes(resposta.status)) return expirar();
+      if (!resposta.ok) {
+        if (!aviso || [429, 503].includes(resposta.status)) {
+          return local('A transcrição está indisponível agora. Você pode tentar mais tarde ou escrever.');
+        }
+        const mensagem = {
+          409: 'Este envio já foi recebido.',
+          422: 'A gravação não gerou texto.'
+        }[resposta.status] ?? 'Não consegui transcrever esta gravação.';
+        return local(`${mensagem} Você pode regravar ou escrever.`, false);
       }
-      if (!resposta.ok) throw new Error('Transcrição indisponível');
       const dados = await resposta.json();
       pedido.throwIfAborted();
       if (!aviso) return mostrarAviso(dados);
-      if (!textoValido(dados?.texto)) return local('Não apareceu texto na transcrição. Você pode regravar ou escrever.');
+      if (!textoValido(dados?.texto)) return local('Não apareceu texto na transcrição. Você pode regravar ou escrever.', false);
       gravacao = wav = null;
       conferir(dados.texto.trim());
     } catch {
-      if (!sinal.aborted) local('Não consegui transcrever agora. Você pode tentar de novo, regravar ou escrever.');
+      if (sinal.aborted) return;
+      if (!aviso) return local('Não consegui consultar o aviso. Você pode tentar de novo ou escrever.');
+      local(chave ? 'Não consegui confirmar o envio. Você pode tentar de novo com a mesma gravação.'
+        : 'Não consegui transcrever agora. Você pode tentar de novo, regravar ou escrever.');
     }
   }
 
