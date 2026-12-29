@@ -407,7 +407,7 @@ test('pedido de repetição, alternativa e paráfrase não reconhecida ficam na 
   await tela.texto('Please could you move me to somewhere less busy?');
   assert.match(tela.visivel, /Não consegui reconhecer essa resposta\..*Peça um lugar no corredor\./);
   assert.equal(tela.no('textarea').value, 'Please could you move me to somewhere less busy?');
-  assert.equal(tela.no('p', cena.tarefas.abertura), undefined);
+  assert.ok(!tela.no('p', cena.tarefas.abertura));
   await tela.texto('Could you say that again?');
   tela.audios.at(-1).resolve(true);
   await setImmediate();
@@ -432,7 +432,7 @@ test('ensaiar depois de uma resposta não reconhecida volta a mostrar a instruç
   const tela = fixture();
   await abrir(tela);
   await tela.texto('Please could you move me to somewhere less busy?');
-  assert.equal(tela.no('p', cena.tarefas.abertura), undefined);
+  assert.ok(!tela.no('p', cena.tarefas.abertura));
   tela.clique('Gravar minha resposta');
   tela.vozes.at(-1).opcoes.aoEnsaio();
   assert.ok(tela.no('p', cena.tarefas.abertura));
@@ -1031,7 +1031,7 @@ test('hotel esclarece a confirmação e o cartão de encerramento mantém o hor�
   const instrucao = 'Confirme que horas você vai voltar e o que vai buscar.';
   const nota = tela.no('p', `Não consegui reconhecer essa resposta. Tente de novo. ${instrucao}`);
   assert.equal(nota.getAttribute('role'), 'status');
-  assert.equal(tela.no('p', instrucao), undefined);
+  assert.ok(!tela.no('p', instrucao));
   assert.equal(tela.no('textarea').value, resposta);
   assert.ok(tela.no('button', 'Continuar sem avaliação'));
   tela.clique('Gravar minha resposta');
