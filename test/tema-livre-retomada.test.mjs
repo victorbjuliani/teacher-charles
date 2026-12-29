@@ -44,6 +44,34 @@ test('a expressão inteira conta quando é ambígua ou contém uma recusa', () =
   }
 });
 
+test('uma pergunta independente continua valendo ao lado de uma tradução', () => {
+  for (const [traducao, pergunta, esperado] of [
+    ['How do I say “good morning”?', 'Where is the train station?', 'transporte'],
+    ['How do I say "I have a hotel reservation"?', 'Where can I shop?', undefined],
+    ['Como digo "bom dia"?', 'Onde fica a estação de trem?', 'transporte'],
+    ['Como digo “Tenho uma reserva no hotel”?', 'Onde ficam as lojas?', undefined],
+    ['Como digo “Good morning; how are you?”?', 'Which platform do I use?', 'transporte'],
+    ['How do I say “Tenho uma reserva no hotel”?', 'Preciso achar uma loja.', undefined]
+  ]) {
+    for (const pedido of [traducao + ' ' + pergunta, pergunta + ' ' + traducao]) {
+      assert.equal(habilidade(pedido), esperado, pedido);
+    }
+  }
+});
+
+test('a intenção fora da tradução distingue pedidos, recusas e menções incidentais', () => {
+  for (const [pedido, esperado] of [
+    ['How do I say “good morning”; where is the train station?', 'transporte'],
+    ['Como digo “Tenho uma reserva no hotel”; mas onde fica a estação de trem?', undefined],
+    ['At the airport, how do I say “good morning”? I do not want to practice shopping.', undefined],
+    ['O trem já chegou. Como se diz “boa sorte” no hotel?', undefined],
+    ['Não quero praticar compras. O trem está parado.', undefined],
+    ['O trem está parado.', 'transporte']
+  ]) {
+    assert.equal(habilidade(pedido), esperado, pedido);
+  }
+});
+
 test('um marcador literal não torna afirmativo um pedido de tradução recusado', () => {
   const pedido = 'Não quero saber como digo “I have a hotel reservation.”; preciso saber do trem.\u00000\u0000';
   assert.equal(habilidade(pedido), 'transporte');
@@ -102,6 +130,34 @@ test('uma informação nova depois da cortesia encerra o vínculo da ação ante
   ]) {
     const obtido = resumir([charles(acao), aluna(resposta), charles(perda)]);
     assert.ok(obtido.includes(perda), obtido);
+    assert.ok(!obtido.includes('Charles: “' + acao + '”'), obtido);
+  }
+});
+
+test('a recusa depois do agradecimento tem prioridade quando o contexto ocupa espaço', () => {
+  for (const [cedo, primeiro, resposta, depois, tamanho] of [
+    [acordo, acao, "Thanks for checking because I can't bring my passport.", perda, 185],
+    ['Confirmo domingo.', 'Traga o passaporte.', 'Obrigada pela orientação porque não posso levar o passaporte.',
+      'Caso contrário, liberaremos o quarto.', 178],
+    [acordo, acao, 'Thank you for checking because I can’t bring my passport.', perda, 181],
+    [acordo, acao, 'Obrigada por conferir because I cannot bring my passport.', perda, 181]
+  ]) {
+    const base = 'Quero trocar de quarto e falar com a recepção. '.repeat(5).slice(0, tamanho - 1) + 'x';
+    const obtido = resumir([charles(cedo + ' ' + primeiro), aluna(resposta), charles(depois)], base);
+    assert.ok(obtido.includes(base), obtido);
+    assert.ok(obtido.includes(resposta), obtido);
+    assert.ok(obtido.includes('Agora: “' + atual + '”'), obtido);
+    assert.ok(obtido.length <= 400, obtido);
+  }
+});
+
+test('o agradecimento com uma correção não prolonga a exigência anterior', () => {
+  for (const correcao of [
+    'Thanks for checking because I meant Monday.',
+    'Obrigada por conferir porque quis dizer segunda.'
+  ]) {
+    const obtido = resumir([charles(acao), aluna(correcao), charles(perda)]);
+    assert.ok(obtido.includes(correcao), obtido);
     assert.ok(!obtido.includes('Charles: “' + acao + '”'), obtido);
   }
 });

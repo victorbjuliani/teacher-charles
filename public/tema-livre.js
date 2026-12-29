@@ -76,11 +76,15 @@ function identificar(texto) {
   });
   const oracoes = dividirOracoes(externo);
   const afirmativas = oracoes.filter(aceitaAssunto);
-  const pedidosDeTraducao = afirmativas.flatMap(oracao =>
-    Array.from(oracao.matchAll(marcadorDeCitacao), ([, indice]) => citacoes[indice]));
-  const pedidos = pedidosDeTraducao.length
-    ? pedidosDeTraducao.flatMap(citacao => citacao.split(fimDeTrechoCitado).flatMap(dividirOracoes).filter(aceitaAssunto))
-    : afirmativas.filter(oracao => afirmativas.length === oracoes.length || intencaoAfirmativa.test(oracao));
+  const aceitaMencaoAvulsa = afirmativas.length === oracoes.length && citacoes.length === 0;
+  const pedidos = afirmativas.flatMap(oracao => {
+    const traducoes = [...oracao.matchAll(marcadorDeCitacao)];
+    if (traducoes.length) {
+      return traducoes.flatMap(([, indice]) => citacoes[indice].split(fimDeTrechoCitado)
+        .flatMap(dividirOracoes).filter(aceitaAssunto));
+    }
+    return aceitaMencaoAvulsa || intencaoAfirmativa.test(oracao) ? [oracao] : [];
+  });
   const menciona = expressoes => pedidos.some(pedido => expressoes.some(expressao => expressao.test(pedido)));
   const opcoes = Object.keys(assuntos).filter(id => menciona(assuntos[id]));
   if (opcoes.length === 1) return opcoes[0];
@@ -205,7 +209,8 @@ function separarFala(papel, partes) {
 
 function apenasAgradece(texto) {
   const frase = normalizar(texto);
-  return cortesia.test(frase) && !limiteDeOracao.test(frase) && !novoAssuntoAposCortesia.test(frase);
+  return cortesia.test(frase) && !revisaAcordo(frase) &&
+    !limiteDeOracao.test(frase) && !novoAssuntoAposCortesia.test(frase);
 }
 
 function transcrever(turnos) {
