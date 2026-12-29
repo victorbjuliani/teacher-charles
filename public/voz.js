@@ -1,0 +1,379 @@
+import { converterWav, maxMs } from './wav.js';
+
+const lenta = 0.78;
+const avisos = [
+  ['Processador', 'processador'], ['Finalidade', 'finalidade'],
+  ['Retenção', 'retencao'], ['Versão do aviso', 'versaoAviso']
+];
+const textoValido = texto => typeof texto === 'string' && texto.trim().length > 0;
+let som;
+
+export function pararAudio() {
+  som?.abort();
+}
+
+function novoSom() {
+  pararAudio();
+  som = new AbortController();
+  return som.signal;
+}
+
+function reproduzir(arquivo, ritmo, signal) {
+  return new Promise(resolve => {
+    const audio = new Audio(arquivo);
+    const parar = () => terminar(false);
+    function terminar(concluiu) {
+      if (!audio.onended) return;
+      signal.removeEventListener('abort', parar);
+      audio.onended = audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      resolve(concluiu);
+    }
+    signal.addEventListener('abort', parar, { once: true });
+    audio.onended = () => terminar(true);
+    audio.onerror = parar;
+    audio.playbackRate = ritmo;
+    audio.preservesPitch = true;
+    try {
+      audio.play().catch(parar);
+    } catch {
+      parar();
+    }
+  }).catch(() => false);
+}
+
+export async function falar({ en }, lento = false, arquivo = '') {
+  const signal = novoSom();
+  const ritmo = lento ? lenta : 1;
+  const mp3 = /^\/audio\/(?:cenas\/[a-z0-9-]+|\d+)\.mp3$/.test(arquivo);
+  if (mp3 && await reproduzir(arquivo, ritmo, signal)) return true;
+  const sintetizador = globalThis.speechSynthesis;
+  if (signal.aborted || !textoValido(en) || !sintetizador || !globalThis.SpeechSynthesisUtterance) return false;
+  return new Promise(resolve => {
+    let fala;
+    const prazo = setTimeout(() => terminar(false), 1_200);
+    function concluirEspera() {
+      clearTimeout(prazo);
+      sintetizador.removeEventListener('voiceschanged', tentar);
+    }
+    function parar() {
+      terminar(false);
+      if (fala) sintetizador.cancel();
+    }
+    function terminar(concluiu) {
+      concluirEspera();
+      if (fala) fala.onend = fala.onerror = null;
+      signal.removeEventListener('abort', parar);
+      resolve(concluiu);
+    }
+    function tentar() {
+      try {
+        const voz = sintetizador.getVoices().find(voz => voz.localService === true && /^en(?:-|$)/i.test(voz.lang));
+        if (!voz) return;
+        concluirEspera();
+        fala = new SpeechSynthesisUtterance(en);
+        Object.assign(fala, {
+          lang: voz.lang, voice: voz, rate: ritmo,
+          onend: () => terminar(true), onerror: () => terminar(false)
+        });
+        sintetizador.speak(fala);
+      } catch {
+        terminar(false);
+      }
+    }
+    signal.addEventListener('abort', parar, { once: true });
+    // As vozes podem ficar disponíveis enquanto o evento é registrado.
+    sintetizador.addEventListener('voiceschanged', tentar);
+    tentar();
+  });
+}
+
+export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, aoEnsaio, aoExpirar,
+  rotulo = 'Gravar minha resposta', avisoTexto = '', copiarTexto = false }) {
+  const doc = container.ownerDocument;
+  const vida = new AbortController();
+  let vez, gravacao, wav, chave;
+
+  const criar = (tipo, texto = '') => Object.assign(doc.createElement(tipo), { textContent: texto });
+  const painel = criar('section');
+  painel.className = 'voz';
+  const status = criar('p');
+  status.setAttribute('role', 'status');
+  const corpo = criar('div');
+  painel.append(status, corpo);
+  container.append(painel);
+
+  function botao(texto, acao, classe = 'simples') {
+    const controle = criar('button', texto);
+    controle.type = 'button';
+    controle.className = classe;
+    controle.onclick = () => {
+      if (container.contains(controle)) acao(controle);
+    };
+    return controle;
+  }
+
+  function mostrar(mensagem, elementos, foco = elementos.find(el => el.tagName === 'BUTTON')) {
+    corpo.replaceChildren(...elementos);
+    status.textContent = mensagem;
+    foco?.focus();
+  }
+
+  function limpar() {
+    if (vez) pararAudio();
+    vez?.abort();
+    vez = gravacao = wav = chave = null;
+  }
+  function inicio(mensagem = '', focar = true, extras = []) {
+    limpar();
+    const gravar = botao(rotulo, iniciar, 'principal');
+    const alternativas = mensagem ? [gravar, ...extras, escrever()] : [gravar];
+    mostrar(mensagem, alternativas, focar ? gravar : null);
+  }
+
+  const descartar = (rotulo = 'Descartar e voltar') => botao(rotulo, () => inicio());
+  const escrever = (rotulo = 'Prefiro escrever') => botao(rotulo, () => {
+    inicio();
+    aoEscrever();
+  }, 'apoio');
+  const regravar = () => botao('Gravar de novo', iniciar, 'apoio');
+
+  async function iniciar() {
+    limpar();
+    pararAudio();
+    if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) {
+      return inicio('Este navegador não permite gravar. Você pode escrever.');
+    }
+    vez = new AbortController();
+    const sinal = vez.signal;
+    mostrar('Aguardando acesso ao microfone…', [descartar('Cancelar'), escrever()]);
+    try {
+      const fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const trilhas = fluxo.getTracks();
+      const desligar = () => trilhas.splice(0).forEach(trilha => trilha.stop());
+      if (sinal.aborted) return desligar();
+      sinal.addEventListener('abort', desligar, { once: true });
+      capturar(fluxo, desligar, sinal);
+    } catch (erro) {
+      if (sinal.aborted) return;
+      if (['NotAllowedError', 'SecurityError'].includes(erro?.name)) {
+        const instrucoes = criar('details');
+        instrucoes.append(criar('summary', 'Ver instruções'), criar('p',
+          'Abra as permissões deste site no navegador, permita o microfone e tente gravar de novo.'));
+        inicio('O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.', true, [instrucoes]);
+      } else inicio('Não consegui gravar. Confira o microfone e tente de novo.');
+    }
+  }
+
+  function capturar(fluxo, desligar, sinal) {
+    const mimeType = ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4']
+      .find(tipo => MediaRecorder.isTypeSupported?.(tipo));
+    const gravador = new MediaRecorder(fluxo, { mimeType });
+    const partes = [];
+    let limite;
+
+    function limparCaptura() {
+      clearTimeout(limite);
+      gravador.ondataavailable = gravador.onstop = gravador.onerror = null;
+      sinal.removeEventListener('abort', cancelar);
+      desligar();
+    }
+    function cancelar() {
+      limparCaptura();
+      partes.length = 0;
+      try {
+        if (gravador.state !== 'inactive') gravador.stop();
+      } catch { /* As trilhas já foram desligadas. */ }
+    }
+
+    const falhar = () => inicio('A gravação foi interrompida. Tente gravar de novo.');
+    function parar() {
+      clearTimeout(limite);
+      mostrar('Preparando a gravação…', [descartar('Cancelar'), escrever()]);
+      try {
+        if (gravador.state !== 'inactive') gravador.stop();
+      } catch {
+        falhar();
+      } finally {
+        desligar();
+      }
+    }
+
+    sinal.addEventListener('abort', cancelar, { once: true });
+    gravador.ondataavailable = ({ data }) => {
+      if (data.size) partes.push(data);
+    };
+    gravador.onerror = falhar;
+    gravador.onstop = () => {
+      limparCaptura();
+      if (!partes.length) return inicio('A gravação ficou vazia. Tente falar por alguns segundos.');
+      gravacao = new Blob(partes, { type: gravador.mimeType || partes[0].type });
+      local();
+    };
+    gravador.start();
+    limite = setTimeout(parar, maxMs);
+    mostrar('Gravando no aparelho', [
+      botao('Parar gravação', parar, 'principal voz-parar'),
+      descartar('Descartar gravação'),
+      criar('p', 'Você pode se ouvir depois de parar. Ao sair desta tela ou ocultar a página, a gravação será descartada.'),
+      escrever('Parar e escrever')
+    ]);
+  }
+
+  function local(mensagem = '', podeTranscrever = true) {
+    let escuta;
+    const ouvir = botao('Ouvir minha gravação', async controle => {
+      if (escuta) return pararAudio();
+      escuta = novoSom();
+      const url = URL.createObjectURL(gravacao);
+      controle.textContent = 'Parar de ouvir';
+      const terminou = await reproduzir(url, 1, escuta);
+      URL.revokeObjectURL(url);
+      if (!escuta.aborted && !terminou) status.textContent = 'Não consegui tocar a gravação. Você pode tentar de novo.';
+      escuta = null;
+      controle.textContent = 'Ouvir minha gravação';
+    }, 'principal');
+    const ensaio = aoEnsaio ? [botao('Concluir ensaio local', () => {
+      inicio();
+      aoEnsaio();
+    }, 'apoio')] : [];
+    const privacidade = chave ? 'Já houve uma tentativa de envio deste áudio.' : 'A gravação está só neste aparelho.';
+    const transcricao = podeTranscrever ? [botao('Ver como transcrever', () => transcrever(), 'apoio')] : [];
+    mostrar(mensagem || privacidade, [
+      criar('h2', 'Quer se ouvir?'), ouvir, regravar(), descartar('Descartar'), ...ensaio,
+      criar('h3', 'Responder ao Charles'), ...transcricao, escrever()
+    ]);
+  }
+
+  function expirar() {
+    inicio();
+    aoExpirar();
+  }
+
+  async function conferirConta(pedido, sinal) {
+    try {
+      const resposta = await fetch('/api/conta', { signal: pedido, cache: 'no-store', redirect: 'error' });
+      const dados = await resposta.json();
+      pedido.throwIfAborted();
+      if (resposta.ok && dados?.conta === conta) {
+        return local('Confira o aviso atualizado e confirme de novo para transcrever.');
+      }
+    } catch {
+      // Uma conta que não pôde ser conferida não autoriza novo envio.
+    }
+    if (!sinal.aborted) expirar();
+  }
+
+  async function transcrever(aviso) {
+    pararAudio();
+    const sinal = vez.signal;
+    const pedido = AbortSignal.any([sinal, AbortSignal.timeout(maxMs)]);
+    mostrar(aviso ? 'Transcrevendo…' : 'Consultando o aviso de transcrição…', [descartar('Cancelar'), escrever()]);
+    try {
+      const opcoes = { signal: pedido, cache: 'no-store', redirect: 'error' };
+      if (aviso) {
+        const convertido = wav ?? await converterWav(gravacao, pedido);
+        pedido.throwIfAborted();
+        wav = convertido;
+        if (!wav) return local('O áudio ficou muito baixo. Tente falar mais perto do microfone.');
+        chave ??= crypto.randomUUID();
+        opcoes.method = 'POST';
+        opcoes.headers = {
+          'Content-Type': 'audio/wav', 'Idempotency-Key': chave,
+          'X-Charles-Conta': conta, 'X-Charles-Aviso': aviso.versaoAviso
+        };
+        opcoes.body = wav;
+      }
+      const resposta = await fetch('/api/transcricao', opcoes);
+      pedido.throwIfAborted();
+      if (aviso && resposta.status === 403) return conferirConta(pedido, sinal);
+      if ([401, 403].includes(resposta.status)) return expirar();
+      if (!resposta.ok) {
+        if (!aviso || [429, 503].includes(resposta.status)) {
+          return local('A transcrição está indisponível agora. Você pode tentar mais tarde ou escrever.');
+        }
+        const mensagem = {
+          409: 'Este envio já foi recebido.',
+          422: 'A gravação não gerou texto.'
+        }[resposta.status] ?? 'Não consegui transcrever esta gravação.';
+        return local(`${mensagem} Você pode regravar ou escrever.`, false);
+      }
+      const dados = await resposta.json();
+      pedido.throwIfAborted();
+      if (!aviso) return mostrarAviso(dados);
+      if (!textoValido(dados?.texto)) return local('Não apareceu texto na transcrição. Você pode regravar ou escrever.', false);
+      gravacao = wav = null;
+      conferir(dados.texto.trim());
+    } catch {
+      if (sinal.aborted) return;
+      if (!aviso) return local('Não consegui consultar o aviso. Você pode tentar de novo ou escrever.');
+      local(chave ? 'Não consegui confirmar o envio. Você pode tentar de novo com a mesma gravação.'
+        : 'Não consegui transcrever agora. Você pode tentar de novo, regravar ou escrever.');
+    }
+  }
+
+  function mostrarAviso(aviso) {
+    if (!textoValido(conta) || aviso?.ativo !== true || aviso.maxMs !== maxMs ||
+        !avisos.every(([, campo]) => textoValido(aviso[campo]))) {
+      return local('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
+    }
+    const detalhes = criar('dl');
+    for (const [rotulo, campo] of avisos) {
+      detalhes.append(criar('dt', rotulo), criar('dd', aviso[campo]));
+    }
+    const cancelar = botao('Voltar à gravação', () => local());
+    mostrar('Confira como o áudio será usado antes de enviar.', [
+      detalhes, botao('Enviar áudio para transcrever', () => transcrever(aviso), 'principal'),
+      cancelar, descartar(), escrever()
+    ], cancelar);
+  }
+
+  function conferir(texto) {
+    const resposta = Object.assign(criar('textarea'), { value: texto, readOnly: true });
+    const campo = criar('label', copiarTexto ? 'Sua transcrição' : 'Sua resposta');
+    campo.append(resposta);
+    let editada = false;
+    const editar = botao('Editar texto', controle => {
+      resposta.readOnly = false;
+      controle.remove();
+      resposta.focus();
+    }, 'apoio');
+    const confirmar = botao(copiarTexto ? 'Usar este texto' : 'Enviar resposta', () => {
+      const frase = resposta.value.trim();
+      if (!frase) return;
+      inicio();
+      aoConfirmar(frase, editada ? 'editada' : 'fala');
+    }, 'principal');
+    resposta.oninput = () => {
+      editada = true;
+      confirmar.disabled = !resposta.value.trim();
+    };
+    const aviso = avisoTexto ? [criar('p', avisoTexto)] : [];
+    mostrar('Confira o texto antes de responder ao Charles.', [
+      criar('h2', 'Foi isso que você disse?'), campo, editar, regravar(),
+      ...aviso, confirmar, descartar(), escrever()
+    ], resposta);
+  }
+
+  function desmontar() {
+    if (vida.signal.aborted) return;
+    vida.abort();
+    corpo.replaceChildren();
+    painel.remove();
+    limpar();
+  }
+  const aoOcultar = () => {
+    if (vez) inicio('A gravação foi descartada ao ocultar a página.', false);
+  };
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden) aoOcultar();
+  }, { signal: vida.signal });
+  doc.defaultView.addEventListener('pagehide', aoOcultar, { signal: vida.signal });
+  signal?.addEventListener('abort', desmontar, { signal: vida.signal });
+  inicio('', false);
+  if (signal?.aborted) desmontar();
+  desmontar.pendente = () => Boolean(vez);
+  return desmontar;
+}
