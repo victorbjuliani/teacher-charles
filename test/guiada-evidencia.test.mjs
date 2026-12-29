@@ -79,6 +79,7 @@ test('devagar, repetição pedida, repetição tocada e som interrompido dão es
   assert.equal(acao(jaRepetiu, 'repetir').ouviu, 3);
   assert.equal(acao(marcar(primeira), 'repetir').ouviu, 1);
   const pediu = acao(primeira, 'repetir');
+  assert.equal(pediu.audio, primeira.audio);
   assert.equal(pediu.estrategia, true);
   assert.equal(marcar(pediu).escuta, 'repetida');
   const encerrou = acao(primeira, 'encerrar', { quando: agora });
@@ -146,7 +147,7 @@ test('gabarito e exemplo fecham a escolha antes de responder, inclusive depois d
   assert.equal(falar(falar(apoiadoNaVirada)).resultado.apoio, true);
 });
 
-test('falha permite desfecho por escrito sem alterar agendas, e nova audição recupera escuta repetida', () => {
+test('falha permite desfecho por escrito sem alterar agendas e preserva o gabarito', () => {
   const falhou = fecharSom(som(abrir(), 1), 1, 'falha');
   assert.equal(falhou.audio.situacao, 'falha');
   assert.equal(falhou.escuta, 'falha');
@@ -176,15 +177,99 @@ test('falha permite desfecho por escrito sem alterar agendas, e nova audição r
   const posterior = registrarGuiada(antes, estado);
   const { escuta, interacao, autonomia } = resumo(antes);
   assert.deepEqual(resumo(posterior), { ...resumo(posterior), escuta, interacao, autonomia, total: 2 });
-  const novoSom = fecharSom(som(falhou, 2), 2);
-  assert.equal(novoSom.escuta, 'pendente');
-  assert.equal(marcar(novoSom).escuta, 'repetida');
-  const primeiroSom = fecharSom(som(abrir(), 1), 1);
-  assert.equal(marcar(fecharSom(som(primeiroSom, 2), 2, 'falha')).escuta, 'repetida');
   const comGabarito = acao(falhou, 'gabarito');
   assert.equal(comGabarito.escuta, 'falha');
   const recarregou = abrir(salvarPendenciaGuiada({}, comGabarito, agora));
   assert.equal(acao(recarregou, 'texto'), recarregou);
+});
+
+for (const [nome, desfechos] of [
+  ['uma falha antes', ['falha', 'completo']],
+  ['falhas em sequência antes', ['falha', 'falha', 'completo']],
+  ['uma falha depois', ['completo', 'falha']],
+  ['falhas antes e depois', ['falha', 'completo', 'falha']]
+]) {
+  test(nome + ' de ouvir uma vez preserva o resultado e as datas de revisão', () => {
+    const ouviu = desfechos.reduce((estado, resultado, token) =>
+      fecharSom(som(estado, token), token, resultado), abrir());
+    const final = finalizar(marcar(ouviu));
+    const semFalhas = finalizar(marcar(fecharSom(som(abrir(), 0), 0)));
+    const dados = registrarGuiada({}, final);
+    const resumo = resumir(dados, [cena], cena.habilidade, agora);
+    const revisaoEmTresDias = new Date(2026, 11, 31).getTime();
+    assert.deepEqual([resumo.escuta, resumo.interacao, resumo.autonomia], [revisaoEmTresDias, revisaoEmTresDias, false]);
+    assert.deepEqual(dados, registrarGuiada({}, semFalhas));
+    assert.equal(ouviu.ouviu, 1);
+    assert.equal(final.resultado.escuta, 'primeira');
+  });
+}
+
+for (const [momento, preparar, etapa, escuta] of [
+  ['na abertura após acerto', marcar, 'abertura', 'primeira'],
+  ['na abertura após gabarito', ouviu => acao(ouviu, 'gabarito'), 'abertura', 'praticar'],
+  ['na virada', ouviu => falar(marcar(ouviu)), 'virada', 'primeira'],
+  ['na confirmação', ouviu => falar(falar(marcar(ouviu))), 'confirmacao', 'primeira']
+]) {
+  test(`falha ${momento} conserva a contagem na pendência`, () => {
+    const ouviu = fecharSom(som(abrir(), 1), 1);
+    const falhou = fecharSom(som(preparar(ouviu), 2), 2, 'falha');
+    assert.equal(falhou.audio.situacao, 'falha');
+    const pendencia = salvarPendenciaGuiada({}, falhou, agora).pendentes[cena.id];
+    assert.equal(pendencia.etapa, etapa);
+    assert.equal(pendencia.escuta, escuta);
+    assert.equal(pendencia.ouviu, 1);
+  });
+}
+
+test('a pausa após falha retém a indisponibilidade sem contar a tentativa na mesma versão', () => {
+  const falhou = fecharSom(som(abrir(), 1), 1, 'falha');
+  const dados = salvarPendenciaGuiada({}, falhou, agora);
+  const retomou = abrir(dados);
+  assert.equal(marcar(retomou), retomou);
+  assert.equal(retomou.escuta, 'falha');
+  assert.equal(retomou.ouviu, 0);
+  const novaTentativa = som(retomou, 2);
+  assert.equal(fecharSom(novaTentativa, 1), novaTentativa);
+  assert.equal(marcar(novaTentativa), novaTentativa);
+  const ouviu = fecharSom(novaTentativa, 2);
+  assert.equal(fecharSom(ouviu, 2, 'falha'), ouviu);
+  assert.equal(marcar(ouviu).escuta, 'primeira');
+  assert.equal(abrir(dados, { ...cena, versao: 2 }).escuta, 'pendente');
+});
+
+test('falha não apaga pedidos de repetição feitos antes ou durante a reprodução', () => {
+  for (const estado of [
+    som(acao(abrir(), 'repetir'), 1),
+    acao(som(abrir(), 1), 'repetir')
+  ]) {
+    const falhou = fecharSom(estado, 1, 'falha');
+    assert.equal(falhou.estrategia, true);
+    assert.equal(falhou.ouviu, 2);
+    assert.equal(marcar(falhou), falhou);
+    const ouviu = fecharSom(som(falhou, 2), 2);
+    assert.equal(marcar(ouviu).escuta, 'repetida');
+  }
+});
+
+test('falha técnica só descarta a tentativa atual e preserva os limites da contagem', () => {
+  const maximo = Number.MAX_SAFE_INTEGER;
+  const dados = { pendentes: { [cena.id]: { ouviu: maximo } } };
+  const retomou = abrir(dados);
+  assert.equal(fecharSom(som(retomou, 1), 1).ouviu, maximo);
+  const falhou = fecharSom(acao(som(retomou, 1), 'repetir'), 1, 'falha');
+  assert.equal(falhou.ouviu, maximo);
+
+  const interrompeu = fecharSom(som(abrir(), 1), 1, 'interrompido');
+  const repetiu = fecharSom(som(interrompeu, 2), 2, 'falha');
+  assert.equal(repetiu.ouviu, 1);
+  assert.equal(marcar(repetiu), repetiu);
+  assert.equal(marcar(fecharSom(som(repetiu, 3), 3)).escuta, 'repetida');
+
+  const viu = acao(som(abrir(), 1), 'gabarito');
+  const falhaAposGabarito = fecharSom(viu, 1, 'falha');
+  assert.equal(falhaAposGabarito.ouviu, 0);
+  assert.equal(falhaAposGabarito.escuta, 'praticar');
+  assert.equal(marcar(falhaAposGabarito), falhaAposGabarito);
 });
 
 for (const pausar of [false, true]) {
