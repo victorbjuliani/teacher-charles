@@ -1605,3 +1605,105 @@ test('o modificador de dia pode vir depois de um artigo ou possessivo', () => {
     assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, 'avancar', fala);
   }
 });
+
+test('a pergunta e a recusa preservam o quarto como destino da mesma chave', () => {
+  for (const [anterior, esperado] of [
+    ["I can't pick up the keys for the luggage locker or my room.", 'esclarecer'],
+    ['Can I get keys for the luggage locker and my room?', 'esclarecer'],
+    ['Can I collect the key for my locker, and for the hotel room?', 'esclarecer'],
+    ['Can I get keys for the locker or rooms?', 'esclarecer'],
+    ['Can I get keys for the locker and a room?', 'esclarecer'],
+    ['Can I get keys for the locker and your room?', 'esclarecer'],
+    ['Can I get keys for the locker and our room?', 'esclarecer'],
+    ['Can I get keys for the locker and the room?', 'esclarecer'],
+    ['Can I get a key for the locker and my room and leave my bag here?', 'esclarecer'],
+    ['Can I get a key for the locker and my room or leave my bag here?', 'esclarecer'],
+    ['Can I get a key for the locker and my room at the end of the hall?', 'esclarecer'],
+    ['Can I get a key for the locker and my room in the hotel?', 'esclarecer'],
+    ['Can I get a key for the locker and my room on the top floor?', 'esclarecer'],
+    ['Can I get a key for the locker and my room with a balcony?', 'esclarecer'],
+    ['Can I get a key for the locker and my room please?', 'esclarecer'],
+    ['Can I get the key for the locker and my room, please?', 'esclarecer'],
+    ["I can't pick up the keys for the locker or my room!", 'esclarecer'],
+    ["I can't pick up the keys for the locker or my room;", 'esclarecer'],
+    ['Can I collect the keys for the luggage locker and the room locker?', 'avancar'],
+    ['Can I get the key for the luggage locker and the room attendant?', 'avancar'],
+    ['Can I get the key for the luggage locker and my room is ready?', 'avancar'],
+    ['Can I get the key for the luggage locker and the room key?', 'esclarecer'],
+    ['Can I get a key for the luggage locker and one for my room?', 'esclarecer'],
+    ['Can I get a key for the locker and ask how to reach my room?', 'avancar'],
+    ['Can I get the key for the luggage locker and leave my bag here?', 'avancar'],
+    ['Can I get a key for the suitcase locker?', 'avancar']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('uma segunda chave para o mesmo armário pertence ao pedido paralelo', () => {
+  for (const [anterior, esperado] of [
+    ['Can I get the key for the luggage locker and a spare key for the same locker?', 'avancar'],
+    ['Can I collect a key for my locker and a key for the same luggage locker?', 'avancar'],
+    ['Can I get a key for my locker and a spare key for the same locker or my room?', 'esclarecer'],
+    ['Can I get the key for the luggage locker and a key for the other locker?', 'esclarecer'],
+    ['Can I get the key for the luggage locker and a spare key for it?', 'esclarecer'],
+    ['Can I get the key for the luggage locker and a spare key for my room?', 'esclarecer']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('o dia modifica o evento mesmo quando há adjetivos antes dele', () => {
+  for (const [anterior, esperado] of [
+    ["I'm busy planning my big Friday party right now.", 'avancar'],
+    ["I'm busy planning my Friday party right now.", 'avancar'],
+    ["I'm busy planning a big Friday party right now.", 'avancar'],
+    ["I'm busy planning a formal open-air Friday party right now.", 'avancar'],
+    ['We are busy organizing our big annual Thursday dinner at the moment.', 'avancar'],
+    ["I'm busy planning the big annual family Friday party now.", 'avancar'],
+    ["I'm busy planning my big Friday party.", 'esclarecer'],
+    ["I'm busy planning my big Friday morning right now.", 'esclarecer'],
+    ["I'm busy planning Friday's party right now.", 'esclarecer'],
+    ["I'm busy planning my big Friday party on Thursday right now.", 'esclarecer'],
+    ["I'm busy planning my big Friday party and working Friday morning right now.", 'esclarecer'],
+    ["I'm busy planning my big Friday party and I'm taking a break right now.", 'esclarecer']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('o contexto temporal e a nova oração mantêm o dia ligado à ocupação', () => {
+  for (const atividade of [
+    'planning my party all day Friday with friends',
+    'planning my party every Friday with friends',
+    'planning my party this Friday with friends',
+    'planning my party next Friday with friends',
+    'planning my party last Friday with friends',
+    'planning my party early Friday with friends',
+    'planning my party late Friday with friends',
+    'planning my party on Friday with friends',
+    'working my shift at home Friday with friends',
+    'working my shift in town Friday with friends',
+    'planning my party for Thursday with friends',
+    'planning my party before Friday with friends',
+    'planning my party after Friday with friends',
+    'planning my party until Friday with friends',
+    'planning my party during Friday with friends',
+    'planning my party from Friday with friends',
+    'planning my party by Friday with friends',
+    'planning my party since Friday with friends',
+    'planning my party through Friday with friends',
+    'planning my party and working Friday with friends',
+    'planning my party but working Friday with friends',
+    'planning my party or working Friday with friends',
+    'planning my party if Friday works for you',
+    'planning my party unless Friday works for you',
+    'planning my party provided Friday works for you',
+    'planning my party when Friday comes around'
+  ]) {
+    const fala = `I'm busy ${atividade} right now. Actually, yes.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, 'esclarecer', fala);
+  }
+});
