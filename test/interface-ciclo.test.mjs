@@ -177,6 +177,7 @@ test('primeira leitura não monta antes do GET e permite recuperar a conta indis
   const inicio = f.ciclo.iniciar();
   await espera.pronto;
   assert.equal(f.atual, undefined);
+  assert.equal(f.ciclo.ajustarLetra(true), undefined);
   assert.equal(f.ciclo.ir('ajuda'), false);
   espera.liberar(semServico());
   await inicio;
@@ -439,7 +440,8 @@ test('Conta só remonta a prévia depois de confirmar a gravação recuperada e 
   f.respostas.push(efetuar => efetuar());
   const espera = suspender(f);
   const retry = f.ciclo.repetir();
-  await espera.pronto;
+  await Promise.race([espera.pronto, retry]);
+  assert.equal(f.chamadas.at(-1).method, 'GET');
   assert.equal(f.atual, velha);
   assert.equal(f.estado.liberada, false);
   assert.equal(f.estado.recuperando, true);
@@ -471,11 +473,21 @@ test('DELETE desmonta no início, oferece recuperação e volta à conta após o
   assert.equal(await excluir, false);
   assert.equal(f.estado.erro.repetivel, true);
   assert.match(f.estado.erro.mensagem, /exclusão/);
-  assert.equal(await f.ciclo.repetir(), true);
+  f.respostas.push(efetuar => efetuar());
+  const conferindo = suspender(f);
+  const repetir = f.ciclo.repetir();
+  await Promise.race([conferindo.pronto, repetir]);
+  assert.equal(f.chamadas.at(-1).method, 'GET');
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.atual, undefined);
+  conferindo.liberar();
+  assert.equal(await repetir, true);
   assert.equal(f.chamadas[2].body, f.chamadas[3].body);
   assert.equal(f.atual.nome, 'conta');
   assert.deepEqual(f.atual.dados, {});
   assert.equal(f.estado.aviso, 'Dados apagados da conta.');
+  f.ciclo.ir('inicio');
+  assert.equal(f.estado.aviso, '');
 });
 
 test('409 aborta contexto, descarta callbacks e remonta os dados confirmados de outra aba', { timeout: 2000 }, async t => {
@@ -535,6 +547,7 @@ test('401 inicial preserva o estado de sessão encerrada', async t => {
   await f.ciclo.iniciar();
   assert.equal(f.atual, undefined);
   assert.equal(f.estado.expirada, true);
+  assert.equal(f.publicacoes.length, 1);
   assert.equal(await f.ciclo.visibilidade(false), false);
   assert.equal(f.chamadas.length, 1);
 });
@@ -963,3 +976,174 @@ test('Tentar salvar não confunde o resultado com uma pausa diferente da mesma c
   assert.equal(f.ctx.confirmados.progresso, undefined);
   assert.equal(f.chamadas.length, chamadas);
 });
+
+test('trocar apenas o argumento da rota remonta a tela e descarta o rascunho anterior', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  assert.equal(f.ciclo.ir('livre', 'Primeiro tema'), true);
+  const anterior = f.atual;
+  assert.equal(f.ciclo.ir('livre', 'Segundo tema'), true);
+  assert.equal(anterior.ctx.signal.aborted, true);
+  assert.equal(f.atual.argumento, 'Segundo tema');
+  assert.notEqual(f.atual, anterior);
+});
+
+test('ocultar a aba antes de iniciar a recuperação adia a consulta', async t => {
+  const f = fixture(t);
+  f.respostas.push(semServico);
+  await f.ciclo.iniciar();
+  const recuperar = f.ciclo.repetir();
+  f.ciclo.visibilidade(true);
+  assert.equal(await recuperar, false);
+  assert.equal(f.chamadas.length, 1);
+  assert.equal(f.atual, undefined);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.atual.nome, 'inicio');
+});
+
+test('a expiração durante o retorno impede publicar o resultado de uma consulta já resolvida', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  const { ctx } = f.atual;
+  const conferir = f.sessao.conferir;
+  let conferencias = 0;
+  f.sessao.conferir = async () => {
+    conferencias++;
+    const resultado = await conferir();
+    assert.equal(resultado, true);
+    ctx.sessaoExpirada();
+    return resultado;
+  };
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(f.estado.expirada, true);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.atual, undefined);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(conferencias, 1);
+});
+
+test('ocultar após o ACK suspende a notificação e descarta o foco de um campo removido', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('livre');
+  const tela = f.atual;
+  const campoAntigo = tela.campo;
+  campoAntigo.focus();
+  let notificacoes = 0;
+  tela.ctx.aoConfirmarDados(() => { notificacoes++; });
+  f.aoExibir(() => {
+    f.aoExibir(undefined);
+    f.ciclo.visibilidade(true);
+    tela.campo = { value: 'rascunho' };
+    tela.titulo.focus();
+  });
+  assert.equal(await tela.ctx.salvar({ tema: 'Tema da conta' }), true);
+  await setImmediate();
+  assert.equal(notificacoes, 0);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.atual, tela);
+  assert.equal(f.atual.campo.value, 'rascunho');
+  assert.equal(f.documento.activeElement, tela.titulo);
+});
+
+test('Conta preserva a confirmação da escrita quando falha a consulta após o reenvio', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const anterior = f.atual;
+  f.respostas.push(semServico);
+  assert.equal(await anterior.ctx.salvar({ preferencias: { grande: true } }), false);
+  f.respostas.push(efetuar => efetuar(), semServico);
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.equal(f.atual, anterior);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.chamadas[1].body, f.chamadas[2].body);
+  assert.equal(f.chamadas[3].method, 'GET');
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.chamadas[4].method, 'GET');
+  assert.equal(f.atual.ctx.confirmados.preferencias.grande, true);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 1);
+});
+
+test('Conta passa pela revalidação se o primeiro reenvio confirma e o segundo falha', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const anterior = f.atual;
+  const espera = suspender(f);
+  const primeiro = anterior.ctx.salvar({ tema: 'Primeiro tema' });
+  await espera.pronto;
+  const segundo = anterior.ctx.salvar({ tema: 'Segundo tema' });
+  espera.liberar(semServico());
+  assert.deepEqual(await Promise.all([primeiro, segundo]), [false, false]);
+  f.respostas.push(efetuar => efetuar(), semServico);
+  assert.equal(await f.ciclo.repetir(), false);
+  assert.deepEqual(f.chamadas.map(chamada => chamada.method), ['GET', 'PUT', 'PUT', 'PUT', 'GET']);
+  assert.equal(f.chamadas[1].body, f.chamadas[2].body);
+  assert.notEqual(f.atual, anterior);
+  assert.equal(f.atual.ctx.confirmados.tema, 'Primeiro tema');
+  assert.equal(f.atual.ctx.dados.tema, 'Segundo tema');
+  assert.equal(f.estado.erro.repetivel, true);
+});
+
+test('exclusão confirmada na primeira tentativa libera a tela Conta imediatamente', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const anterior = f.atual;
+  assert.equal(await f.sessao.apagar(), true);
+  assert.notEqual(f.atual, anterior);
+  assert.equal(f.atual.nome, 'conta');
+  assert.equal(f.estado.liberada, true);
+  assert.equal(f.estado.aviso, 'Dados apagados da conta.');
+  assert.deepEqual(f.chamadas.map(chamada => chamada.method), ['GET', 'DELETE']);
+});
+
+test('reenvio da exclusão restaura diretamente uma rota que não seja Conta', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('ajuda');
+  f.respostas.push(semServico);
+  assert.equal(await f.sessao.apagar(), false);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.atual.nome, 'ajuda');
+  assert.equal(f.estado.liberada, true);
+  assert.deepEqual(f.chamadas.map(chamada => chamada.method), ['GET', 'DELETE', 'DELETE']);
+});
+
+for (const gravou of [false, true]) {
+  test(`o cartão não abre outra operação quando o 503 da frase ocorre ${gravou ? 'após a gravação' : 'antes da gravação'}`, async t => {
+    const f = await abrirCena(t);
+    const anterior = suspender(f, gravou);
+    const frase = f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id });
+    await anterior.pronto;
+    f.concluir();
+    assert.equal(f.ctx.dados.progresso.length, 1);
+    anterior.liberar(semServico());
+    assert.equal(await frase, false);
+    const operacoes = f.sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes');
+    assert.equal(operacoes.get().n, gravou ? 2 : 1);
+    await setImmediate();
+
+    const antes = f.chamadas.length;
+    f.respostas.push(efetuar => efetuar());
+    const respostaResultado = suspender(f, true);
+    const global = f.ciclo.repetir();
+    await respostaResultado.pronto;
+    let cartao;
+    try {
+      assert.equal(f.ctx.confirmados.frases.length, 1);
+      assert.equal(f.ctx.confirmados.progresso, undefined);
+      cartao = f.botao('Tentar salvar').onclick();
+      assert.equal(await Promise.race([cartao, setImmediate('aguardando')]), 'aguardando');
+    } finally {
+      respostaResultado.liberar();
+    }
+    assert.deepEqual(await Promise.all([global, cartao]), [true, true]);
+    assert.equal(f.chamadas.length, antes + 2);
+    assert.equal(f.chamadas[antes].body, f.chamadas[antes - 1].body);
+    assert.equal(f.ctx.confirmados.progresso.length, 1);
+    assert.equal(operacoes.get().n, 3);
+  });
+}

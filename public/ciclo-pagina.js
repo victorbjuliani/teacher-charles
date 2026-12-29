@@ -48,7 +48,8 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     const ctx = {
       ...servicos, raiz, signal,
       async salvar(dados) {
-        if (rota.nome !== 'cena' || !erro?.repetivel) return salvar(dados);
+        // O ACK de outro item da fila pode limpar o erro antes do ACK da cena.
+        if (rota.nome !== 'cena' || (!erro?.repetivel && !reenvio)) return salvar(dados);
         if (!disponivel()) return false;
         const id = rota.argumento;
         const pendente = gravacaoDaCena(sessao.dados, id);
