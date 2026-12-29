@@ -1,0 +1,371 @@
+import { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } from './guiada-evidencia.js';
+
+const notasEscuta = {
+  primeira: 'Você entendeu na primeira escuta.',
+  repetida: 'Você entendeu após ouvir de novo ou devagar.',
+  texto: 'Você identificou a informação com ajuda do texto.',
+  praticar: 'Nesta rodada, você praticou a escuta.',
+  falha: 'O áudio falhou. A escuta ficou sem avaliação.',
+  pendente: 'A escuta ficou sem avaliação.'
+};
+const notasConversa = {
+  escrita: 'Você confirmou o combinado por escrito.',
+  fala: 'Você confirmou o combinado em voz alta.',
+  editada: 'Você confirmou o combinado com uma transcrição que editou.'
+};
+const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
+
+export function guiada(ctx, cena) {
+  const { raiz, cenas = [cena], avaliar, registrar, inedita, signal } = ctx;
+  const doc = raiz.ownerDocument;
+  const vida = new AbortController();
+  let estado = iniciarGuiada(ctx.confirmados, cena, { cenas, inedita });
+  let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
+  let acertou, nota, erroAudio, prosseguir, confirmado, salvando;
+  const criar = (tag, texto = '', classe = '') =>
+    Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
+  const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
+  const painel = criar('section', '', 'guiada');
+  const aviso = status('erro');
+  const observador = new doc.defaultView.MutationObserver(() => {
+    opcoes.hidden = Boolean(gravador?.pendente());
+    const transcricao = voz.querySelector('textarea');
+    if (transcricao) transcricao.lang = 'en';
+  });
+
+  function status(classe) {
+    const no = criar('p', '', classe);
+    no.setAttribute('role', 'status');
+    return no;
+  }
+
+  function botao(texto, acao, classe = 'simples') {
+    const no = criar('button', texto, classe);
+    no.type = 'button';
+    no.onclick = () => { if (painel.contains(no)) return acao(no); };
+    return no;
+  }
+  function acoes(...botoes) {
+    const linha = criar('div', '', 'acoes');
+    linha.append(...botoes);
+    return linha;
+  }
+  function aplicar(tipo, campos) {
+    const proximo = transitarGuiada(estado, { tipo, ...campos }, { avaliar });
+    if (proximo === estado) return false;
+    estado = proximo;
+    return true;
+  }
+  const mesmoResultado = (item, quando) => item.id === cena.id && item.versao === cena.versao && item.quando === quando;
+  function conferir() {
+    if (vida.signal.aborted || confirmado || !estado.encerrada ||
+        !ctx.confirmados.progresso?.some(item => mesmoResultado(item, estado.resultado.quando))) return;
+    confirmado = true;
+    aviso.textContent = '';
+    mostrarResultado();
+  }
+
+  async function salvar() {
+    const escrita = Symbol();
+    salvando = escrita;
+    aviso.textContent = '';
+    try {
+      const dados = ctx.dados;
+      const novos = estado.encerrada
+        ? registrarGuiada(dados, estado, { cenas, registrar })
+        : salvarPendenciaGuiada(dados, estado, Date.now());
+      const ok = await ctx.salvar(novos);
+      if (vida.signal.aborted || salvando !== escrita) return;
+      conferir();
+      if (!ok && !confirmado) aviso.textContent = 'Ainda não foi salvo. Confira o aviso de conexão antes de tentar de novo.';
+      return ok;
+    } catch (erro) {
+      if (vida.signal.aborted || salvando !== escrita) return;
+      aviso.textContent = erro instanceof RangeError
+        ? 'Sua conta chegou ao limite. Esta tentativa ainda está nesta tela.'
+        : 'Não consegui salvar esta tentativa. Você pode tentar de novo.';
+    } finally {
+      if (salvando === escrita) salvando = null;
+    }
+  }
+
+  function parar(atualizar = true) {
+    if (!tocador) return;
+    const { token, botao: controle, rotulo } = tocador;
+    tocador = null;
+    ctx.pararAudio();
+    aplicar('audio-terminar', { token, resultado: 'interrompido' });
+    controle.textContent = rotulo;
+    resposta.inert = false;
+    if (atualizar) atualizarEscuta();
+  }
+
+  async function reproduzir(controle, parte, lento = false) {
+    if (tocador?.botao === controle) return parar();
+    if (gravador?.pendente()) return ctx.avisar('Conclua ou descarte a gravação para ouvir o Charles.');
+    parar(false);
+    const token = Symbol();
+    tocador = { token, botao: controle, rotulo: controle.textContent };
+    controle.textContent = 'Parar';
+    const falaDaCena = parte !== 'exemplo';
+    if (falaDaCena) {
+      resposta.inert = true;
+      aplicar('audio-iniciar', { etapa: parte, token, lento });
+      atualizarEscuta();
+      if (parte === 'abertura') void salvar();
+    }
+    const arquivo = `/audio/cenas/${cena.id}-${parte}.mp3`;
+    const completo = await ctx.falar(cena[parte], lento, arquivo).catch(() => false);
+    if (tocador?.token !== token) return;
+    controle.textContent = falaDaCena && completo && !lento ? 'Ouvir novamente' : tocador.rotulo;
+    tocador = null;
+    if (falaDaCena) {
+      resposta.inert = estado.encerrada;
+      podeInteragir ||= completo;
+      aplicar('audio-terminar', { token, resultado: completo ? 'completo' : 'falha' });
+      erroAudio.textContent = completo ? '' : 'O áudio não tocou. Tente de novo ou leia a fala.';
+      atualizarEscuta();
+      if (parte === 'abertura') void salvar();
+    } else if (!completo) ctx.avisar('O áudio do exemplo não tocou. Você pode ler a frase.');
+  }
+
+  async function guardar(fala, controle) {
+    if (controle.getAttribute('aria-disabled') === 'true') return;
+    controle.setAttribute('aria-disabled', 'true');
+    const ok = await ctx.guardar({ ...fala, origem: cena.titulo }).catch(() => false);
+    controle.setAttribute('aria-disabled', 'false');
+    if (painel.contains(controle)) ctx.avisar(ok ? 'Frase guardada.' : 'A frase ainda não foi guardada.');
+  }
+  function apoio(pai, rotulo, evento, preencher) {
+    const caixa = criar('details');
+    const resumo = criar('summary', rotulo);
+    caixa.append(resumo);
+    preencher(caixa);
+    resumo.onclick = e => {
+      e.preventDefault();
+      caixa.open = !caixa.open;
+      if (!caixa.open) parar();
+      else if (aplicar(evento)) {
+        atualizarEscuta();
+        void salvar();
+      }
+    };
+    pai.append(caixa);
+  }
+  function exemplo(pai) {
+    const frase = cena.exemplo;
+    apoio(pai, 'Ver exemplo de resposta', 'exemplo', caixa => {
+      caixa.append(ingles('p', frase.en), acoes(
+        botao('Ouvir exemplo', no => reproduzir(no, 'exemplo'), 'apoio'),
+        botao('Guardar frase', no => guardar(frase, no))
+      ));
+      apoio(caixa, 'Traduzir exemplo', 'exemplo', traduzir => traduzir.append(criar('p', frase.pt)));
+    });
+  }
+  function atualizarEscuta() {
+    if (!escolha) { resposta.hidden = !podeInteragir; return; }
+    escolha.hidden = !estado.podeResponderEscuta;
+    acertou.textContent = tocador ? '' : ({
+      true: 'Isso mesmo. Agora é sua vez.',
+      false: 'Ainda não. Ouça ou leia de novo para tentar outra vez.'
+    }[estado.acertou] ?? '');
+    prosseguir.hidden = estado.acertou === true || estado.gabaritoVisto;
+    resposta.hidden = !prosseguir.hidden;
+  }
+  function ler(controle, conteudo) {
+    parar();
+    conteudo.hidden = !conteudo.hidden;
+    controle.setAttribute('aria-expanded', String(!conteudo.hidden));
+    if (conteudo.hidden) return;
+    podeInteragir = true;
+    if (aplicar(conteudo.lang === 'en' ? 'texto' : 'traducao')) void salvar();
+    atualizarEscuta();
+  }
+  function prepararEscuta(cartao) {
+    const { opcoes: alternativas, correta } = cena.escuta;
+    escolha = criar('div');
+    escolha.append(acoes(...alternativas.map((texto, opcao) => botao(texto, () => {
+      if (aplicar('escuta', { opcao })) {
+        atualizarEscuta();
+        foco(estado.acertou ? resposta.querySelector('h2') : cartao.querySelector('.principal'));
+        void salvar();
+      }
+    }, 'apoio'))));
+    acertou = status();
+    const gabarito = criar('p', alternativas[correta]);
+    gabarito.hidden = true;
+    prosseguir = botao('Ver a resposta e seguir', () => {
+      parar();
+      aplicar('gabarito');
+      gabarito.hidden = false;
+      atualizarEscuta();
+      foco(resposta.querySelector('h2'));
+      void salvar();
+    });
+    cartao.append(escolha, acertou, gabarito, prosseguir);
+  }
+
+  function pararVoz() {
+    vez = null;
+    observador.disconnect();
+    gravador?.();
+    gravador = null;
+  }
+  function montarVoz(etapa) {
+    const atual = vez = Symbol();
+    gravador = ctx.montarVoz(voz, {
+      conta: ctx.conta, signal: vida.signal,
+      aoConfirmar: (texto, modo) => { if (vez === atual) responder(etapa, 'responder', { texto, modo }); },
+      aoEscrever: () => { if (vez === atual) escrever(); },
+      aoEnsaio: () => {
+        if (vez !== atual) return;
+        aplicar('ensaio');
+        nota.textContent = 'Você praticou em voz alta. Pode repetir ou continuar sem avaliação.';
+        opcoes.hidden = false;
+        resposta.querySelector('.guiada-praticar').focus();
+      },
+      aoExpirar: () => { if (vez === atual) { desmontar(); ctx.sessaoExpirada(); } }
+    });
+    observador.observe(voz, { childList: true, subtree: true });
+    opcoes.hidden = Boolean(gravador.pendente());
+  }
+  function escrever() {
+    parar();
+    opcoes.hidden = editor.hidden = false;
+    campo.focus();
+  }
+  function responder(etapa, tipo, campos) {
+    if (gravador?.pendente()) return;
+    let quando = Date.now();
+    const progresso = ctx.dados.progresso;
+    while (progresso?.some(item => mesmoResultado(item, quando))) quando++;
+    if (!aplicar(tipo, { etapa, quando, ...campos })) return;
+    parar(false);
+    if (estado.etapa !== etapa || estado.encerrada) {
+      pararVoz();
+      campo.value = '';
+      if (estado.encerrada) {
+        const titulo = painel.querySelector('h1');
+        const cartao = criar('section', '', 'papel guiada-turno');
+        const tentar = botao('Tentar salvar', () => { if (!salvando) return salvar(); }, 'principal');
+        cartao.append(titulo, criar('p', 'O resultado aguarda confirmação da sua conta.'),
+          acoes(tentar, botao('Sair para meu plano', () => ctx.ir('inicio'))), aviso);
+        painel.replaceChildren(cartao);
+        tentar.focus();
+      } else montar();
+    } else nota.textContent = estado.feedback.feedback === cena.tarefas[etapa]
+      ? 'Faltou uma informação para confirmar sua resposta. Ouça de novo e tente outra vez.'
+      : estado.feedback.feedback;
+    void salvar();
+  }
+  function prepararResposta(etapa) {
+    resposta = criar('section', '', 'guiada-turno papel');
+    const titulo = criar('h2', 'Sua vez');
+    nota = status();
+    nota.textContent = estado.feedback?.feedback ?? '';
+    voz = criar('div');
+    const campoRotulado = criar('label', 'Sua resposta em inglês');
+    campo = ingles('textarea', '');
+    Object.assign(campo, { rows: 3, maxLength: 600 });
+    campoRotulado.append(campo);
+    editor = criar('div');
+    editor.hidden = true;
+    editor.append(campoRotulado, botao('Responder', () => {
+      if (campo.value.trim()) responder(etapa, 'responder', { texto: campo.value, modo: 'escrita' });
+      else campo.focus();
+    }, 'principal'));
+    const continuar = botao('Continuar sem avaliação', () => responder(etapa, 'praticar'), 'guiada-praticar simples');
+    opcoes = criar('div');
+    opcoes.append(botao('Escrever', escrever, 'apoio'), editor, nota, continuar);
+    if (ctx.confirmados.preferencias?.ajuda === 'mais') opcoes.append(criar('p', 'Se precisar, peça uma pista ou veja um exemplo.'));
+    apoio(opcoes, 'Ver pista', 'pista', caixa => {
+      const linha = criar('p');
+      cena.pista.split(/“([^”]+)”/).forEach((parte, i) => linha.append(i % 2 ? ingles('span', parte) : parte));
+      caixa.append(linha);
+    });
+    exemplo(opcoes);
+    opcoes.append(botao('Encerrar conversa', () => responder(etapa, 'encerrar')));
+    resposta.append(titulo, criar('p', cena.tarefas[etapa]), voz, opcoes);
+  }
+  function montar() {
+    const { etapa } = estado, fala = cena[etapa];
+    escolha = null;
+    podeInteragir = false;
+    const turno = criar('div', '', 'dupla guiada-cena');
+    const arte = criar('div', '', `cena ${cena.arte}`);
+    const cartao = criar('section', '', 'papel');
+    cartao.append(criar('p', cena.titulo, 'guiada-titulo'));
+    const titulo = { abertura: cena.escuta.pergunta, virada: 'Mudança de planos', confirmacao: 'Confirme o combinado' };
+    cartao.append(criar('h1', titulo[etapa]));
+    const texto = ingles('p', fala.en), traducao = criar('p', fala.pt);
+    texto.hidden = traducao.hidden = true;
+    const ritmo = acoes(
+      botao(etapa === 'abertura' ? 'Ouvir o Charles' : 'Ouvir', no => reproduzir(no, etapa), 'principal'),
+      botao('Devagar', no => reproduzir(no, etapa, true), 'apoio'));
+    const ferramentas = [botao('Ver texto', no => ler(no, texto)), botao('Traduzir', no => ler(no, traducao))];
+    for (const ferramenta of ferramentas) ferramenta.setAttribute('aria-expanded', 'false');
+    ferramentas.push(botao('Guardar frase', no => {
+      if (texto.hidden) ler(ferramentas[0], texto);
+      return guardar(fala, no);
+    }));
+    erroAudio = status('erro');
+    cartao.append(criar('p', `${cena.papel}. ${cena.objetivo}`), ritmo, acoes(...ferramentas), texto, traducao, erroAudio);
+    if (etapa === 'abertura') prepararEscuta(cartao);
+    cartao.append(botao('Pausar', async () => {
+      if (await salvar() && !vida.signal.aborted) ctx.ir('inicio');
+    }));
+    turno.append(arte, cartao);
+    prepararResposta(etapa);
+    painel.replaceChildren(turno, resposta, aviso);
+    atualizarEscuta();
+    montarVoz(etapa);
+    foco(escolha && !resposta.hidden ? resposta.querySelector('h2') : painel.querySelector('h1'));
+  }
+  function foco(no) {
+    if (no.type !== 'button') no.tabIndex = -1;
+    no.focus();
+  }
+  function mostrarResultado() {
+    const resultado = estado.resultado;
+    const cartao = criar('section', '', 'papel guiada-turno');
+    const resumo = ctx.resumir(ctx.confirmados, cenas, cena.habilidade);
+    cartao.append(criar('h1', resultado.resolveu ? cena.desfecho : 'Fim da conversa'));
+    for (const [titulo, dia, mensagem] of [
+      ['Escuta', resumo.escuta, notasEscuta[resultado.escuta]],
+      ['Conversa', resumo.interacao, resultado.resolveu ? notasConversa[resultado.modo]
+        : estado.ensaiou ? 'Você praticou em voz alta.' : 'O combinado ficou sem confirmação.']
+    ]) cartao.append(criar('h2', titulo), criar('p', mensagem),
+      criar('p', dia === null ? 'Sem revisão agendada.' : `Rever em ${data.format(dia)}.`));
+    if (resultado.estrategia) cartao.append(criar('p', 'Você pediu esclarecimento ou conferiu uma informação.'));
+    cartao.append(criar('p', resumo.orientacao));
+    exemplo(cartao);
+    cartao.append(acoes(botao('Voltar ao meu plano', () => ctx.ir('inicio'), 'principal'),
+      botao('Minhas frases', () => ctx.ir('frases'))));
+    painel.replaceChildren(cartao, aviso);
+    foco(cartao.querySelector('h1'));
+  }
+  function ocultar() {
+    parar();
+    pararVoz();
+    if (!estado.encerrada) montarVoz(estado.etapa);
+  }
+  function desmontar() {
+    if (vida.signal.aborted) return;
+    vida.abort();
+    parar(false);
+    pararVoz();
+    if (campo) campo.value = '';
+    painel.replaceChildren();
+    painel.remove();
+  }
+
+  ctx.aoSair(() => !(campo?.value.trim() || gravador?.pendente()) ||
+    doc.defaultView.confirm('O rascunho e a gravação desta resposta serão descartados. Quer sair?'));
+  ctx.aoConfirmarDados?.(conferir);
+  signal.addEventListener('abort', desmontar, { signal: vida.signal });
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
+  doc.defaultView.addEventListener('pagehide', ocultar, { signal: vida.signal });
+  if (signal.aborted) desmontar();
+  else { raiz.append(painel); montar(); }
+  return desmontar;
+}
