@@ -6,7 +6,7 @@ import { cenas } from '../public/cenas.js';
 const casos = [
   {
     id: 'caminhada', etapa: 'abertura',
-    validas: ['Yes, I can.', 'I can.', 'Yeah, I can!'],
+    validas: ['Yes, I can.', 'I can.', 'Yeah, I can!', 'I can walk on Saturday.'],
     pendentes: [
       "No, I can't.", 'No, I can.', 'Can I?', 'I can?',
       'I can on Sunday.', "I can, but I can't go on Saturday.", 'Sim, eu posso.'
@@ -14,7 +14,10 @@ const casos = [
   },
   {
     id: 'fruta-feira', etapa: 'virada',
-    validas: ['No, I only want two apples.', 'I only want two apples.', 'No, I only want 2 apples.'],
+    validas: [
+      'No, I only want two apples.', 'I only want two apples.', 'No, I only want 2 apples.',
+      'No, I only wanted two apples.'
+    ],
     pendentes: [
       'No, I only want three apples.', 'No, I only want apples.', 'No, I only want two pears.', 'No.',
       'No, I only want two apples?', 'No, I only want two or three apples.',
@@ -25,7 +28,7 @@ const casos = [
     id: 'onibus-centro', etapa: 'abertura',
     validas: [
       "I'd like to go to the city centre.", 'I’d like to go to the city center.',
-      'I would like to go downtown.'
+      'I would like to go downtown.', 'I want to go to the city centre.'
     ],
     pendentes: [
       "I'd like to go.", "I'd like to go to the airport.", "I'd like to come from the city centre.",
@@ -81,7 +84,8 @@ const casos = [
       'A travel book because I like learning about new places.',
       'A travel guide because I love discovering new places.',
       'I’ll read a travel book because I like learning about new places.',
-      'A travel book to learn about new places.'
+      'A travel book to learn about new places.',
+      'I will read a travel guide because I want to discover new places.'
     ],
     pendentes: [
       'A travel book.', 'I like learning about new places.', 'A crime book because I like learning about new places.',
