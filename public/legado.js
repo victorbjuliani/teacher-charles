@@ -11,7 +11,7 @@ function json(bruto) {
   try { return JSON.parse(bruto); } catch { return null; }
 }
 
-export function lerLegado(armazenamento, falas, dados) {
+export function lerLegado(armazenamento, falas, dados, revisoes = []) {
   const ler = chave => armazenamento.getItem('charles.' + chave);
   const registros = [];
   const maior = json(ler('maior'));
@@ -22,11 +22,10 @@ export function lerLegado(armazenamento, falas, dados) {
   if (trecho(assunto) && dados.tema === undefined) {
     registros.push({ tipo: 'tema', valor: assunto, rotulo: 'Tema guardado: ' + assunto });
   }
-
   const indices = json(ler('frases'));
   for (const indice of new Set(Array.isArray(indices) ? indices : [])) {
-    if (!Number.isInteger(indice) || indice < 0 || indice >= falas.length) continue;
-    const [en, pt] = falas[indice];
+    if (!Number.isInteger(indice) || indice < 0) continue;
+    const [en, pt] = (indice < 21 ? falas[indice] : revisoes[indice - 21]) ?? [];
     if (!trecho(en) || !trecho(pt)) continue;
     const tema = indice < 9 ? Math.floor(indice / 3) : Math.floor((indice - 9) % 6 / 2);
     const valor = { id: 'legado-frase-' + indice, en, pt, origem: falasDeOrigem[tema] };

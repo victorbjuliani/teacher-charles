@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { setImmediate, setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { abrirSessao, montarConta } from '../public/sessao.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
@@ -122,11 +124,40 @@ test('ACK perdido pausa a fila e repete o mesmo UUID, revisão e corpo', async t
   assert.equal(await sessao.salvar({ tema: 'Durante a pausa' }), false);
   assert.deepEqual(JSON.parse(sessao.exportar()), {});
   assert.equal(await sessao.conferir(), true);
-  assert.equal(await sessao.repetir(), true);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'PUT', 'GET', 'PUT', 'PUT']);
   assert.equal(chamadas[1].body, chamadas[3].body);
   assert.equal(JSON.parse(chamadas[4].body).revisao, 1);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 2);
   assert.deepEqual(sessao.dados, { tema: 'Tema confirmado no servidor', preferencias: { boasVindas: true } });
+});
+
+test('consulta mais antiga perde validade durante a confirmação do PUT', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(async efetuar => {
+    assert.equal((await efetuar()).status, 200);
+    throw new Error('ACK perdido');
+  });
+  assert.equal(await sessao.salvar({ tema: 'Gravado' }), false);
+  respostas.push(efetuar => efetuar());
+  const retry = suspender(respostas, true);
+  const anterior = sessao.conferir();
+  await esperar(() => chamadas.length === 4);
+  await retry.pronto;
+  const recente = sessao.conferir();
+  await esperar(() => chamadas.length === 5);
+  retry.soltar();
+  assert.deepEqual(await Promise.all([anterior, recente]), [false, true]);
+  assert.deepEqual(JSON.parse(sessao.exportar()), { tema: 'Gravado' });
+});
+
+test('consulta adota a revisão seguinte de outra aba na ausência de gravação local', async t => {
+  const { abrir, chamadas } = fixture(t);
+  const sessao = await abrir(), vizinha = await abrir();
+  assert.equal(await vizinha.salvar({ tema: 'Alterado na outra aba' }), true);
+  assert.equal(await sessao.conferir(), true);
+  assert.deepEqual(sessao.dados, { tema: 'Alterado na outra aba' });
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'PUT', 'GET']);
 });
 
 test('erro antes de persistir preserva corpo idêntico no retry', async t => {
@@ -190,7 +221,7 @@ test('retorno à aba adota revisão nova e descarta GET e PUT antigos', async t 
   await putAntigo.pronto;
   await vizinha.conferir();
   assert.equal(await vizinha.apagar(), true);
-  assert.equal(await sessao.conferir(), true);
+  assert.equal(await concluiu(sessao.conferir()), true);
   assert.equal(await escrever, false);
   putAntigo.soltar();
   getAntigo.soltar();
@@ -311,6 +342,8 @@ test('excluir em fila serializa com o PUT ativo, descarta a cauda e bloqueia res
   const segunda = sessao.salvar({ ...sessao.dados, preferencias: { grande: true } });
   await antiga.pronto;
   const apagar = sessao.apagar();
+  assert.deepEqual(eventos.at(-1), ['invalidou']);
+  assert.equal(chamadas.some(({ method }) => method === 'DELETE'), false);
   assert.equal(await concluiu(sessao.apagar()), false);
   assert.equal(await concluiu(sessao.salvar({ tema: 'Ainda apagando' })), false);
   assert.deepEqual(await Promise.all([primeira, segunda]), [false, false]);
@@ -326,6 +359,32 @@ test('excluir em fila serializa com o PUT ativo, descarta a cauda e bloqueia res
   await vizinha.conferir();
   assert.deepEqual(vizinha.dados, {});
   assert.equal(vizinha.podeReverLegado, false);
+});
+
+test('excluir com PUT pausado repete o corpo incerto antes de enviar DELETE', async t => {
+  const { abrir, respostas, chamadas, eventos } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(async efetuar => {
+    assert.equal((await efetuar()).status, 200);
+    throw new Error('ACK perdido');
+  });
+  assert.equal(await sessao.salvar({ tema: 'Confirmado só no servidor' }), false);
+  const retry = suspender(respostas, true);
+  const apagar = sessao.apagar();
+  assert.deepEqual(eventos.at(-1), ['invalidou']);
+  await esperar(() => chamadas.length === 3);
+  assert.equal((await retry.pronto).status, 200);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'PUT', 'PUT']);
+  assert.equal(chamadas[1].body, chamadas[2].body);
+  assert.deepEqual(sessao.dados, {});
+  retry.soltar();
+  assert.equal(await concluiu(apagar), true);
+  assert.equal(chamadas[3].method, 'DELETE');
+  assert.equal(JSON.parse(chamadas[3].body).revisao, 1);
+  assert.deepEqual(eventos.at(-1), ['mudou', 'apagada']);
+  const reaberta = await abrir();
+  assert.deepEqual(reaberta.dados, {});
+  assert.equal(reaberta.podeReverLegado, false);
 });
 
 test('DELETE perdido repete o corpo exato e preserva o veto ao legado após novas sessões', async t => {
@@ -475,7 +534,9 @@ class No {
   focus() { this.foco.atual = this; }
 }
 
-function montar(t, sessao, armazenamento = new Map()) {
+function montar(t, sessao, armazenamento = new Map(), catalogo = {
+  falas: [['Can I book a room?', 'Posso reservar um quarto?']]
+}) {
   const foco = {};
   const raiz = new No('main', foco);
   raiz.raiz = true;
@@ -483,7 +544,7 @@ function montar(t, sessao, armazenamento = new Map()) {
   const criar = tipo => new No(tipo, foco);
   const globais = { document: { createElement: criar }, localStorage: {
     getItem(chave) { registro.push(chave); return armazenamento.get(chave) ?? null; }
-  }, falas: [['Can I book a room?', 'Posso reservar um quarto?']] };
+  }, ...catalogo };
   for (const [chave, valor] of Object.entries(globais)) {
     const anterior = Object.getOwnPropertyDescriptor(globalThis, chave);
     Object.defineProperty(globalThis, chave, { configurable: true, value: valor });
@@ -547,6 +608,37 @@ test('a dona revisa texto literal e importa só os itens marcados, uma única ve
     legado: { importado: true, tentativas: [] }
   });
   assert.equal(sessao.podeReverLegado, false);
+});
+
+test('prévia e importação preservam texto, índice e origem das 27 frases clássicas', async t => {
+  const { abrir } = fixture(t);
+  const sessao = await abrir();
+  const fonte = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
+  const { falas, desafios } = runInNewContext(fonte('conversas.js') + '\n' + fonte('plano.js') +
+    '\n({ falas, desafios })');
+  assert.equal(falas.length, 21);
+  assert.equal(desafios.length, 6);
+  const indices = Array.from({ length: 27 }, (_, i) => i);
+  const origens = [
+    'cinema', 'cinema', 'cinema', 'cafe', 'cafe', 'cafe', 'aeroporto', 'aeroporto', 'aeroporto',
+    'cinema', 'cinema', 'cafe', 'cafe', 'aeroporto', 'aeroporto',
+    'cinema', 'cinema', 'cafe', 'cafe', 'aeroporto', 'aeroporto',
+    'cinema', 'cinema', 'cafe', 'cafe', 'aeroporto', 'aeroporto'
+  ];
+  const catalogo = [...falas, ...desafios];
+  const esperado = indices.map(i => {
+    const [en, pt] = catalogo[i];
+    return { id: 'legado-frase-' + i, en, pt, origem: origens[i] };
+  });
+  const tela = montar(t, sessao, new Map([['charles.frases', JSON.stringify([...indices, 27])]]),
+    { falas, desafios });
+  await tela.achar('Revisar registros').click();
+  const linhas = tela.todos().filter(({ tipo }) => tipo === 'label');
+  assert.deepEqual(linhas.map(linha => linha.filhos[1]), esperado.map(({ en, pt }) => ' ' + en + ' / ' + pt));
+  linhas.forEach(linha => { linha.filhos[0].checked = true; });
+  await tela.achar('Importar selecionados').click();
+  await esperar(() => tela.avisos.at(-1) === 'Registros importados.');
+  assert.deepEqual(sessao.dados.frases, esperado);
 });
 
 test('ignorar é explícito, dispensa leitura e fica salvo em outro carregamento', async t => {
@@ -727,7 +819,7 @@ test('formato 415 é uma rejeição definitiva e novo snapshot pode ser enviado'
 test('abrir a revisão funciona antes de carregar o catálogo de frases', async t => {
   const { abrir } = fixture(t);
   const sessao = await abrir();
-  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema anterior'], ['charles.frases', '[0]']]));
+  const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema anterior'], ['charles.frases', '[0, 21]']]));
   delete globalThis.falas;
   await tela.achar('Revisar registros').click();
   assert.equal(tela.todos().filter(({ tipo }) => tipo === 'input').length, 1);
@@ -800,6 +892,69 @@ test('ui revalida o acesso antes do download e ignora um controle já desmontado
   tela.remover();
   await exportar.click();
   assert.equal(chamadas.length, realizadas);
+});
+
+test('download resolve PUT incerto antes de expor dados excluídos em outra aba', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(await sessao.salvar({ tema: 'Já salvo' }), true);
+  const vizinha = await abrir();
+  respostas.push(() => { throw new Error('PUT sem confirmação'); });
+  assert.equal(await sessao.salvar({ tema: 'Alteração pendente' }), false);
+  const incerto = chamadas.at(-1).body;
+  assert.equal(await vizinha.apagar(), true);
+  const tela = montar(t, sessao);
+  const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+  await tela.achar('Baixar meus dados').click();
+  assert.equal(baixar.mock.callCount(), 0);
+  assert.deepEqual(chamadas.slice(-3).map(({ method }) => method), ['GET', 'PUT', 'GET']);
+  assert.equal(chamadas.at(-2).body, incerto);
+  assert.deepEqual(sessao.dados, {});
+  assert.equal(sessao.podeReverLegado, false);
+});
+
+test('prévia resolve PUT incerto antes de ler legado ignorado em outra aba', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir(), vizinha = await abrir();
+  respostas.push(() => { throw new Error('PUT sem confirmação'); });
+  assert.equal(await sessao.salvar({ tema: 'Alteração pendente' }), false);
+  const incerto = chamadas.at(-1).body;
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  assert.equal(await vizinha.salvar({ legado: { ignorado: true } }), true);
+  await tela.achar('Revisar registros').click();
+  assert.deepEqual(tela.registro, []);
+  assert.deepEqual(chamadas.slice(-3).map(({ method }) => method), ['GET', 'PUT', 'GET']);
+  assert.equal(chamadas.at(-2).body, incerto);
+  assert.deepEqual(sessao.dados, { legado: { ignorado: true } });
+  assert.equal(sessao.podeReverLegado, false);
+});
+
+test('revisão ainda incerta impede download e prévia até confirmar o PUT', async t => {
+  const { abrir, respostas, chamadas } = fixture(t);
+  const sessao = await abrir();
+  respostas.push(async efetuar => {
+    assert.equal((await efetuar()).status, 200);
+    throw new Error('ACK perdido');
+  });
+  assert.equal(await sessao.salvar({ tema: 'Gravado' }), false);
+  const incerto = chamadas.at(-1).body;
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+  const perderConfirmacao = () => respostas.push(efetuar => efetuar(),
+    () => { throw new Error('Rede indisponível'); });
+  perderConfirmacao();
+  await tela.achar('Baixar meus dados').click();
+  assert.equal(baixar.mock.callCount(), 0);
+  assert.equal(chamadas.at(-1).body, incerto);
+  perderConfirmacao();
+  await tela.achar('Revisar registros').click();
+  assert.deepEqual(tela.registro, []);
+  assert.equal(chamadas.at(-1).body, incerto);
+  await tela.achar('Baixar meus dados').click();
+  assert.equal(baixar.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(sessao.exportar()), { tema: 'Gravado' });
+  await tela.achar('Revisar registros').click();
+  assert.deepEqual(tela.registro, ['charles.maior', 'charles.assunto', 'charles.frases', 'charles.plano']);
 });
 
 test('ui obsoleta desconectada não revisa nem decide a importação', async t => {

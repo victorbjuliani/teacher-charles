@@ -79,7 +79,9 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
       aceitar(nova);
       recuperando = false;
       aoMudar(motivo);
-    } else if (nova.revisao > estado.revisao + Number(Boolean(fila[0]?.corpo))) {
+    } else if (nova.revisao > estado.revisao) {
+      // O GET não identifica quem gravou a próxima revisão. O reenvio confirma pelo UUID.
+      if (fila[0]?.corpo && nova.revisao === estado.revisao + 1) return await sessao.repetir() && atual();
       recuperar();
       aceitar(nova);
       recuperando = false;
@@ -178,6 +180,7 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
     if (fechada || recuperando || apagando) return Promise.resolve(false);
     geracao++;
     apagando = true;
+    aoInvalidar();
     const enviada = fila[0]?.corpo ? 1 : 0;
     liberar(fila.splice(enviada));
     liberar(fila);
@@ -296,7 +299,8 @@ export function montarConta(container, sessao, avisar) {
       if (!conferida || !vigente() || !sessao.podeReverLegado) return;
       let registros;
       try {
-        registros = lerLegado(localStorage, typeof falas === 'undefined' ? [] : falas, sessao.dados);
+        const revisoes = typeof desafios === 'undefined' ? [] : desafios;
+        registros = lerLegado(localStorage, typeof falas === 'undefined' ? [] : falas, sessao.dados, revisoes);
       } catch {
         avisar('Este navegador não permitiu ler os registros anteriores.');
         return;
