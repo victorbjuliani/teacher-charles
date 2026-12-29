@@ -313,11 +313,11 @@ export function progresso(ctx) {
 export function ajuda(ctx) {
   const telaAjuda = pagina(ctx, 'Ajuda');
   const { tela } = telaAjuda;
-  const guias = elemento(tela, 'div', '', 'perfil-lista');
+  const guias = elemento(tela, 'div', '', 'perfil-lista perfil-guias');
   for (const [titulo, texto] of [
     ['Ouvir e repetir', 'Use “Devagar” para escutar com mais calma. Você também pode ler a fala ou abrir a tradução.'],
     ['Falar ou escrever', `Você pode se ouvir no aparelho ou pedir uma transcrição. Confira o texto antes de usar. Para digitar na conversa guiada, toque em “Escrever”. ${avisoClareza}`],
-    ['Pedir apoio', 'Abra “Ver pista” para ter uma ideia. Em “Ver exemplo de resposta”, você pode ouvir uma resposta e praticar.'],
+    ['Pedir ajuda', 'Abra “Ver pista” para ter uma ideia. Em “Ver exemplo de resposta”, você pode ouvir uma resposta e praticar.'],
     ['Guardar uma frase', 'Toque em “Guardar frase” durante a conversa. Em “Frases”, você pode ouvir o que guardou ou usar a frase em outra conversa.']
   ]) {
     const bloco = elemento(guias, 'section', '', 'perfil-bloco');

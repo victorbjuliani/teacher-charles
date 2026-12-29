@@ -814,7 +814,7 @@ test('estilos locais permitem quebrar frases e ações sem expor conteúdo ocult
   const css = readFileSync(new URL('../public/perfil.css', import.meta.url), 'utf8');
   assert.match(css, /\.charles-app \.perfil-pagina\s*\{[^}]*width: min\(100%,[^}]*overflow-wrap: anywhere/s);
   assert.match(css, /\.perfil-pagina \[hidden\],[^{]*\{\s*display: none/);
-  assert.match(css, /\.perfil-audio > button\s*\{\s*flex: 1 1 auto/);
+  assert.match(css, /\.perfil-audio\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.perfil-pagina :is\(h1, button\)\s*\{\s*overflow-wrap: normal/);
   assert.match(css, /\.perfil-pagina button\s*\{\s*padding-inline: min\(\.75em, 4vw\)/);
   assert.match(css, /\.perfil-bloco\s*\{\s*padding-inline: clamp\(12px, 4vw, 2rem\)/);

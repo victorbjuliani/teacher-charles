@@ -45,7 +45,7 @@
   }
 }
 .charles-app #menu[open] > summary { background: var(--mint); }
-.charles-app :is(.avisos, #app > section[class=""]) {
+.charles-app :is(.avisos, .conta-pagina) {
   width: min(100% - 2rem, 46rem); margin-inline: auto;
 }
 .charles-app .avisos {
@@ -53,8 +53,32 @@
   max-height: 45svh; overflow: auto;
 }
 .charles-app .avisos p:not(:empty):not([hidden]),
-.charles-app #app > section[class=""] { padding-block: .6rem; }
-.charles-app #app > section[class=""] > .papel { margin-top: .75rem; }
+.charles-app .conta-pagina { padding-block: .6rem; }
+.charles-app .conta-pagina > .papel { margin-top: 1rem; }
+.charles-app .conta-pagina :is(h2 + p, p + p, p + .acoes) { margin-block-start: .5rem; }
+.charles-app .conta-pagina:has(.conta-registros label) .conta-exportar {
+  min-height: 44px;
+  background: var(--mint);
+  color: var(--ink);
+  box-shadow: none;
+}
+.charles-app .conta-registros label {
+  display: flex;
+  align-items: start;
+  gap: .75rem;
+  min-block-size: 44px;
+  padding-block: .625rem;
+  border-block-start: 1px solid var(--line);
+  cursor: pointer;
+}
+.charles-app .conta-registros input {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: .25em 0 0;
+  accent-color: var(--green);
+}
+.charles-app .conta-registros > .acoes { margin-block-start: .75rem; }
 .charles-app .avisos #conexao:not([hidden]) {
   padding-inline: .75rem;
   background: color-mix(in oklch, var(--paper), var(--rust) 10%);

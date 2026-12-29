@@ -228,7 +228,7 @@ function botao(pai, texto, classe, acao) {
 }
 
 export function montarConta(container, sessao, avisar) {
-  const tela = elemento(container, 'section');
+  const tela = elemento(container, 'section', '', 'conta-pagina');
   const titulo = elemento(tela, 'h1', 'Conta e privacidade');
   const geracao = sessao.geracao;
   const vigente = () => tela.isConnected && sessao.geracao === geracao;
@@ -237,7 +237,7 @@ export function montarConta(container, sessao, avisar) {
   elemento(dados, 'h2', 'Meus dados');
   elemento(dados, 'p', 'Baixe suas preferências, seu progresso, as práticas pausadas, as frases e o tema guardado na conta.');
   const acoes = elemento(dados, 'div', '', 'acoes');
-  botao(acoes, 'Baixar meus dados', 'principal', async () => {
+  botao(acoes, 'Baixar meus dados', 'principal conta-exportar', async () => {
     if (!vigente() || !await sessao.conferir() || !vigente()) return;
     const url = URL.createObjectURL(new Blob([sessao.exportar()], { type: 'application/json' }));
     const link = elemento(tela, 'a');
@@ -281,7 +281,7 @@ export function montarConta(container, sessao, avisar) {
     elemento(anterior, 'p', 'Marque só os registros que são seus. As tentativas antigas ficam separadas do progresso atual.');
     elemento(anterior, 'p', 'Você pode voltar depois. Se tocar em “Ignorar importação”, esta opção deixa de aparecer na sua conta.');
     const acoesLegado = elemento(anterior, 'div', '', 'acoes');
-    const lista = elemento(anterior, 'div');
+    const lista = elemento(anterior, 'div', '', 'conta-registros');
     async function decidir(registros) {
       if (!vigente() || !sessao.podeReverLegado) return;
       let novos = sessao.dados;
@@ -294,7 +294,9 @@ export function montarConta(container, sessao, avisar) {
       }
       const salvo = await sessao.salvar(novos, geracao);
       if (salvo && vigente()) {
+        const devolverFoco = anterior.contains(document.activeElement);
         anterior.remove();
+        if (devolverFoco) titulo.focus();
         avisar(registros ? 'Registros importados.' : 'Importação descartada.');
       }
     }
@@ -314,7 +316,9 @@ export function montarConta(container, sessao, avisar) {
       }
       revisar.remove();
       if (!registros.length) {
-        elemento(lista, 'p', 'Nenhum registro disponível para importar neste navegador.');
+        const vazio = elemento(lista, 'p', 'Nenhum registro disponível para importar neste navegador.');
+        vazio.tabIndex = -1;
+        vazio.focus();
         return;
       }
       const opcoes = registros.map(({ rotulo }) => {

@@ -533,6 +533,9 @@ class No {
     if (!this.disabled && !this.pai?.hidden) return this.ouvintes.click?.();
   }
   focus() { this.foco.atual = this; }
+  contains(alvo) {
+    return this === alvo || this.filhos.some(no => typeof no === 'object' && no.contains(alvo));
+  }
 }
 
 function montar(t, sessao, armazenamento = new Map(), catalogo = {
@@ -543,7 +546,7 @@ function montar(t, sessao, armazenamento = new Map(), catalogo = {
   raiz.raiz = true;
   const registro = [], avisos = [];
   const criar = tipo => new No(tipo, foco);
-  const globais = { document: { createElement: criar }, localStorage: {
+  const globais = { document: { createElement: criar, get activeElement() { return foco.atual; } }, localStorage: {
     getItem(chave) { registro.push(chave); return armazenamento.get(chave) ?? null; }
   }, ...catalogo };
   for (const [chave, valor] of Object.entries(globais)) {
@@ -602,6 +605,7 @@ test('a dona revisa texto literal e importa só os itens marcados, uma única ve
   marcar[1].ouvintes.change();
   assert.equal(estado.textContent, '');
   const envio = suspender(respostas, true);
+  importar.focus();
   importar.click();
   await envio.pronto;
   importar.click();
@@ -609,6 +613,7 @@ test('a dona revisa texto literal e importa só os itens marcados, uma única ve
   assert.equal(chamadas.length, 3);
   envio.soltar();
   await esperar(() => tela.avisos.at(-1) === 'Registros importados.');
+  assert.equal(tela.foco.atual, tela.achar('Conta e privacidade'));
   assert.equal(Boolean(tela.achar('Importar selecionados')), false);
   assert.deepEqual([...armazenamento], originais);
   assert.deepEqual(sessao.dados, {
@@ -653,7 +658,10 @@ test('ignorar é explícito, dispensa leitura e fica salvo em outro carregamento
   const { abrir } = fixture(t);
   const sessao = await abrir();
   const tela = montar(t, sessao, new Map([['charles.assunto', 'Tema anterior']]));
+  const exportar = tela.achar('Baixar meus dados');
+  exportar.focus();
   await tela.achar('Ignorar importação').click();
+  assert.equal(tela.foco.atual, exportar);
   assert.deepEqual(tela.registro, []);
   assert.equal(tela.avisos.at(-1), 'Importação descartada.');
   assert.deepEqual(sessao.dados, { legado: { ignorado: true } });
@@ -673,7 +681,9 @@ test('catálogo legado opcional com vazio e leitura impedida oferece a escolha d
   assert.equal(tela.achar('Revisar registros'), revisar);
   mapa.get = Map.prototype.get;
   await revisar.click();
-  assert.ok(tela.achar('Nenhum registro disponível para importar neste navegador.'));
+  const vazio = tela.achar('Nenhum registro disponível para importar neste navegador.');
+  assert.equal(vazio.tabIndex, -1);
+  assert.equal(tela.foco.atual, vazio);
   assert.ok(tela.achar('Ignorar importação'));
 });
 
