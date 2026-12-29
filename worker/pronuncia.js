@@ -59,9 +59,13 @@ function extrairPronuncia(dados) {
   return JSON.parse(parte.text);
 }
 
+function normalizarEspacosPronuncia(texto) {
+  return texto.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+}
+
 function campoPronuncia(valor, limite, limpar = String) {
   if (typeof valor !== 'string' || valor.length > limite) return '';
-  const limpo = limpar(valor).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+  const limpo = normalizarEspacosPronuncia(limpar(valor));
   return /[\p{L}\p{N}]/u.test(limpo) ? limpo : '';
 }
 
@@ -87,7 +91,7 @@ const anotacaoSemFala = /^(?:background noise|noise|inaudible|unintelligible|sil
 
 function descartarAnotacoesPronuncia(texto) {
   return texto.replace(/\[([^[\]]*)\]|\(([^()]*)\)/g, (anotacao, colchetes, parenteses) =>
-    anotacaoSemFala.test((colchetes ?? parenteses).trim()) ? ' ' : anotacao);
+    anotacaoSemFala.test(normalizarEspacosPronuncia(colchetes ?? parenteses)) ? ' ' : anotacao);
 }
 
 function respostaPronuncia(dados) {

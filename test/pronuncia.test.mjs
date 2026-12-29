@@ -342,6 +342,8 @@ test('silêncio, ruído e transcrição fora do contrato devolvem 422 sem aprove
   for (const semTexto of [
     '', ' \n ', '…', '\u200b', undefined, null, 19, 'a'.repeat(2401),
     '[inaudível]', '[ruído]', '[noise]', '[inaudible]', '(silêncio)',
+    '[background  noise]', '(sem\tfala)', '[ruído\nde fundo]',
+    '[background\u00a0noise]', '[ruído\u0001de fundo]', '(sem\u200bfala)',
     '… [ Background Noise ] (SEM FALA) [unintelligible]! (ruído de fundo)',
     '[silence] (no speech) [música] (ininteligível) [music]',
     '[ruido] [inaudivel] (silencio) (ininteligivel) [musica]'
@@ -360,6 +362,7 @@ test('anotações de ruído são descartadas e a fala útil permanece', async t 
   for (const [transcrito, esperado] of [
     ['[inaudível] Quarto treze. (silêncio)', 'Quarto treze.'],
     ['Pedi room[NoIsE]thirteen.', 'Pedi room thirteen.'],
+    ['[background  noise] Pedi [room\u200bthirteen]. (sem\tfala)', 'Pedi [room thirteen].'],
     ['[ruído] 13 [inaudible]', '13'],
     ['Silêncio, por favor.', 'Silêncio, por favor.'],
     ['They said (noise complaint) [room thirteen].', 'They said (noise complaint) [room thirteen].'],
@@ -372,7 +375,7 @@ test('anotações de ruído são descartadas e a fala útil permanece', async t 
   }
   const observacao = { tipo: 'duvida', trecho: 'thirteen', alternativa: 'thirty' };
   chamadas.mock.mockImplementationOnce(async () => resultado({
-    ...dadosClaros, ...observacao, texto: 'Room thirteen, please. [noise]'
+    ...dadosClaros, ...observacao, texto: 'Room thirteen, please. [ruído\nde fundo]'
   }));
   await lerOk(await post(env), { texto, pronuncia: observacao });
 });
