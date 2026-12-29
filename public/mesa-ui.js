@@ -20,6 +20,22 @@ export function ilustrar(pai, nome) {
   pai.prepend(objeto);
 }
 
+// O rótulo fica em um span para trocar de texto sem apagar o ícone.
+export function rotular(controle, texto, nome) {
+  const legenda = controle.ownerDocument.createElement('span');
+  legenda.textContent = texto;
+  controle.append(legenda);
+  inserirIcone(controle, nome);
+  return legenda;
+}
+
+export function inserirOnda(pai) {
+  const onda = inserirIcone(pai, 'onda');
+  onda.setAttribute('class', 'icone onda');
+  pai.append(onda);
+  return onda;
+}
+
 export function montarMesa(pai, arte) {
   const documento = pai.ownerDocument;
   const mesa = documento.createElement('div');

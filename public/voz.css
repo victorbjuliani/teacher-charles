@@ -25,3 +25,60 @@
   gap: .5rem;
 }
 .voz :is(.voz-atalhos button, .voz-envio) { white-space: normal; overflow-wrap: anywhere; }
+
+/* A mesa durante a conversa, comum às práticas guiada e livre. */
+.conversa .balao { text-align: start; }
+.conversa .balao > * + :not(:empty),
+.dica > * + :not(:empty) { margin: .75rem 0 0; }
+.conversa .balao > .balao-ponta + * { margin: 0; }
+.conversa .balao h1 { font-size: clamp(1.65rem, 5vw, 2.25rem); line-height: 1.2; }
+.conversa .balao > h1 + p { max-inline-size: 48ch; text-wrap: pretty; }
+.charles-app .fala-contexto { color: var(--rust); font-weight: 800; }
+.conversa .balao > p[lang="en"] { font: 650 1.4em/1.28 Fraunces, Georgia, serif; max-inline-size: 48ch; }
+.conversa .faixa-xadrez { padding: 1.75rem max(1rem, 50% - 21rem) 1rem; text-align: center; }
+.conversa .faixa-xadrez .acoes { justify-content: center; }
+.charles-app .onda { display: block; width: min(100%, 26rem); height: auto; aspect-ratio: 9; color: color-mix(in oklab, var(--green), var(--mint) 55%); }
+.onda-ativa { animation: onda 1.1s ease-in-out infinite alternate; }
+@keyframes onda { to { transform: scaleY(.55); } }
+.fala-ritmos { display: grid; grid-template-columns: minmax(0, 3fr) minmax(min-content, 2fr); gap: .5rem; max-inline-size: 26rem; overflow-wrap: break-word; }
+.fala-ritmos > button { min-height: 3.5rem; padding-inline: .375rem; border-radius: 1.1rem; }
+.conversa .balao > .acoes { gap: .6rem .25rem; }
+.conversa .balao > .acoes > .simples { padding-inline: .375rem; }
+.conversa .faixa-xadrez h2 + p { margin-block-start: .4rem; }
+.dica-ensaio > * + * { margin-block-start: .65rem; }
+.pratica .dica-ensaio .voz .principal:not(.voz-parar) { background: var(--mint); color: var(--ink); box-shadow: none; }
+.conversa .voz > div { justify-items: center; }
+.conversa .voz :is(dl, label, details) { width: 100%; text-align: start; }
+.conversa .voz .principal { width: 100%; }
+.conversa .voz-atalhos { justify-content: center; }
+
+/* Enquanto a pessoa grava ou escreve, a cena cede espaço e o retrato fica. */
+.conversa:has(.voz-ativa) .balao :is(.onda, .fala-ritmos, .acoes, details, [role="status"]) { display: none; }
+@container charles (width < 54rem) {
+  .conversa .mesa > .cena { height: min(44vw, 18rem, 40svh); }
+  .conversa .balao > .acoes { justify-content: space-between; }
+  .conversa .balao > .acoes > .simples { flex-direction: column; gap: .15rem; }
+  .conversa .balao > .acoes > :is(.principal, .apoio) { width: 100%; }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) :is(.balao-ponta, .onda, .mesa > .cena::before) { display: none; }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .mesa > .cena {
+    position: absolute;
+    z-index: 1;
+    top: 1rem;
+    left: max(1rem, 6vw);
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    background: url(img/charles-celular.webp) 50% 25% / 224%;
+  }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .balao { min-height: 6rem; margin: 0; padding-top: 1rem; border-radius: 0; }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .balao :is(.fala-contexto, h1) { margin-inline-start: 4.75rem; }
+}
+@container charles (min-width: 48rem) {
+  .conversa .voz .principal { width: auto; min-width: 16rem; }
+}
+@container charles (width < 18rem) {
+  .fala-ritmos { grid-template-columns: minmax(0, 1fr); }
+  .conversa button:has(.icone) { flex-direction: column; gap: .15rem; }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .mesa > .cena { position: relative; inset: auto; margin: .75rem auto 0; }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .balao :is(.fala-contexto, h1) { margin-inline-start: 0; }
+}

@@ -31,6 +31,8 @@ class Elemento {
       this.filhos.push(filho);
     }
   }
+  prepend(filho) { this.append(filho); this.filhos.unshift(this.filhos.pop()); }
+  querySelector(tag) { return this.todos().find(el => el.tagName === tag.toUpperCase()); }
   contains(alvo) { return this === alvo || this.filhos.some(el => el.contains(alvo)); }
   replaceChildren(...filhos) {
     for (const filho of this.filhos) filho.pai = null;
@@ -90,6 +92,7 @@ function pendente() {
 function navegador(t, opcoes = {}) {
   const doc = Object.assign(new EventTarget(), { hidden: false, defaultView: new EventTarget() });
   doc.createElement = tag => new Elemento(tag, doc);
+  doc.createElementNS = (_, tag) => Object.assign(new Elemento(tag, doc), { textContent: '' });
   const raiz = doc.createElement('main');
   const fora = doc.createElement('button');
   doc.activeElement = fora;

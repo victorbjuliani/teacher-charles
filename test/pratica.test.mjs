@@ -32,6 +32,10 @@ class Elemento extends EventTarget {
       this.filhos.push(filho);
     }
   }
+  prepend(filho) {
+    this.append(filho);
+    this.filhos.unshift(this.filhos.pop());
+  }
   replaceChildren(...filhos) {
     for (const filho of this.filhos) filho.pai = null;
     this.filhos = [];
@@ -90,7 +94,9 @@ function montar({
   const cenas = [{ id: 'hotel', habilidade: 'reservas' }, { id: 'trem', habilidade: 'transporte' }];
   const dados = { preferencias: { interesse: 'reservas' }, ...contaDados };
   const fila = { GET: avisos, POST: respostas, conta: contas };
-  const doc = Object.assign(new EventTarget(), { createElement: tag => new Elemento(doc, tag) });
+  const doc = Object.assign(new EventTarget(), {
+    createElement: tag => new Elemento(doc, tag), createElementNS: (_, tag) => new Elemento(doc, tag)
+  });
   const raiz = doc.createElement('main');
   doc.defaultView = Object.assign(new EventTarget(), {
     crypto: { randomUUID },
@@ -1092,6 +1098,9 @@ async function responderComAudio(tela, texto, pronuncia, modo = 'fala') {
   return tela.clicar('Enviar resposta');
 }
 
+const trechoDevagar = tela => tela.procurar(no => no.tag === 'button' && no.textContent === 'Devagar',
+  tela.procurar(no => no.className === 'dica'));
+
 async function completarRespostas(tela, quantidade = 5) {
   for (let i = 0; i < quantidade; i++) await responder(tela, 'One more detail.');
 }
@@ -1113,13 +1122,13 @@ test('retorno oral livre só aparece no fim de uma rodada aceita e não entra no
   await responderComAudio(tela, falaSexta, dicaOito);
   assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
   const resumo = tela.procurar(no => no.tag === 'h1' && no.textContent === 'Conferir e continuar');
-  const titulo = tela.procurar(no => no.tag === 'h2' && no.textContent === 'Clareza da fala');
+  const titulo = tela.procurar(no => no.tag === 'p' && no.textContent === 'Clareza da fala');
   assert.equal(titulo.pai.pai.pai, resumo.pai);
   assert.ok(titulo.pai.pai.filhos.indexOf(titulo.pai) >
     titulo.pai.pai.filhos.indexOf(tela.botao('Confirmar resumo e continuar').pai));
   assert.doesNotMatch(tela.raiz.textContent, avisoDeClareza);
   assert.equal(titulo.pai.getAttribute('aria-labelledby'), titulo.id);
-  const trechoMostrado = tela.procurar(no => no.tag === 'p' && no.textContent === 'breakfast', titulo.pai);
+  const trechoMostrado = tela.procurar(no => no.tag === 'h2' && no.textContent === 'breakfast', titulo.pai);
   assert.ok(trechoMostrado);
   assert.equal(trechoMostrado.lang, 'en');
   assert.match(tela.raiz.textContent, /Dê mais força à primeira sílaba de breakfast/);
@@ -1129,7 +1138,9 @@ test('retorno oral livre só aparece no fim de uma rodada aceita e não entra no
   assert.deepEqual(tela.estados.salvar, []);
   assert.deepEqual(tela.estados.guardar, []);
 
-  assert.ok(tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho'));
+  const ensaiar = tela.procurar(no => no.tag === 'h2' && no.textContent === 'Quer ensaiar?');
+  assert.equal(ensaiar.pai.pai, titulo.pai.pai);
+  assert.match(ensaiar.pai.textContent, /Seu ensaio fica só neste aparelho\./);
   await tela.clicar('Confirmar resumo e continuar');
   assert.ok(!tela.botao('Ouvir trecho'));
   assert.deepEqual(JSON.parse(tela.post().at(-1).body).historico, []);
@@ -1183,17 +1194,15 @@ test('retorno oral livre usa o áudio local e perde a dica quando muda de assunt
   await responderComAudio(tela, falaSexta, dicaCaf);
   await tela.clicar('Ouvir trecho');
   assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, false]);
-  await tela.clicar('Ouvir devagar');
+  await trechoDevagar(tela).clicar();
   assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, true]);
-  const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
-  resumo.clicar();
   const ensaio = tela.estados.voz.at(-1);
   assert.equal(ensaio.somenteEnsaio, true);
   assert.equal(ensaio.aoConfirmar, undefined);
   assert.equal(ensaio.aoEscrever, undefined);
   tela.estados.vozPendente = true;
   await tela.clicar('Ouvir');
-  assert.match(tela.raiz.textContent, /Descarte a gravação ou feche o ensaio para ouvir o Charles/);
+  assert.match(tela.raiz.textContent, /Descarte a gravação do ensaio para ouvir o Charles/);
   assert.deepEqual(tela.estados.fala.at(-1), [{ en: 'breakfast' }, true]);
   await setImmediate();
   tela.estados.vozPendente = false;
@@ -1234,7 +1243,7 @@ test('retorno oral livre mantém o aviso visível, mas descarta o áudio anterio
   assert.ok(!tela.botao('Ouvir trecho'));
 });
 
-test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar trecho', async () => {
+test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar', async () => {
   const sons = [];
   const tela = await comecar({ falar: () => {
     const som = Promise.withResolvers();
@@ -1251,12 +1260,12 @@ test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar t
   assert.ok(tela.botao('Ouvir trecho'));
   assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
 
-  const segundaEscuta = tela.clicar('Ouvir devagar');
+  const segundaEscuta = trechoDevagar(tela).clicar();
   assert.equal(tela.botao('Parar áudio'), undefined);
-  tela.clicar('Parar trecho');
+  tela.clicar('Parar');
   sons[2].resolve(false);
   await segundaEscuta;
-  assert.ok(tela.botao('Ouvir devagar'));
+  assert.equal(tela.botao('Parar'), undefined);
   assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
 });
 
@@ -1266,14 +1275,13 @@ test('retorno oral livre para o ensaio ao bloquear envios ou tentar continuar a 
   });
   await completarRespostas(tela);
   await responderComAudio(tela, falaSexta, dicaCaf);
-  const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
-  resumo.clicar();
+  const descartado = tela.estados.locaisVoz.at(-1);
   tela.estados.vozPendente = true;
   tela.clicar('Bloquear novos envios');
   assert.equal(tela.estados.vozPendente, false);
-  assert.equal(resumo.pai.open, false);
+  assert.equal(tela.estados.voz.at(-1).somenteEnsaio, true);
+  assert.equal(tela.estados.locaisVoz.at(-1), descartado);
   await tela.clicar('Ler aviso e tentar reconectar');
-  resumo.clicar();
   tela.estados.vozPendente = true;
   const local = tela.estados.locaisVoz.at(-1);
   const paradas = tela.estados.parou;
@@ -1281,7 +1289,6 @@ test('retorno oral livre para o ensaio ao bloquear envios ou tentar continuar a 
   assert.equal(tela.estados.parou, paradas);
   await tela.clicar('Confirmar resumo e continuar');
   assert.equal(tela.estados.vozPendente, false);
-  assert.equal(resumo.pai.open, false);
   assert.ok(tela.botao('Ouvir trecho'));
   assert.equal(tela.status(), 'Tente novamente');
 });
@@ -1328,17 +1335,16 @@ test('retorno oral livre descarta a dica de uma resposta incompleta substituída
   assert.ok(!tela.botao('Ouvir trecho'));
 });
 
-test('sair da prática livre desmonta o gravador de ensaio pendente e fecha a seção', async () => {
+test('sair da prática livre desmonta o gravador de ensaio pendente', async () => {
   const tela = await comecar();
   await completarRespostas(tela);
   await responderComAudio(tela, falaSexta, dicaCaf);
-  const resumo = tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho');
-  resumo.clicar();
+  const desmontagens = tela.estados.desmontouVoz;
   tela.estados.vozPendente = true;
 
   tela.ctrl.abort();
 
   assert.equal(tela.raiz.textContent, '');
   assert.equal(tela.estados.vozPendente, false);
-  assert.equal(resumo.pai.open, false);
+  assert.equal(tela.estados.desmontouVoz, desmontagens + 1);
 });

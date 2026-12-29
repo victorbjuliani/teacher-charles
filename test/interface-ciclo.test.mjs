@@ -45,9 +45,11 @@ function documentoGuiada() {
       this.tag = tag;
       this.filhos = [];
       this.atributos = new Map();
-      this.textContent = this.value = '';
+      this.texto = this.value = '';
       this.hidden = this.inert = false;
     }
+    get textContent() { return this.texto + this.filhos.map(filho => filho.textContent).join(''); }
+    set textContent(texto) { this.replaceChildren(); this.texto = texto; }
     append(...filhos) {
       for (const filho of filhos) {
         const no = typeof filho === 'string' ? Object.assign(new No('#text'), { textContent: filho }) : filho;
@@ -60,6 +62,10 @@ function documentoGuiada() {
       if (!this.pai) return;
       this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1);
       this.pai = undefined;
+    }
+    prepend(filho) {
+      this.append(filho);
+      this.filhos.unshift(this.filhos.pop());
     }
     replaceChildren(...filhos) {
       for (const filho of [...this.filhos]) filho.remove();
@@ -79,6 +85,7 @@ function documentoGuiada() {
     focus() { doc.activeElement = this; }
   }
   doc.createElement = tag => new No(tag);
+  doc.createElementNS = (_, tag) => new No(tag);
   return doc;
 }
 
