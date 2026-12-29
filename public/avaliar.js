@@ -25,9 +25,8 @@ const pedeAlternativa = [
 const perguntaDireta = /^(?:no )?(?:(?:can|could|may|would) (?:i|we|you)|(?:do|would) you have|where(?:'s| is)|is there|how about) /;
 const terminaEmPergunta = /\?[.!?,;\s]*$/;
 const corrige = /\b((?:sorry[,\s]+)?i\s+mean|actually|correction|sorry)\b[:,\s]*/g;
-const formasDaHora = `(?:${hora}|(?:${numeros}) thirty|half past (?:${numeros}))`;
-const horarioProposto = (hora, antesDoDia = ' on ') => `(?:(?:on )?${dia} at ${hora}|(?:at )?${hora}(?:${antesDoDia}${dia})?)`;
-const horarioCurto = horarioProposto(`${formasDaHora}(?: (?:am|pm|o'clock|in the evening))?`);
+const horaCurta = `(?:${hora}|(?:${numeros}) thirty|half past (?:${numeros}))(?: (?:am|pm|o'clock|in the evening))?`;
+const horarioCurto = `(?:(?:on )?${dia} at ${horaCurta}|(?:at )?${horaCurta}(?: on ${dia})?)`;
 const quantidadeProposta = `(?:just |only )?(?:${numeros}|[0-9]+)(?: apples| people)?`;
 const inteiro = fonte => new RegExp(`^(?:${fonte})$`);
 const propostaCurta = inteiro(`${horarioCurto}|${quantidadeProposta}`);
@@ -43,13 +42,16 @@ const horariosDasOfertas = new Map([
   ['visita-museu', { virada: [12, 30, 'sunday'] }], ['video-chamada', { virada: [19, 0, 'tuesday'] }],
   ['hotel', { virada: [15, 0] }], ['mesa-restaurante', { virada: [19, 0] }]
 ]);
-const periodo = '(?:am|pm|in the morning|in the afternoon|in the evening|at night)';
+const parteDoDia = '(?:morning|afternoon|evening|night)';
+const periodo = `(?:am|pm|in the ${parteDoDia}|at night)`;
 const minutosFalados = `(?:zero|oh (?:${numeros})|${numeros}|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twenty|thirty|forty|fifty)(?:[ -](?:${numeros}))?)`;
-const camposDaHora = `(?:(half past|(?:a )?quarter (?:past|to)) )?(${numeros}|noon|midday|midnight|[0-9]{1,2})(?::([0-9]{2})| (${minutosFalados}))?(?: o'clock)?(?: (${periodo}))?`;
-const dataParcial = `(?:on )?${dia}(?: (?:in the )?(?:morning|afternoon|evening|night))?`;
-const propostaDeHorario = inteiro(`(?:(?:${encontro}|(?:i|we)(?:'ll| can| will) (?:come back|return|make it|be there)|it's) )?(?:${horarioProposto(camposDaHora, ' (?:on )?')}|${dataParcial})(?: (?:works? for (?:me|us)|is (?:fine|good|great|perfect)))?`);
+const camposDaHora = `(?:exactly )?(?:(half past|(?:a )?quarter (?:past|to)) )?(${numeros}|noon|midday|midnight|[0-9]{1,2})(?::([0-9]{2})| (${minutosFalados}))?(?: o'clock)?(?: sharp)?(?: (${periodo}))?(?: sharp)?`;
+const dataParcial = `(?:on )?${dia}(?: (?:in the )?${parteDoDia})?`;
+const horario = `(?:${dataParcial}(?: at ${camposDaHora})?|(?:at )?${camposDaHora}(?: ${dataParcial})?)`;
+const propostaDeHorario = inteiro(`(?:(?:${encontro}|(?:i|we)(?:'ll| can| will) (?:come back|return|make it|be there)|i (?:meant|prefer)|it(?:'s| starts)) )?${horario}(?: (?:works? for (?:me|us)|is (?:fine|good|great|perfect)))?`);
+const numeroRotulado = new RegExp(`\\b(?:chapter|episode|page|platform|room|table) (?:[0-9]+|${minutosFalados})\\b`, 'g');
+const indicioDeHorario = new RegExp(`\\b(?:${dia}|(?:mid-?)?${parteDoDia}|${hora}(?:-?ish)?|${minutosFalados}|pm|in the am|noon|midday|dawn|dusk|yesterday|today|tomorrow|tonight|time|minutes?|hours?|o'clock|earlier|later|(?:this|next|last) week(?:end)?|(?:at|before|after|around) (?:breakfast|lunch|dinner))\\b`);
 const leHora = new RegExp(`\\b${camposDaHora}\\b`);
-const leDia = new RegExp(`\\b${dia}\\b`);
 const meridianoPontuado = /\b([ap])\.m\b\.?/g;
 const normalizar = texto => texto.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'");
 const semPontuacao = (texto, pausas = /[;,]+|[.!](?=\s)/g) => texto.replace(meridianoPontuado, '$1m')
@@ -57,11 +59,11 @@ const semPontuacao = (texto, pausas = /[;,]+|[.!](?=\s)/g) => texto.replace(meri
 const semCortesia = texto => texto.replace(inicio, '').replace(fim, '');
 
 function horarioDiverge(texto, [horaOfertada, minutoOfertado, diaOfertado]) {
-  const diaDito = texto.match(leDia)?.[0], horaDita = texto.match(leHora);
-  if (diaDito && diaOfertado && diaDito !== diaOfertado) return true;
-  const periodoDito = texto.match(/\b(?:morning|afternoon|evening|night)\b/)?.[0];
+  const diaDito = texto.match(new RegExp(`\\b${dia}\\b`))?.[0], horaDita = texto.match(leHora);
+  if (diaDito && diaDito !== diaOfertado) return true;
+  const periodosDitos = texto.match(/\b(?:morning|afternoon|evening|night)\b/g) ?? [];
   const periodoOfertado = horaOfertada < 12 ? 'morning' : horaOfertada < 18 ? 'afternoon' : 'evening';
-  if (periodoDito && periodoDito.replace('night', 'evening') !== periodoOfertado) return true;
+  if (periodosDitos.some(periodo => periodo.replace('night', 'evening') !== periodoOfertado)) return true;
   if (!horaDita) return false;
   const [, fracao, valor, minutos, porExtenso, turno] = horaDita;
   const horas = Number(valor) || ({ noon: 12, midday: 12, midnight: 0 }[valor] ?? numeros.split('|').indexOf(valor) + 1);
@@ -75,7 +77,7 @@ function ultimaResposta(texto, solucao, propostaDaCena, horarioOfertado) {
   if (horarioOfertado) texto = texto.replace(/(\d)\.(?=\d{2}\b)/g, '$1:').replace(/(\d)(?=[ap]\.?m\b)/g, '$1 ');
   let inicio = 0;
   let exigeDado = false;
-  let conflitoHorario = false;
+  let horarioPendente = false;
   for (const marca of texto.matchAll(corrige)) {
     const trechoAnterior = texto.slice(inicio, marca.index).trim();
     const anterior = horarioOfertado && inicio && fimDaProposta.test(`.${trechoAnterior}`) ? '' : trechoAnterior.replace(/^[.!;]+$/, '');
@@ -91,14 +93,12 @@ function ultimaResposta(texto, solucao, propostaDaCena, horarioOfertado) {
       && (temHorario || (/[.!]$/.test(anterior) && propostaCurta.test(proposta)));
     if (anterior && !explicita && !novaProposta && !desculpa) continue;
     inicio = marca.index + marca[0].length;
-    conflitoHorario ||= horarioOfertado && anterior.replace(/\b([ap])\.m\b/g, '$1m').split(/[.!?;]+|\bor\b/).some(trecho => {
-      const detalhe = semCortesia(semPontuacao(trecho)).replace(recusa, '').replace(/^(?:maybe|perhaps) /, '');
-      return propostaDeHorario.test(detalhe) && horarioDiverge(detalhe, horarioOfertado);
-    });
+    horarioPendente ||= horarioOfertado && (anterior.includes('?')
+      || (temHorario ? horarioDiverge(revisada, horarioOfertado) : indicioDeHorario.test(revisada.replace(numeroRotulado, ''))));
     exigeDado = (!temHorario && (desculpa || (novaProposta && fimDaProposta.test(anterior) && revisada !== 'wait')))
       || (!anterior && exigeDado);
   }
-  return { resposta: texto.slice(inicio), exigeDado: exigeDado || conflitoHorario };
+  return { resposta: texto.slice(inicio), exigeDado: exigeDado || horarioPendente };
 }
 
 export function avaliar(cena, etapa, texto) {

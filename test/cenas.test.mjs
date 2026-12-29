@@ -709,6 +709,80 @@ test('anuência genérica conserva a comparação com o horário de cada oferta'
   }
 });
 
+test('anuência mantém a pergunta sobre o horário em aberto', () => {
+  for (const [id, etapa, horario, correcao] of [
+    ['cafe', 'abertura', 'Friday at ten', "I'm free Friday at ten."],
+    ['cafe', 'virada', 'At eleven', 'Eleven works for me.'],
+    ['visita-museu', 'virada', 'Sunday at twelve thirty', 'Half past twelve is fine.'],
+    ['video-chamada', 'virada', 'Tuesday at seven p.m.', '7 p.m. works for me.'],
+    ['hotel', 'virada', 'At three', 'Three is fine.'],
+    ['mesa-restaurante', 'virada', 'At seven', 'Inside works for us.']
+  ]) {
+    for (const cortesia of ['Okay, I mean', 'Thank you. I mean', 'Actually,', 'Okay, I mean actually,']) {
+      for (const pergunta of ['?', '?!', '？！', '?,']) {
+        const anterior = `${horario}${pergunta} ${cortesia}`;
+        for (const [resposta, esperado] of [
+          ['yes.', 'esclarecer'], ['that works for me.', 'esclarecer'],
+          ['could you repeat the time?', 'repetir'], [correcao, 'avancar']
+        ]) {
+          const texto = `${anterior} ${resposta}`;
+          assert.equal(avaliar(cena(id), etapa, texto).estado, esperado, texto);
+        }
+      }
+      const texto = `${horario.replace(/\.$/, '')}. ${cortesia} yes.`;
+      assert.equal(avaliar(cena(id), etapa, texto).estado, 'avancar', texto);
+    }
+  }
+});
+
+test('anuência exige compatibilidade de todos os dados da proposta de horário', () => {
+  for (const [id, etapa, certas, erradas, correcao] of [
+    ['cafe', 'abertura', ['Friday morning at ten sharp', 'Exactly ten on Friday'], ['Friday evening at ten', 'Friday morning at ten p.m.'], "I'm free Friday at ten."],
+    ['cafe', 'virada', ['At eleven sharp', 'Friday morning at exactly eleven', 'At eleven sharp in the morning', 'It starts at eleven', 'I meant eleven', 'I prefer eleven'],
+      ['At ten sharp', 'At exactly ten', 'Thursday morning at eleven', 'Friday morning at eleven in the evening',
+        'At eleven on Thursday morning', 'At eleven or twelve', 'At eleven or at twelve sharp', 'At eleven, at ten',
+        'Around ten', 'Around eleven', 'By eleven', 'At about eleven', 'Before eleven', 'Ten minutes after eleven',
+        'At eleven. At ten sharp', 'It starts at ten', 'At eleven tonight', 'At 10.15 sharp', 'At eleven at night',
+        'No, at eleven', 'Maybe at eleven', 'I meant ten', 'I prefer ten', "The time I had in mind was ten",
+        'Tenish', 'Around half past ten', 'It is ten past ten', 'At eleven sharp, maybe ten instead',
+        'I had ten in mind', 'I thought thirteen', 'I thought of 10:00', 'I thought Friday afternoon', 'It would be midnight',
+        'It would be tomorrow', 'I thought it was tonight', 'One hour later', 'Only in the am',
+        'I thought it would be Thursday', 'I thought it would be midafternoon', 'It would be after lunch',
+        'It would be at dawn', 'It would be next week'], 'Eleven works for me.'],
+    ['visita-museu', 'virada', ['Sunday afternoon at half past twelve'], ['Saturday afternoon at half past twelve', 'Sunday afternoon at twelve sharp'], 'Half past twelve is fine.'],
+    ['video-chamada', 'virada', ['On Tuesday evening at exactly seven', 'At seven p.m. sharp on Tuesday'],
+      ['Tuesday morning at seven p.m.', 'Tuesday evening at seven a.m.', 'Tuesday evening at seven in the afternoon', 'At seven p.m. or eight', 'At seven p.m. on Monday'], '7 p.m. works for me.'],
+    ['hotel', 'virada', ['At exactly three', 'I can return at three sharp'], ['At three tomorrow', 'At four sharp', 'On Monday at three'], 'Three is fine.'],
+    ['mesa-restaurante', 'virada', ['At seven sharp in the evening', 'At seven in the night'], ['At seven in the afternoon', 'At seven sharp in the morning', 'At seven or eight'], 'Inside works for us.']
+  ]) {
+    for (const [afirmacoes, esperado] of [[certas, 'avancar'], [erradas, 'esclarecer']]) {
+      for (const afirmacao of afirmacoes) {
+        for (const marcador of ['Actually,', 'Correction:', 'Okay, I mean', 'Actually, sorry, I mean']) {
+          const anterior = `${afirmacao}. ${marcador}`;
+          const texto = `${anterior} that works for me.`;
+          assert.equal(avaliar(cena(id), etapa, texto).estado, esperado, texto);
+          if (marcador === 'Actually,') {
+            assert.equal(avaliar(cena(id), etapa, `${anterior} ${correcao}`).estado, 'avancar', anterior);
+            assert.equal(avaliar(cena(id), etapa, `${anterior} could you repeat the time?`).estado, 'repetir', anterior);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('uma indicação de tempo sem correspondência no horário impede a anuência', () => {
+  const item = cena('cafe');
+  for (const detalhe of [
+    'Thursday', 'the afternoon', 'ten', 'thirteen', 'tenish', 'pm', 'in the am', 'noon', 'midday', 'midnight',
+    'dawn', 'dusk', 'yesterday', 'today', 'tomorrow', 'tonight', 'some time', 'several minutes', 'an hour',
+    "o'clock", 'earlier', 'later', 'next weekend', 'after dinner'
+  ]) {
+    const texto = `I was thinking of ${detalhe}. Actually, that works for me.`;
+    assert.equal(avaliar(item, 'virada', texto).estado, 'esclarecer', texto);
+  }
+});
+
 test('só a correção explícita resolve um horário conflitante', () => {
   const item = cena('cafe');
   for (const [texto, esperado] of [
@@ -735,6 +809,10 @@ test('só a correção explícita resolve um horário conflitante', () => {
     ['At ten? No? Actually, yes.', 'esclarecer'],
     ['At ten; No; Actually, yes.', 'esclarecer'],
     ['It was episode ten. Actually, yes.', 'avancar'],
+    ['It was episode thirteen on page 11. Actually, yes.', 'avancar'],
+    ['The note lists chapter two, room 12, table 3 and platform four. Actually, yes.', 'avancar'],
+    ['I am free. Actually, yes.', 'avancar'],
+    ['The tenant called. Actually, yes.', 'avancar'],
     ['At ten or eleven. Actually, yes.', 'esclarecer'],
     ['At ten a.m. No. Actually, yes.', 'esclarecer'],
     ['At eleven a.m. Okay. Actually, yes.', 'avancar'],
