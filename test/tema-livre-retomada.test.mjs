@@ -326,3 +326,82 @@ test('a negativa relatada permanece quando não há exigência anterior do inter
     assert.ok(obtido.includes(relato), obtido);
   }
 });
+
+test('perguntas diretas de permissão preservam a intenção depois de uma tradução', () => {
+  for (const [traducao, pergunta, esperado] of [
+    ['How do I say “good morning”', 'may I check in?', 'reservas'],
+    ['Como digo “bom dia”', 'posso fazer check-in?', 'reservas'],
+    ['Como digo “bom dia”', 'may I check in?', 'reservas'],
+    ['How do I say "good morning"', 'eu posso fazer check-in agora?', 'reservas'],
+    ['Como digo “bom dia”', 'poderíamos fazer check-in agora?', 'reservas'],
+    ['Como digo “bom dia”', 'vocês podem fazer check-in agora?', 'reservas'],
+    ['Como digo “tenho uma reserva no hotel”', 'may we use the subway?', undefined],
+    ['How do I say "I have a hotel reservation"', 'podemos pegar o ônibus?', undefined]
+  ]) {
+    for (const ligacao of [' and ', ', e ']) {
+      assert.equal(habilidade(traducao + ligacao + pergunta), esperado);
+    }
+  }
+});
+
+test('orações temporais coordenadas continuam sendo contexto da tradução', () => {
+  for (const [sufixo, pergunta] of [
+    ['antes de sair e quando o trem chegar?', 'e quando chega o trem?'],
+    ['hoje e quando o ônibus chegar?', 'e quando posso pegar o ônibus?'],
+    ['before leaving and when the train arrives?', 'and when does the train arrive?'],
+    ['before leaving and when my bus arrives?', 'and where can I catch the bus?'],
+    ['before I leave and do some shopping?', 'and do you have a train pass?'],
+    ['and maybe at the airport?', 'and may I board the flight?'],
+    ['e quando o metrô sair?', 'and how far is the nearest subway station?']
+  ]) {
+    for (const [alvo, esperado] of [['bom dia', undefined], ['tenho uma reserva no hotel', 'reservas']]) {
+      const traducao = 'Como digo “' + alvo + '” ';
+      assert.equal(habilidade(traducao + sufixo), esperado, sufixo);
+      assert.equal(habilidade(traducao + pergunta), esperado ? undefined : 'transporte', pergunta);
+    }
+  }
+});
+
+test('uma restrição sobre outro objeto ou outra pessoa permanece no resumo', () => {
+  for (const [instrucao, restricao] of [
+    ['Bring your passport to the front desk.', 'Thanks for explaining why I cannot leave my room at night.'],
+    ['Traga seu passaporte à recepção.', 'Obrigada pela explicação de por que não posso deixar o quarto no horário combinado.'],
+    ['Bring your passport.', 'Obrigada por explicar why I cannot skip work.'],
+    ['Show your key.', 'Thanks for explaining why my sister cannot leave the key at home.'],
+    ['Show your key.', 'Thanks for explaining why I cannot leave your key in the locker.'],
+    ['Leve seu cartão azul.', 'Obrigada por explicar por que não posso esquecer o cartão vermelho.'],
+    ['Leve a chave da garagem.', 'Obrigada por explicar por que não posso esquecer a chave do portão.']
+  ]) {
+    const falas = [charles(acordo + ' ' + instrucao), aluna(restricao), charles(perda)];
+    const completo = resumir(falas, contextoComTamanho(145));
+    assert.ok(completo.includes(restricao), completo);
+    assert.ok(completo.includes('Agora: “' + atual + '”'), completo);
+    const compacto = resumir(falas, contextoComTamanho(300));
+    assert.ok(compacto.includes(restricao) || compacto.includes('Confira as mudanças.'), compacto);
+    assert.ok(compacto.includes('Agora: “' + atual + '”'), compacto);
+    assert.ok(completo.length <= 400 && compacto.length <= 400);
+  }
+});
+
+test('o vínculo tolera adjuntos no mesmo objeto e mantém outras negativas da fala', () => {
+  const instrucao = 'Please show your blue access card at the desk.';
+  const relato = 'Thanks for explaining why I cannot leave my blue access card behind.';
+  const falas = [charles(acordo + ' ' + instrucao), aluna(relato), charles(perda)];
+  const reforco = resumir(falas, contextoComTamanho(175));
+  assert.ok(reforco.includes(instrucao + '”\nCharles: “' + perda), reforco);
+  for (const restricao of [
+    'Thanks for explaining why I cannot leave my blue access card behind because I cannot get a replacement.',
+    'Thanks for explaining why I cannot leave my blue access card.'
+  ]) {
+    const obtido = resumir([falas[0], aluna(restricao), falas[2]], contextoComTamanho(145));
+    assert.ok(obtido.includes(restricao), obtido);
+  }
+});
+
+test('cada declaração agrupada no mesmo turno aparece uma vez no resumo', () => {
+  const nota = 'Breakfast is included.';
+  const turno = 'Can you call later? ' + acordo + ' ' + nota + ' Anything else?';
+  const obtido = resumir([charles(turno)]);
+  assert.ok(obtido.includes('Charles: “' + acordo + ' ' + nota + '”'), obtido);
+  assert.equal(obtido.split(nota).length, 2, obtido);
+});
