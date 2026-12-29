@@ -128,7 +128,10 @@ window.praticaLivre = (() => {
     botao.textContent = 'Conectando…';
     area.querySelector('.livre-estado').textContent = '';
     const dados = await requisicao();
-    if (dados) estadoConexao(dados.ativo === true, typeof dados.ativo !== 'boolean');
+    if (dados) {
+      const ativo = dados.ativo === true && !Object.hasOwn(dados, 'versaoAviso');
+      estadoConexao(ativo, typeof dados.ativo !== 'boolean');
+    }
   }
 
   function conversa() {
