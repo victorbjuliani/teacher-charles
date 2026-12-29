@@ -372,6 +372,7 @@ test('duplo clique não repete POST e a falha de rede repete exatamente o mesmo 
   assert.equal(tela.campo().readOnly, false);
   assert.equal(tela.campo().value, hotel);
   assert.match(tela.status(), /resposta não chegou/);
+  assert.equal(tela.botao('Praticar com os áudios').pai.hidden, false);
   await botao.clicar();
   assert.equal(tela.post()[0].body, tela.post()[1].body);
   assert.deepEqual(tela.post()[0].headers, tela.post()[1].headers);
@@ -409,6 +410,7 @@ test('resposta incompleta não avança e falha sem JSON mostra mensagem de recup
   await tela.clicar('Começar a conversa');
   assert.match(tela.status(), /resposta não chegou/);
   assert.equal(tela.campo().value, hotel);
+  assert.equal(tela.botao('Praticar com os áudios').pai.hidden, true);
   await tela.clicar('Começar a conversa');
   assert.match(tela.status(), /Não consegui responder agora/);
 });
@@ -503,14 +505,37 @@ test('o prazo cancela a espera e preserva o UUID para nova tentativa explícita'
   const pendente = Promise.withResolvers();
   const tela = await pronta({ inicial: hotel, respostas: [pendente.promise] });
   const envio = tela.clicar('Começar a conversa');
-  prazo.abort();
+  prazo.abort(new DOMException('Prazo expirado', 'TimeoutError'));
   assert.equal(tela.post()[0].signal.aborted, true);
-  pendente.reject(new Error('Prazo expirado'));
+  pendente.reject(prazo.signal.reason);
   await envio;
   assert.match(tela.status(), /resposta não chegou/);
+  assert.equal(tela.campo().value, hotel);
+  assert.equal(tela.botao('Praticar com os áudios').pai.hidden, false);
   t.mock.restoreAll();
   await tela.clicar('Começar a conversa');
+  assert.equal(tela.post()[1].body, tela.post()[0].body);
   assert.deepEqual(tela.post()[1].headers, tela.post()[0].headers);
+  assert.equal(tela.botao('Praticar com os áudios').pai.hidden, true);
+});
+
+test('mudar de assunto cancela a espera sem oferecer áudios por falha de rede', async () => {
+  const antigo = Promise.withResolvers();
+  const novo = Promise.withResolvers();
+  const tela = await comecar({ respostas: [professor, antigo.promise, novo.promise] });
+  const envio = responder(tela, 'Pode ser na sexta?');
+  tela.clicar('Mudar de assunto');
+  const cancelado = tela.post().at(-1).signal;
+  assert.equal(cancelado.aborted, true);
+  antigo.reject(cancelado.reason);
+  await envio;
+  assert.equal(tela.status(), '');
+  assert.equal(tela.botao('Praticar com os áudios').pai.hidden, true);
+  tela.campo().value = 'Cinema';
+  const novoEnvio = tela.clicar('Começar a conversa');
+  assert.equal(tela.botao('Praticar com os áudios').pai.hidden, true);
+  novo.resolve(json(professor));
+  await novoEnvio;
 });
 
 test('trocar de tema ou sair pede confirmação, cancela a chamada e descarta o histórico', async () => {
@@ -847,13 +872,17 @@ test('confere o combinado anterior e passa o contexto editado à sugestão da pr
     professor, fala(combinado), professor, professor, professor, professor, fala(pendencia),
     professor, fala(outroCombinado), professor, professor, professor, professor, fala(outraPendencia)
   ] });
-  for (let i = 0; i < 6; i++) await responder(tela, i === 0 ? 'Friday, please.' : 'One more detail.');
+  const respostaMista = 'Pode ser Friday, please?';
+  for (let i = 0; i < 6; i++) await responder(tela, i === 0 ? respostaMista : 'One more detail.');
   assert.equal(tela.campo().value, primeiro);
   assert.deepEqual(tela.estados.resumos, [{ contexto: hotel,
     falas: JSON.parse(tela.post().at(-1).body).historico, ultimaFala: pendencia }]);
   const revisar = tela.procurar(no => no.tag === 'details' && no.textContent.startsWith('Consultar falas da rodada'));
-  assert.match(revisar.textContent, /Charles: Your room for Friday is confirmed/);
-  assert.match(revisar.textContent, /Você: Friday, please/);
+  const falaConhecida = tela.procurar(no => no.tag === 'p' && no.textContent === `Charles: ${combinado}`, revisar);
+  const falaMista = tela.procurar(no => no.tag === 'p' && no.textContent === `Você: ${respostaMista}`, revisar);
+  assert.equal(falaConhecida?.lang, 'en');
+  assert.ok(falaMista);
+  assert.equal(falaMista.lang ?? '', '');
   assert.equal(revisar.open, false);
   assert.equal(tela.post().length, 7);
   tela.campo().value = confirmado;

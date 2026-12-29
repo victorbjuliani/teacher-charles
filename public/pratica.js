@@ -25,6 +25,7 @@ export function livre(ctx, temaInicial = '') {
   function criar(tag, texto = '', classe = '') {
     return Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   }
+  const ingles = texto => Object.assign(criar('p', texto), { lang: 'en' });
 
   function botao(texto, acao, classe = 'simples') {
     const no = criar('button', texto, classe);
@@ -146,7 +147,6 @@ export function livre(ctx, temaInicial = '') {
   }
   const requisitar = (url, signal, opcoes) =>
     janela.fetch(url, { signal, cache: 'no-store', redirect: 'error', ...opcoes });
-
   async function executar(acao, emCurso, erroRede) {
     const controle = new AbortController();
     pedido = controle;
@@ -179,7 +179,6 @@ export function livre(ctx, temaInicial = '') {
       mensagem(aviso ? '' : indisponivel);
     }, 'Consultando o aviso…', 'Não consegui consultar o aviso. Tente reconectar ou pratique com os áudios.');
   }
-
   async function conferirConta(prazo, sinal) {
     try {
       const resposta = await requisitar('/api/conta', prazo);
@@ -219,6 +218,9 @@ export function livre(ctx, temaInicial = '') {
           'Content-Type': 'application/json', 'Idempotency-Key': operacao.id,
           'X-Charles-Conta': conta, 'X-Charles-Aviso': versao
         }
+      }).catch(erro => {
+        if (!sinal.aborted) falhou = true;
+        throw erro;
       });
       prazo.throwIfAborted();
       if (resposta.status === 401) return expirar();
@@ -310,7 +312,6 @@ export function livre(ctx, temaInicial = '') {
   function falaAtual() {
     const frase = { en: fala.ingles, pt: fala.traducao };
     const exemplo = { en: fala.exemplo, pt: fala.sentido };
-    const ingles = texto => Object.assign(criar('p', texto), { lang: 'en' });
     cartao = criar('h2', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles');
     cartao.tabIndex = -1;
     const ouvir = lento => async () => {
@@ -326,7 +327,6 @@ export function livre(ctx, temaInicial = '') {
     conversa.replaceChildren(cartao, ingles(frase.en), controles, detalhes('Traduzir', criar('p', frase.pt)), criar('p', fala.dica),
       detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo))));
   }
-
   function render() {
     if (fala) falaAtual();
     else conversa.replaceChildren();
@@ -353,7 +353,7 @@ export function livre(ctx, temaInicial = '') {
       : 'Você pode falar ou escrever em português ou inglês.'), legenda, avisoTexto, enviar, voz);
     if (fase === 'tema') editor.append(escolhas());
     if (fase === 'resumo') editor.append(detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
-      criar('p', `${papel === 'charles' ? 'Charles' : 'Você'}: ${texto}`))));
+      papel === 'charles' ? ingles(`Charles: ${texto}`) : criar('p', `Você: ${texto}`))));
     acoes.replaceChildren(privacidade, botao(fase === 'tema' ? 'Pausar' : 'Encerrar', () => ctx.ir('inicio')));
     if (fase !== 'tema') acoes.append(botao('Mudar de assunto', trocarTema));
     alternativas.replaceChildren(criar('p', 'Se você escolher guardar o tema, ele ficará na sua conta.'),
