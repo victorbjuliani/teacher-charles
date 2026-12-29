@@ -165,7 +165,8 @@
 
 @container mast (max-width: 15rem) {
   .charles-app .bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .charles-app .brand { grid-column: 1 / -1; }
-  .charles-app #letter { justify-self: end; }
-  .charles-app #menu { justify-self: start; }
+  .charles-app .brand { grid-area: 1 / 1 / 2 / -1; }
+  .charles-app #letter { grid-area: 2 / 1; justify-self: end; }
+  .charles-app #menu { grid-area: 2 / 2; justify-self: start; }
+  .charles-app .navegacao nav { grid-row: 3; }
 }
