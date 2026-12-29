@@ -16,17 +16,33 @@ function botao(pai, texto, classe, agir) {
   return no;
 }
 
+const objetos = { 'Dia a dia': 1, 'Viagens': 2, 'Outras conversas': 0, caderno: 3 };
+
+function ilustrar(pai, nome) {
+  elemento(pai, 'span', '', 'object object-' + objetos[nome]).setAttribute('aria-hidden', 'true');
+}
+
 function pagina(ctx, nome) {
   const tela = ctx.raiz.ownerDocument.createElement('section');
   tela.className = 'perfil-pagina';
-  const titulo = elemento(tela, 'h1', nome);
+  const topo = elemento(tela, 'header', '', 'perfil-topo');
+  ilustrar(topo, 'caderno');
+  const abertura = elemento(topo, 'div');
+  const titulo = elemento(abertura, 'h1', nome);
+  const guia = elemento(abertura, 'p');
   titulo.tabIndex = -1;
   function montar() {
     ctx.raiz.replaceChildren(tela);
     titulo.focus();
     return () => tela.remove();
   }
-  return { tela, titulo, montar };
+  return { tela, titulo, guia, montar };
+}
+
+function convidar(tela, ctx) {
+  const vazio = elemento(tela, 'div', '', 'perfil-vazio');
+  botao(vazio, 'Escolher uma conversa', 'principal', () => ctx.ir('catalogo'));
+  return vazio;
 }
 
 const rotuloParar = 'Parar áudio';
@@ -50,15 +66,13 @@ function catalogoDeAudio(cenas, legadas = []) {
 const chaveDaFrase = ({ id, en, pt, origem }) => JSON.stringify([id, en, pt, origem]);
 
 export function frases(ctx) {
-  const { tela, titulo, montar } = pagina(ctx, 'Minhas frases');
+  const { tela, titulo, guia, montar } = pagina(ctx, 'Minhas frases');
   const doc = tela.ownerDocument;
   const controle = new AbortController();
   const { signal } = controle;
   const arquivos = catalogoDeAudio(ctx.cenas, ctx.falasLegadas);
   const titulos = new Map(ctx.cenas.map(cena => [cena.id, cena.titulo]));
-  const vazio = elemento(tela, 'div', '', 'papel perfil-bloco');
-  elemento(vazio, 'p', 'Durante uma conversa, toque em “Guardar frase” na fala que quiser encontrar aqui.');
-  botao(vazio, 'Escolher uma conversa', 'principal', () => ctx.ir('catalogo'));
+  const vazio = convidar(tela, ctx);
   const lista = elemento(tela, 'ul', '', 'perfil-lista');
   const linhas = new Map();
   let som;
@@ -89,8 +103,8 @@ export function frases(ctx) {
   }
 
   function criarLinha(frase) {
-    const item = elemento(lista, 'li', '', 'papel perfil-bloco');
-    const conteudo = elemento(item, 'div', '', 'perfil-conteudo');
+    const item = elemento(lista, 'li', '', 'perfil-bloco');
+    const conteudo = elemento(item, 'div', '', 'perfil-frase');
     const origem = titulos.get(frase.origem);
     if (origem) elemento(conteudo, 'p', origem, 'perfil-origem');
     const ingles = elemento(conteudo, 'h2', frase.en, 'perfil-ingles');
@@ -107,19 +121,20 @@ export function frases(ctx) {
     }
     ritmo('Ouvir', false);
     ritmo('Devagar', true);
+    const acoes = elemento(conteudo, 'div', '', 'acoes perfil-acoes');
+    botao(acoes, 'Usar em uma conversa', 'simples', () => ctx.ir('livre', linha.frase.en));
     if (frase.pt) {
-      const traduzir = botao(conteudo, 'Mostrar tradução', 'simples', () => {
+      const traduzir = botao(acoes, 'Mostrar tradução', 'simples', () => {
         traducao.hidden = !traducao.hidden;
         traduzir.textContent = traducao.hidden ? 'Mostrar tradução' : 'Ocultar tradução';
         traduzir.setAttribute('aria-expanded', String(!traducao.hidden));
       });
       traduzir.setAttribute('aria-expanded', 'false');
     }
-    botao(conteudo, 'Usar em uma conversa', 'principal', () => ctx.ir('livre', linha.frase.en));
-    linha.retirar = botao(conteudo, 'Retirar das frases', 'simples', () => alterar(linha, false));
+    linha.retirar = botao(acoes, 'Retirar das frases', 'simples', () => alterar(linha, false));
     linha.estado = elemento(item, 'p', '', 'perfil-estado');
     linha.estado.setAttribute('role', 'status');
-    linha.desfazer = botao(item, 'Desfazer', 'apoio', () => alterar(linha, true));
+    linha.desfazer = botao(item, 'Desfazer', 'simples', () => alterar(linha, true));
     linha.desfazer.hidden = true;
     return linha;
   }
@@ -160,6 +175,8 @@ export function frases(ctx) {
     }
     if (salvas.length && vazio.contains(doc.activeElement)) titulo.focus();
     vazio.hidden = Boolean(salvas.length);
+    guia.textContent = salvas.length ? 'Ouça de novo ou leve uma frase para a próxima conversa.'
+      : 'Durante uma conversa, toque em “Guardar frase” na fala que quiser encontrar aqui.';
     atualizarControles();
   }
 
@@ -260,18 +277,20 @@ function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
   conteudo.replaceChildren();
   const escuta = elemento(conteudo, 'section', '', 'perfil-evidencia');
   elemento(escuta, 'h3', 'Escuta');
-  elemento(escuta, 'p', escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.');
-  elemento(escuta, 'p', revisao(resumo.escuta, hoje), 'perfil-revisao');
+  elemento(escuta, 'p', escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.', 'perfil-resultado');
+  elemento(escuta, 'p', revisao(resumo.escuta, hoje));
   const conversa = elemento(conteudo, 'section', '', 'perfil-evidencia');
   elemento(conversa, 'h3', 'Conversa');
   const modo = ultima?.modo === 'ensaio' && ultima.ensaiou === false ? 'semConfirmacao' : ultima?.modo;
-  elemento(conversa, 'p', modos[modo] ?? 'Conversa ainda sem registro.');
+  elemento(conversa, 'p', modos[modo] ?? 'Conversa ainda sem registro.', 'perfil-resultado');
   if (ultima?.modo && ultima.modo !== 'ensaio' && ultima.resolveu) {
-    elemento(conversa, 'p', 'Resolveu a situação em inglês.');
+    elemento(conversa, 'p', 'Resolveu a situação em inglês.', 'perfil-resultado');
   }
   if (ultima?.apoio || ultima?.copia) elemento(conversa, 'p', 'Usou apoio na resposta.');
-  elemento(conversa, 'p', revisao(resumo.interacao, hoje), 'perfil-revisao');
-  if (resumo.autonomia) elemento(conteudo, 'p', 'Resolveu em inglês e sem ajuda em situações diferentes.');
+  elemento(conversa, 'p', revisao(resumo.interacao, hoje));
+  if (resumo.autonomia) {
+    elemento(conteudo, 'p', 'Resolveu em inglês e sem ajuda em situações diferentes.', 'perfil-resultado');
+  }
   const orientacao = ultima?.modo === 'ensaio'
     ? resumo.orientacao.replace(/^(Você praticou em voz alta|A conversa ficou sem confirmação)\.\s*/, '')
     : resumo.orientacao;
@@ -279,15 +298,18 @@ function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
 }
 
 export function progresso(ctx) {
-  const { tela, titulo, montar } = pagina(ctx, 'Meu progresso');
-  const cards = elemento(tela, 'div', '', 'perfil-lista');
-  const vazio = elemento(cards, 'p', 'Quando concluir uma conversa do plano, você poderá acompanhar sua prática aqui.', 'papel');
+  const { tela, titulo, guia, montar } = pagina(ctx, 'Meu progresso');
+  const vazio = convidar(tela, ctx);
+  const linhas = elemento(tela, 'div', '', 'perfil-lista');
   const secoes = ctx.habilidades.map(habilidade => {
-    const card = elemento(cards, 'section', '', 'papel perfil-bloco');
-    elemento(card, 'h2', habilidade.titulo);
-    const conteudo = elemento(card, 'div', '', 'perfil-conteudo');
-    botao(card, 'Praticar esta habilidade', 'simples', () => ctx.ir('catalogo', habilidade.id));
-    return { id: habilidade.id, card, conteudo };
+    const linha = elemento(linhas, 'section', '', 'perfil-bloco perfil-linha');
+    ilustrar(linha, habilidade.grupo);
+    elemento(linha, 'h2', habilidade.titulo);
+    elemento(linha, 'p', habilidade.descritor);
+    const conteudo = elemento(linha, 'div', '', 'perfil-conteudo');
+    const revisar = botao(linha, 'Revisar', 'apoio', () => ctx.ir('catalogo', habilidade.id));
+    revisar.setAttribute('aria-label', 'Revisar: ' + habilidade.titulo);
+    return { id: habilidade.id, linha, conteudo };
   });
   let anterior = null;
   function atualizar() {
@@ -298,17 +320,21 @@ export function progresso(ctx) {
     const agora = Date.now();
     const hoje = diaLocal(new Date(agora));
     const ultimas = ultimasPorHabilidade(dados, ctx.cenas, agora);
-    for (const { id, card, conteudo } of secoes) {
+    for (const { id, linha, conteudo } of secoes) {
       const resumo = ctx.resumir(dados, ctx.cenas, id, agora);
       if (resumo.total) atualizarEvidencias(conteudo, resumo, ultimas.get(id), hoje);
-      else if (card.contains(tela.ownerDocument.activeElement)) titulo.focus();
-      card.hidden = !resumo.total;
+      else if (linha.contains(tela.ownerDocument.activeElement)) titulo.focus();
+      linha.hidden = !resumo.total;
     }
-    vazio.hidden = secoes.some(({ card }) => !card.hidden);
+    const praticou = secoes.some(({ linha }) => !linha.hidden);
+    if (praticou && vazio.contains(tela.ownerDocument.activeElement)) titulo.focus();
+    vazio.hidden = praticou;
+    guia.textContent = praticou ? 'Veja o que você entendeu, como respondeu e quando rever.'
+      : 'Quando concluir uma conversa do plano, você vai ver aqui o que entendeu e como respondeu.';
     anterior = registro;
   }
 
-  botao(tela, 'Voltar ao meu plano', 'principal', () => ctx.ir('inicio'));
+  botao(tela, 'Voltar ao meu plano', 'simples', () => ctx.ir('inicio'));
   const desmontar = montar();
   atualizar();
   ctx.aoConfirmarDados?.(atualizar);
@@ -317,8 +343,9 @@ export function progresso(ctx) {
 
 export function ajuda(ctx) {
   const telaAjuda = pagina(ctx, 'Ajuda');
-  const { tela } = telaAjuda;
-  const guias = elemento(tela, 'div', '', 'perfil-lista perfil-guias');
+  const { tela, guia } = telaAjuda;
+  guia.textContent = 'Veja como ouvir, responder e guardar frases nas conversas.';
+  const guias = elemento(tela, 'div', '', 'perfil-lista');
   for (const [titulo, texto] of [
     ['Ouvir e repetir', 'Use “Devagar” para escutar com mais calma. Você também pode ler a fala ou abrir a tradução.'],
     ['Falar ou escrever', `Você pode se ouvir no aparelho ou pedir uma transcrição. Confira o texto antes de usar. Para digitar na conversa guiada, toque em “Escrever”. ${avisoClareza}`],
@@ -329,7 +356,7 @@ export function ajuda(ctx) {
     elemento(bloco, 'h2', titulo);
     elemento(bloco, 'p', texto);
   }
-  const acoes = elemento(tela, 'div', '', 'acoes');
+  const acoes = elemento(tela, 'div', '', 'acoes perfil-bloco');
   botao(acoes, 'Ajustar som e letra', 'principal', () => ctx.ir('ajustes'));
   botao(acoes, 'Conta e privacidade', 'simples', () => ctx.ir('conta'));
   return telaAjuda.montar();

@@ -1264,3 +1264,20 @@ test('repetir uma falha de consulta com a fila vazia faz novo GET', async t => {
   assert.equal(await sessao.repetir(), true);
   assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'GET']);
 });
+
+test('a conta abre com o caderno e separa as seções sem cartões', async t => {
+  const { abrir } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao);
+  const topo = tela.achar('Conta e privacidade').pai;
+  assert.equal(topo.className, 'perfil-topo');
+  assert.equal(topo.filhos[0].className, 'object object-3');
+  assert.equal(topo.filhos[0]['aria-hidden'], 'true');
+  const pagina = topo.pai;
+  assert.equal(pagina.className, 'perfil-pagina conta-pagina');
+  assert.deepEqual(pagina.filhos.slice(1).map(no => no.className), ['perfil-bloco', 'perfil-bloco', 'perfil-bloco']);
+  assert.equal(tela.achar('Baixar meus dados').className, 'principal conta-exportar');
+  assert.equal(tela.achar('Apagar meus dados').className, 'simples');
+  assert.equal(tela.achar('Cancelar').pai.pai.className, 'conta-confirmacao');
+  assert.equal(tela.achar('Cancelar').pai.pai.hidden, true);
+});
