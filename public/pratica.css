@@ -1,0 +1,18 @@
+.pratica {
+  max-inline-size: 48rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.pratica textarea {
+  display: block;
+  inline-size: 100%;
+  font: inherit;
+}
+.pratica summary {
+  min-block-size: 44px;
+  cursor: pointer;
+}
+.pratica-voz-secundaria .principal:not(.voz-parar) {
+  background: var(--mint, #d3eee8);
+  color: var(--ink, #143837);
+}
