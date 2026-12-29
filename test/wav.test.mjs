@@ -91,6 +91,15 @@ test('WAV mantém o áudio no limiar de silêncio', async t => {
   assert.equal(Buffer.from(await wav.arrayBuffer()).readInt16LE(44), 327);
 });
 
+test('WAV preserva um pico negativo seguido por silêncio', async t => {
+  simularDecodificador(t, () => pcm([-.015, 0]));
+  const wav = await converter();
+  assert.ok(wav instanceof Blob);
+  const bytes = Buffer.from(await wav.arrayBuffer());
+  assert.equal(bytes.readInt16LE(44), -491);
+  assert.equal(bytes.readInt16LE(46), 0);
+});
+
 test('WAV propaga erros de leitura e decodificação', async t => {
   const erroDecode = new DOMException('Mídia inválida', 'EncodingError');
   const erroLeitura = new Error('Leitura interrompida');
@@ -169,7 +178,7 @@ for (const [quadros, tamanho] of [[1600, 3244], [480_000, 960_044]]) {
   });
 }
 
-test('Worker recusa WAV inválido, excesso de tamanho e aviso desatualizado antes da reserva', async t => {
+test('Worker recusa formato inválido, excesso de tamanho, aviso desatualizado e cancelamento antes da reserva', async t => {
   const { env, reservas } = await fixture(t);
   const chamadas = simularProvedor(t, async () => assert.fail('O Worker acionou o provedor para um envio recusado.'));
   simularTom(t, 480_000);
@@ -184,6 +193,7 @@ test('Worker recusa WAV inválido, excesso de tamanho e aviso desatualizado ante
   await lerErro(await enviar(env, { rota, dados: invalido }), 400);
   await lerErro(await enviar(env, { rota, dados: longo }), 413);
   await lerErro(await enviar(env, { rota, dados, headers: { 'x-charles-aviso': 'versao-antiga' } }), 403);
+  await lerErro(await enviar(env, { rota, dados, signal: AbortSignal.abort() }), 499);
   assert.equal(chamadas.mock.callCount(), 0);
   assert.deepEqual(reservas(), []);
 });
