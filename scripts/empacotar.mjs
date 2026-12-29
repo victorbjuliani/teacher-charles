@@ -9,7 +9,7 @@ const tipos = {
   '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2'
 };
 export function fonteWorker(arquivos) {
-  const partes = ['professor.js', 'conta.js', 'servicos.js', 'index.js']
+  const partes = ['professor.js', 'conta.js', 'servicos.js', 'pronuncia.js', 'index.js']
     .map(nome => readFileSync(new URL('../worker/' + nome, import.meta.url), 'utf8'));
   return 'const arquivos = ' + JSON.stringify(arquivos) + ';\n' + partes.join('\n');
 }
