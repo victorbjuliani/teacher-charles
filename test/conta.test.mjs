@@ -111,7 +111,7 @@ test('empacota Worker ESM e preserva o manifesto de D1 e a migração', () => {
     const caminho = '/drizzle/' + entrada.tag + '.sql';
     assert.equal(arquivo('..' + caminho), arquivo('../dist/.openai' + caminho));
   }
-  assert.equal(diario.entries[0].tag, '0000_contas');
+  assert.deepEqual(diario.entries.map(entrada => entrada.tag), ['0000_contas', '0001_reservas_ia']);
   assert.equal(typeof worker.fetch, 'function');
 });
 
@@ -163,7 +163,7 @@ test('exige identidade do Sites em conta, prática e qualquer outra rota API', a
   await status(await chamar(env, { id: dona, rota: '/api/futura/subrota' }), 404);
   await status(await chamar(env, { id: dona, rota: '/api' }), 404);
   const pratica = await chamar(env, { id: aluna, rota: '/api/pratica' });
-  assert.deepEqual(await pratica.json(), { ativo: false });
+  assert.deepEqual(await pratica.json(), { ativo: false, processador: '', finalidade: '', retencao: '', versaoAviso: '' });
   const inicial = await ler(env, dona);
   assert.equal(inicial.dona, true);
   assert.equal((await ler(env, aluna)).dona, false);
@@ -516,7 +516,7 @@ test('preview usa loopback, ignora identidade enviada e mantém conta após reco
   assert.deepEqual(retomada, { ...primeira, revisao: 1, dados });
   assert.deepEqual(await (await fetch(contaUrl, { headers: { cookie: cookieAluna } })).json(), segunda);
   const pratica = await fetch(url + '/api/pratica', { headers: { cookie: cookieAluna } });
-  assert.deepEqual(await pratica.json(), { ativo: false });
+  assert.deepEqual(await pratica.json(), { ativo: false, processador: '', finalidade: '', retencao: '', versaoAviso: '' });
 });
 
 async function iniciarPreview(t, argumentos) {
@@ -550,8 +550,59 @@ test('comando de preview usa a porta padrão sem argumento', { timeout: 7000 }, 
 test('comando de preview escolhe porta livre com 0 e inicia sem provedores', { timeout: 7000 }, async t => {
   const url = await iniciarPreview(t, ['0']);
   assert.notEqual(new URL(url).port, '4173');
+  const pagina = await fetch(url + '/');
+  assert.equal(pagina.status, 200);
+  assert.match(await pagina.text(), /Teacher Charles/);
   const entrar = await fetch(url + '/__preview/conta/aluna', { redirect: 'manual' });
   const cookie = entrar.headers.get('set-cookie').split(';')[0];
   const pratica = await fetch(url + '/api/pratica', { headers: { cookie } });
-  assert.deepEqual(await pratica.json(), { ativo: false });
+  assert.deepEqual(await pratica.json(), { ativo: false, processador: '', finalidade: '', retencao: '', versaoAviso: '' });
+});
+
+test('preview encaminha os cabeçalhos da ação ao Worker empacotado com D1 local', async t => {
+  const versaoAviso = 'transcricao-teste';
+  const { server, url } = await criarPreview(0, {
+    OPENAI_API_KEY: 'chave-ficticia',
+    CHARLES_IA_LIMITES: '{"diarioConta":4500,"diarioGlobal":4500,"vitalicioConta":4500,"vitalicioGlobal":4500,"porMinuto":1}',
+    CHARLES_TRANSCRICAO: JSON.stringify({
+      modelo: 'gpt-transcribe', reserva: 4500, processador: 'OpenAI',
+      finalidade: 'Teste local de transcrição.', retencao: 'Teste local.', versaoAviso
+    })
+  });
+  t.after(() => new Promise((resolve, reject) => server.close(erro => erro ? reject(erro) : resolve())));
+
+  const requisicaoLocal = globalThis.fetch;
+  const chamadasProvedor = [];
+  t.mock.method(globalThis, 'fetch', async (destino, config) => {
+    assert.equal(destino, 'https://api.openai.com/v1/audio/transcriptions');
+    chamadasProvedor.push(config);
+    return Response.json({ text: 'Thank you.' });
+  });
+  const entrar = await requisicaoLocal(url + '/__preview/conta/dona', { redirect: 'manual' });
+  const cookie = entrar.headers.get('set-cookie').split(';')[0];
+  const { conta } = await (await requisicaoLocal(url + '/api/conta', { headers: { cookie } })).json();
+
+  const wav = Buffer.from('524946462600000057415645666d74201000000001000100803e0000007d00000200100064617461020000000000', 'hex');
+  const headers = {
+    cookie, origin: url, 'content-type': 'audio/wav', 'idempotency-key': uuid(300),
+    'x-charles-conta': conta, 'x-charles-aviso': versaoAviso
+  };
+  const transcrever = (extras = {}) => requisicaoLocal(url + '/api/transcricao', {
+    method: 'POST', headers: { ...headers, ...extras }, body: wav
+  });
+  for (const nome of ['x-charles-conta', 'x-charles-aviso']) {
+    await status(await transcrever({ [nome]: 'nao-confere' }), 403);
+  }
+  const resposta = await transcrever();
+  assert.equal(resposta.status, 200);
+  assert.deepEqual(await resposta.json(), { texto: 'Thank you.' });
+  await status(await transcrever(), 409);
+  assert.equal(chamadasProvedor.length, 1);
+});
+
+test('importar o empacotador não executa o build', () => {
+  const modulo = new URL('../scripts/empacotar.mjs', import.meta.url).href;
+  assert.doesNotThrow(() => execFileSync(process.execPath, [
+    '--input-type=module', '-e', 'await import(' + JSON.stringify(modulo) + ')'
+  ], { cwd: new URL('./', import.meta.url), stdio: 'pipe' }));
 });

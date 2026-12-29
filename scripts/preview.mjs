@@ -11,13 +11,14 @@ const migracoes = fileURLToPath(new URL('../dist/.openai/drizzle/', import.meta.
 const dona = 'preview-dona';
 const aluna = 'preview-aluna';
 
-export async function criarPreview(porta = 4173) {
+export async function criarPreview(porta = 4173, configuracao = {}) {
   const { default: worker } = await import(artefato);
   const { DB, sqlite } = abrirBancoLocal(migracoes);
   const papeis = new Map([['dona', dona], ['aluna', aluna]]);
   const usuarios = new Map();
-  const repassar = new Set(['origin', 'content-type', 'content-length', 'range']);
-  const env = { DB, CHARLES_OWNER_ID: dona };
+  const repassar = new Set(['origin', 'content-type', 'content-length', 'range',
+    'idempotency-key', 'x-charles-conta', 'x-charles-aviso']);
+  const env = { ...configuracao, DB, CHARLES_OWNER_ID: dona };
 
   const server = createServer(async (entrada, saida) => {
     try {

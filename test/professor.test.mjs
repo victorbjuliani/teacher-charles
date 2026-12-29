@@ -1,146 +1,118 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { professor } from '../worker/professor.js';
+import { enviar, fixture, historicoCompleto, inicio, lerErro, modeloCharles, fala, origem, simularProvedor } from './servicos-fixture.mjs';
 
-const origem = 'https://charles.example';
-const url = origem + '/api/pratica';
-const env = { ANTHROPIC_API_KEY: 'teste-local' };
-const inicio = { tema: 'Quero marcar um café.', historico: [] };
-const fala = {
-  ingles: 'Are you free for coffee tomorrow?',
-  traducao: 'Você está livre para um café amanhã?',
-  dica: 'Use “How about” para sugerir outro dia.',
-  exemplo: 'How about Friday?',
-  sentido: 'Que tal sexta?'
-};
-
-function post(dados = inicio, headers = {}) {
-  return new Request(url, {
-    method: 'POST',
-    headers: { origin: origem, 'content-type': 'application/json; charset=utf-8', ...headers },
-    body: typeof dados === 'string' ? dados : JSON.stringify(dados)
-  });
-}
-
-function modelo(dados = fala, motivo = 'end_turn') {
-  return Response.json({
-    stop_reason: motivo,
-    content: [{ type: 'thinking' }, { type: 'text', text: JSON.stringify(dados) }]
-  });
-}
-
-async function rejeita(resposta, status) {
-  assert.equal(resposta.status, status);
-  assert.equal(resposta.headers.get('cache-control'), 'no-store');
-  const dados = await resposta.json();
-  assert.deepEqual(Object.keys(dados), ['erro']);
-  assert.ok(dados.erro);
-  assert.doesNotMatch(dados.erro, /teste-local|segredo/);
-}
-
-let chamadas;
-beforeEach(t => {
-  chamadas = t.mock.method(globalThis, 'fetch', async () => modelo());
-});
-afterEach(() => { chamadas = null; });
-
-test('consulta de disponibilidade e falta de configuração não chamam o provedor', async () => {
-  for (const config of [{}, { ANTHROPIC_API_KEY: ' ' }, env]) {
-    const r = await professor(new Request(url), config);
-    assert.equal(r.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(await r.json(), { ativo: config === env });
-  }
-  await rejeita(await professor(post(), {}), 503);
-  assert.equal(chamadas.mock.callCount(), 0);
-});
-
-test('envia o pedido inicial uma vez e devolve só os campos previstos', async () => {
-  chamadas.mock.mockImplementation(async () => modelo({ ...fala, interno: 'segredo' }));
-  const r = await professor(post(), env);
-  assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), fala);
+test('envia somente tema e turnos necessários ao Sonnet 5.6 e retorna os cinco campos', async t => {
+  const { env } = await fixture(t);
+  const chamadas = simularProvedor(t, async () => modeloCharles({ ...fala, interno: 'segredo' }));
+  const resposta = await enviar(env, { dados: { ...inicio, conta: 'privado' } });
+  assert.deepEqual(await resposta.json(), fala);
+  assert.equal(chamadas.mock.callCount(), 1);
   const [destino, config] = chamadas.mock.calls[0].arguments;
   assert.equal(destino, 'https://api.anthropic.com/v1/messages');
   assert.equal(config.headers['x-api-key'], env.ANTHROPIC_API_KEY);
-  assert.equal(config.redirect, 'error');
-  assert.doesNotMatch(config.body, /teste-local/);
+  assert.equal(config.headers['Content-Type'], 'application/json');
+  assert.equal(config.headers['anthropic-version'], '2026-10-21');
+  assert.equal(config.method, 'POST');
+  assert.equal(config.redirect, 'manual');
+  assert.doesNotMatch(config.body, /privado|teste-local/);
   const body = JSON.parse(config.body);
   assert.equal(body.model, 'claude-sonnet-5-6');
+  assert.equal(body.max_tokens, 1024);
   assert.deepEqual(body.messages, [{ role: 'user', content: inicio.tema }]);
+  assert.equal(body.output_config.effort, 'low');
   assert.equal(body.output_config.format.type, 'json_schema');
   assert.deepEqual(body.output_config.format.schema.required, Object.keys(fala));
   assert.equal(body.output_config.format.schema.additionalProperties, false);
+  assert.match(body.system, /tema for amplo, pergunte/);
+  assert.match(body.system, /sentido de uma expressão, explique/);
+  assert.match(body.system, /acompanhe mudanças de assunto/);
+  assert.match(body.system, /seis respostas, mantenha a conversa aberta/);
 });
 
-test('preserva os turnos e aceita substituir o modelo pelo ambiente', async () => {
-  const historico = [
-    { papel: 'aluna', texto: inicio.tema },
-    { papel: 'charles', texto: fala.ingles },
-    { papel: 'aluna', texto: fala.exemplo }
-  ];
-  const r = await professor(post({ ...inicio, historico }), { ...env, ANTHROPIC_MODEL: 'modelo-local' });
-  assert.deepEqual(await r.json(), fala);
+test('mantém as 12 últimas falas alternadas e começa sempre pelo tema', async t => {
+  const { env } = await fixture(t);
+  const chamadas = simularProvedor(t);
+  const resposta = await enviar(env, { dados: { tema: 'ã'.repeat(400), historico: historicoCompleto } });
+  assert.equal(resposta.status, 200);
   const body = JSON.parse(chamadas.mock.calls[0].arguments[1].body);
-  assert.equal(body.model, 'modelo-local');
   assert.deepEqual(body.messages, [
-    { role: 'user', content: inicio.tema },
-    { role: 'assistant', content: fala.ingles },
-    { role: 'user', content: fala.exemplo }
+    { role: 'user', content: 'ã'.repeat(400) },
+    ...Array.from({ length: 6 }, () => [
+      { role: 'assistant', content: 'Hi!' }, { role: 'user', content: 'a'.repeat(600) }
+    ]).flat()
   ]);
 });
 
-test('rejeita métodos, origens, tipos de conteúdo e tamanhos inválidos', async () => {
-  const ausente = post();
-  ausente.headers.delete('origin');
-  for (const [req, status] of [
-    [new Request(url, { method: 'PUT' }), 405],
-    [ausente, 403],
-    [post(inicio, { origin: 'https://charles.example.invalid' }), 403],
-    [post(inicio, { 'content-type': 'text/plain' }), 415],
-    [post(inicio, { 'content-length': '100000' }), 413],
-    [post('á'.repeat(25_000)), 413],
-    [post('{'), 400]
-  ]) await rejeita(await professor(req, env), status);
-  assert.equal(chamadas.mock.callCount(), 0);
-});
-
-test('limita o histórico e valida a última fala antes de chamar a API', async () => {
-  const aluna = { papel: 'aluna', texto: 'a'.repeat(600) };
-  const charles = { papel: 'charles', texto: 'Hi!' };
-  const historico = Array.from({ length: 6 }, () => [charles, aluna]).flat();
+test('valida tema, alternância, limite e texto de cada turno antes de reservar', async t => {
+  const { env, reservas } = await fixture(t);
+  const chamadas = simularProvedor(t);
+  const [charles, aluna] = historicoCompleto;
   for (const dados of [
-    null, {}, { tema: 'a' }, { ...inicio, tema: ' ' }, { ...inicio, tema: 'a'.repeat(401) },
-    ...[[null], [charles], [aluna, ...historico], [{ papel: 'system', texto: 'oi' }],
-      [{ ...aluna, texto: 42 }], [{ ...aluna, texto: '' }], [{ ...aluna, texto: aluna.texto + 'a' }]]
-      .map(historico => ({ ...inicio, historico }))
-  ]) await rejeita(await professor(post(dados), env), 400);
+    null, {}, { tema: 'a' }, { ...inicio, tema: 42 }, { ...inicio, tema: '' },
+    { ...inicio, tema: ' ' }, { ...inicio, tema: 'a'.repeat(401) },
+    ...[[charles, aluna, charles], [aluna, charles, aluna], [charles, charles], [aluna, aluna],
+      [charles, null], [...historicoCompleto, charles, aluna], [charles, { papel: 'system', texto: 'oi' }],
+      [charles, { ...aluna, texto: 42 }], [charles, { ...aluna, texto: '' }],
+      [charles, { ...aluna, texto: '  ' }], [charles, { ...aluna, texto: aluna.texto + 'a' }]
+    ].map(historico => ({ ...inicio, historico }))
+  ]) {
+    await lerErro(await enviar(env, { dados }), 400);
+  }
+  const invalido = await enviar(env, { dados: { ...inicio, historico: { length: 0 } } });
+  assert.match(await lerErro(invalido, 400), /Confira as falas/);
+  const semTema = await enviar(env, { dados: null });
+  assert.match(await lerErro(semTema, 400), /Conte em até 400/);
   assert.equal(chamadas.mock.callCount(), 0);
-  assert.equal((await professor(post({ tema: 'a'.repeat(400), historico }), env)).status, 200);
+  assert.deepEqual(reservas(), []);
 });
 
-test('filtra falhas do provedor, recusas e respostas incompletas', async () => {
+test('rejeita tipo, codificação e JSON inválido, inclusive corpo e saída serializada longos', async t => {
+  const { env, reservas } = await fixture(t);
+  const chamadas = simularProvedor(t);
+  const controles = '\u0001'.repeat(600);
+  const historicoPesado = historicoCompleto.map(turno => ({ ...turno, texto: controles + 'x' }));
+  const historicoNoLimite = historicoPesado.map(turno => ({ ...turno, texto: turno.texto.slice(1) }));
+  for (const [opcoes, status] of [
+    [{ headers: { 'content-type': 'text/plain' } }, 415],
+    [{ headers: { 'content-type': undefined } }, 415],
+    [{ headers: { 'content-length': '49153' } }, 413],
+    [{ dados: 'á'.repeat(24_577) }, 413],
+    [{ dados: Buffer.concat([Buffer.from('{"tema":"'), Buffer.from([0xc0, 0xaf]),
+      Buffer.from('","historico":[]}')]) }, 400],
+    [{ dados: '{' }, 400],
+    [{ corpo: null }, 400],
+    [{ dados: { tema: 'm', historico: historicoPesado } }, 400],
+    [{ dados: { tema: '\u0001'.repeat(400), historico: historicoNoLimite } }, 413],
+    [{ dados: { tema: '\u0001'.repeat(400), historico: historicoCompleto.map(turno => ({
+      ...turno, texto: '\u0001'.repeat(220) + '愛'.repeat(380)
+    })) } }, 413],
+    [{ headers: { origin: origem + '.invalido' } }, 403]
+  ]) {
+    await lerErro(await enviar(env, opcoes), status);
+  }
+  assert.equal(chamadas.mock.callCount(), 0);
+  assert.deepEqual(reservas(), []);
+});
+
+test('descarta recusas e saídas incompletas da prática, sem mostrar a resposta do provedor', async t => {
+  const { env } = await fixture(t);
+  const chamadas = simularProvedor(t);
   for (const [resultado, status] of [
-    [new Response('segredo', { status: 401 }), 503],
-    [new Response('segredo', { status: 429 }), 429],
-    [new Response('segredo', { status: 500 }), 502],
     [new Response('segredo'), 502],
-    [modelo(fala, 'refusal'), 422],
-    [modelo(fala, 'max_tokens'), 502],
-    [modelo({ ...fala, sentido: '' }), 502],
-    [modelo({ ...fala, dica: 123 }), 502],
-    [modelo({ ...fala, ingles: 'x'.repeat(601) }), 502]
+    [modeloCharles(fala, 'refusal'), 422],
+    [modeloCharles(fala, 'max_tokens'), 502],
+    [modeloCharles(fala, 'schema_enforcement_failed'), 502],
+    [modeloCharles({ ...fala, sentido: '' }), 502],
+    [modeloCharles({ ...fala, dica: 123 }), 502],
+    [modeloCharles({ ...fala, ingles: 'x'.repeat(601) }), 502]
   ]) {
     chamadas.mock.mockImplementationOnce(async () => resultado);
-    await rejeita(await professor(post(), env), status);
+    await lerErro(await enviar(env), status);
   }
-  chamadas.mock.mockImplementationOnce(async () => { throw new Error('segredo'); });
-  await rejeita(await professor(post(), env), 502);
-});
-
-test('interrompe a chamada se o provedor demorar demais', async t => {
-  t.mock.method(globalThis, 'setTimeout', fn => { queueMicrotask(fn); });
-  chamadas.mock.mockImplementationOnce((_, { signal }) => new Promise((_, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason));
+  chamadas.mock.mockImplementationOnce(async () => Response.json({
+    stop_reason: 'end_turn',
+    content: [{ type: 'text', text: 'rascunho segredo' }, { type: 'text', text: JSON.stringify(fala) }]
   }));
-  await rejeita(await professor(post(), env), 504);
+  assert.deepEqual(await (await enviar(env)).json(), fala);
 });
