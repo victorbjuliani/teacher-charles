@@ -735,7 +735,8 @@ test('o destino mantém a ação sem repetir o reforço', () => {
     ['Bring your key to an office.', 'Thanks for reminding me why I cannot forget my key.'],
     ['Bring your key to your desk.', 'Thanks for reminding me why I cannot forget my key.'],
     ['Bring your key to reception.', 'Thanks for reminding me why I cannot forget my key.'],
-    ['Bring your key to home base.', 'Thanks for reminding me why I cannot forget my key.']
+    ['Bring your key to home base.', 'Thanks for reminding me why I cannot forget my key.'],
+    ['Bring your key to home.', 'Thanks for reminding me why I cannot forget my key.']
   ]) {
     const obtido = resumir([charles(acordo + ' ' + instrucao), aluna(reforco), charles(perda)]);
     assert.ok(obtido.includes(instrucao + '”\nCharles: “' + perda), obtido);
@@ -804,5 +805,65 @@ test('uma finalidade verbal ou condição junto do destino mantém a obrigação
     assert.ok(resumo.includes(obrigacao), resumo);
     assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
     assert.ok(resumo.length <= 400, resumo);
+  }
+});
+
+test('um destinatário do pagamento mantém juntas a instrução e a consequência', () => {
+  const ingles = 'Thanks for explaining why I cannot skip the deposit.';
+  const misto = 'Obrigada por explicar why I cannot skip the deposit.';
+  const portugues = 'Obrigada por explicar por que não posso pular o depósito.';
+  for (const [instrucao, reforco] of [
+    ['Pay the deposit to the front desk.', ingles],
+    ['Pay the deposit to the hotel.', misto],
+    ['Pay the deposit to the receptionist!', ingles],
+    ['Pague o depósito para a recepcionista.', portugues],
+    ['Pague o depósito para o hotel.', portugues],
+    ['Pague o depósito para a recepção do hotel.', portugues],
+    ['Pague o depósito para recepção.', portugues],
+    ['Pague o depósito para a sala de espera.', portugues],
+    ['Pay the deposit para a recepção.', misto],
+    ['Send your identification to hotel reception.', 'Obrigada por explicar why I cannot forget my ID.'],
+    ['Traga a chave para cá.', 'Obrigada por explicar por que não posso esquecer a chave.']
+  ]) {
+    const resumo = resumir([charles(acordo + ' ' + instrucao), aluna(reforco), charles(perda)],
+      contextoComTamanho(190));
+    assert.ok(resumo.includes(instrucao + '”\nCharles: “' + perda), resumo);
+    assert.ok(!resumo.includes(reforco), resumo);
+    assert.ok(!resumo.includes('Confira as mudanças.'), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+  }
+});
+
+test('uma finalidade antes ou depois do destino preserva a obrigação independente', () => {
+  const deposito = 'Thanks for explaining why I cannot skip the deposit.';
+  const identidade = 'Obrigada por explicar why I cannot forget my ID.';
+  const chave = 'Obrigada por explicar por que não posso esquecer a chave.';
+  for (const [instrucao, obrigacao] of [
+    ['Send your identification to hotel reception for a room upgrade.', identidade],
+    ['Send your identification to the front desk to get a guest pass.', identidade],
+    ['Send your identification to the hotel for reception access.', identidade],
+    ['Send your identification for a room upgrade to hotel reception.', identidade],
+    ['Send your identification to the reception para antecipar o check-in.', identidade],
+    ['Send your identification at the front desk for a guest pass.', identidade],
+    ['Send your identification to contact reception.', identidade],
+    ['Pay the deposit to the front desk for a room upgrade.', deposito],
+    ['Pay the deposit to the hotel to extend your stay.', deposito],
+    ['Traga a chave para cá para fazer o check-in antecipado.', chave],
+    ['Leve a chave para a portaria para liberar o novo quarto.', chave],
+    ['Leve a chave para a sala de espera para liberar seu quarto.', chave],
+    ['Leve a chave para a recepção abrir o quarto.', chave],
+    ['Leve a chave para o check-in antecipado.', chave],
+    ['Leve a chave para cadastrar o acesso.', chave]
+  ]) {
+    const falas = [charles(acordo + ' ' + instrucao), aluna(obrigacao), charles(perda)];
+    const resumo = resumir(falas, contextoComTamanho(100));
+    assert.ok(resumo.includes(instrucao), resumo);
+    assert.ok(resumo.includes(obrigacao), resumo);
+    assert.ok(!resumo.includes('Confira as mudanças.'), resumo);
+    assert.ok(resumo.includes('Agora: “' + atual + '”'), resumo);
+    assert.ok(resumo.length <= 400, resumo);
+    const compacto = resumir(falas, contextoComTamanho(300));
+    assert.ok(compacto.includes(obrigacao) || compacto.includes('Confira as mudanças.'), compacto);
   }
 });

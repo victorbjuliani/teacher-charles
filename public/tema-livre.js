@@ -198,7 +198,6 @@ function repeteOpcao(resposta, pergunta) {
   const palavras = texto => ` ${texto.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
   return palavras(pergunta).includes(palavras(semCortesia));
 }
-
 // Perguntas externas ficam separadas. No miolo, só instruções neutras no fim podem sair.
 function separarFala(papel, partes) {
   const unidades = partes.map(texto => ({ papel, texto }));
@@ -216,13 +215,14 @@ function separarFala(papel, partes) {
   });
   return unidades;
 }
+const destinoDaInstrucao = new RegExp(`^to (?:(?:${determinantesEn})(?: (?!para\\b)${nomeEn})+|(?:hotel )?reception|home(?: base)?)$|` +
+  /^para (?:(?:(?:[oa]s?|uma?|uns|umas|seu|sua) )?(?:recepcao|balcao|armarios|portaria|gavetas|quarto|sala|hotel|recepcionista)(?: (?:de|d[oa]s?) [a-z-]+)?|casa|ca|la)$/.source);
 const nomeDoObjeto = texto => texto.trim().replace(/^(?:id|identification)$/, 'identificacao').replace(/^deposit$/, 'deposito');
 function repeteObrigacao([, verbo, complemento], [, instrucao, restante]) {
   const objeto = restante.replace(/(?:,?\s+(?:please|por favor|when you have a (?:moment|minute)|quando (?:voce )?tiver um (?:momento|minuto)))+(?=[.!?]*$)/, '');
   if (/[,;:]|\b(?:if|when|once|upon|se|quando|caso|salvo|mediante)\b/.test(objeto)) return false;
-  if (['pay', 'pague'].includes(instrucao) && /\b(?:for|to|para)\b/.test(objeto)) return false;
-  const pedido = objeto.split(new RegExp('[.!?]| (?=(?:at|in|on|by|before|after|no|na|em|ao?|ate|antes de|depois de|' +
-    `to (?:${determinantesEn}|(?:hotel )?reception|home)|para (?:[oa]s?|um|uns|umas?|seu|sua|casa|ca|la))\\b)`), 1)[0];
+  const [, pedido, adjunto = ''] = /^(.*?)(?: ((?:at|in|on|by|before|after|no|na|em|ao?|ate|antes de|depois de|to|for|para) .+?))?[.!?]*$/s.exec(objeto);
+  if (/\b(?:for|to|para)\b/.test(adjunto) && !destinoDaInstrucao.test(adjunto)) return false;
   if (/^(?:forget|skip|omit|esquecer|pular|omitir)$/.test(verbo)) return nomeDoObjeto(complemento) === nomeDoObjeto(pedido);
   if (!/^(?:leave|deixar)$/.test(verbo)) return false;
   const omitido = complemento.match(/^(.+) (behind|para tras|at home|em casa)$/);
