@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teste dos serviços do Teacher Charles</title>
+  <link rel="icon" href="data:,">
+  <script type="module" src="/verificar.js"></script>
+  <style>
+    body {
+      max-width: 44rem;
+      margin: 0 auto;
+      padding: 1.5rem;
+      color: #172624;
+      background: #f5f7f5;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    h1, h2 { line-height: 1.2; }
+    section {
+      margin-block: 1.25rem;
+      padding: 1rem;
+      border: 1px solid #b9c9c2;
+      border-radius: .75rem;
+      background: #fff;
+      overflow-wrap: anywhere;
+    }
+    h2 { margin-top: 0; }
+    dt { font-weight: 650; }
+    dd { margin: 0 0 .5rem; }
+    button {
+      min-height: 44px;
+      padding: .5rem .875rem;
+      border: 0;
+      border-radius: .5rem;
+      color: #fff;
+      background: #184d3c;
+      font: inherit;
+    }
+    button:focus-visible { outline: 3px solid #184d3c; outline-offset: 3px; }
+    button:disabled { color: #42554d; background: #e4ebe7; }
+    [role="status"] { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Teste dos serviços do Teacher Charles</h1>
+    <p>Cada botão autoriza um único envio de material sintético e pode consumir a cota do serviço.</p>
+    <section id="transcricao" aria-labelledby="titulo-transcricao">
+      <h2 id="titulo-transcricao">Transcrição de áudio</h2>
+      <p>Envio de uma gravação sintética do acervo com a frase <q lang="en">An aisle seat, please.</q></p>
+      <dl hidden>
+        <dt>Quem processa</dt><dd data-aviso="processador"></dd>
+        <dt>Finalidade</dt><dd data-aviso="finalidade"></dd>
+        <dt>Retenção</dt><dd data-aviso="retencao"></dd>
+      </dl>
+      <button type="button" disabled>Autorizar e enviar áudio de teste</button>
+      <div role="status">
+        <p data-status>Consultando disponibilidade…</p>
+        <p data-resultado lang="en" hidden></p>
+      </div>
+    </section>
+    <section id="pratica" aria-labelledby="titulo-pratica">
+      <h2 id="titulo-pratica">Prática livre de texto</h2>
+      <p>Envio de um tema fictício sobre fazer check-in no aeroporto e pedir um assento no corredor.</p>
+      <dl hidden>
+        <dt>Quem processa</dt><dd data-aviso="processador"></dd>
+        <dt>Finalidade</dt><dd data-aviso="finalidade"></dd>
+        <dt>Retenção</dt><dd data-aviso="retencao"></dd>
+      </dl>
+      <button type="button" disabled>Autorizar e enviar tema de teste</button>
+      <div role="status">
+        <p data-status>Consultando disponibilidade…</p>
+        <p data-resultado lang="en" hidden></p>
+        <p data-resultado lang="pt-BR" hidden></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
