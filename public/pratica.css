@@ -12,11 +12,6 @@
   min-block-size: 44px;
   cursor: pointer;
 }
-.pratica-voz-secundaria .principal:not(.voz-parar) {
-  background: var(--mint, #d3eee8);
-  color: var(--ink, #143837);
-}
-
 .retorno-oral {
   margin-block: 1.25rem;
   padding-block: 1rem .75rem;

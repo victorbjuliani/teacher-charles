@@ -235,9 +235,9 @@ export function montarConta(container, sessao, avisar) {
   titulo.tabIndex = -1;
   const dados = elemento(tela, 'section', '', 'papel');
   elemento(dados, 'h2', 'Meus dados');
-  elemento(dados, 'p', 'Você pode baixar as preferências, o progresso, as práticas pausadas, as frases e o tema guardado na sua conta.');
+  elemento(dados, 'p', 'Baixe suas preferências, seu progresso, as práticas pausadas, as frases e o tema guardado na conta.');
   const acoes = elemento(dados, 'div', '', 'acoes');
-  botao(acoes, 'Baixar meus dados', 'apoio', async () => {
+  botao(acoes, 'Baixar meus dados', 'principal', async () => {
     if (!vigente() || !await sessao.conferir() || !vigente()) return;
     const url = URL.createObjectURL(new Blob([sessao.exportar()], { type: 'application/json' }));
     const link = elemento(tela, 'a');
@@ -251,30 +251,35 @@ export function montarConta(container, sessao, avisar) {
   confirmacao.hidden = true;
   const excluir = botao(acoes, 'Apagar meus dados', 'simples', () => {
     confirmacao.hidden = false;
+    acoes.hidden = true;
     cancelar.focus();
   });
   elemento(confirmacao, 'p', 'Isso apaga as preferências, o progresso, as práticas pausadas, as frases, o tema e os registros importados da conta. Você vai começar com a conta vazia.');
   const escolhas = elemento(confirmacao, 'div', '', 'acoes');
   const cancelar = botao(escolhas, 'Cancelar', 'apoio', () => {
     confirmacao.hidden = true;
+    acoes.hidden = false;
     excluir.focus();
   });
   const confirmar = botao(escolhas, 'Apagar da conta', 'principal', async () => {
     if (!vigente() || confirmacao.hidden) return;
     confirmacao.hidden = true;
+    acoes.hidden = false;
     excluir.disabled = true;
+    titulo.focus();
     if (await sessao.apagar() && tela.isConnected) avisar('Dados apagados da conta.');
   });
   const privacidade = elemento(tela, 'section', '', 'papel');
   elemento(privacidade, 'h2', 'Áudio e conversas');
   elemento(privacidade, 'p', 'O ensaio de voz fica neste aparelho. Quando você pede uma transcrição, a OpenAI recebe o trecho de áudio. Na prática livre, a Anthropic recebe o texto confirmado e o contexto da rodada.');
   elemento(privacidade, 'p', avisoClareza);
-  elemento(privacidade, 'p', 'Você decide a cada envio. Pode cancelar e continuar com as atividades guiadas. Áudios, transcrições e conversas completas ficam fora do histórico da conta.');
+  elemento(privacidade, 'p', 'Você pode cancelar o envio e seguir com as atividades guiadas. Áudios, transcrições e conversas completas ficam fora do histórico da conta.');
 
   if (sessao.podeReverLegado) {
     const anterior = elemento(tela, 'section', '', 'papel');
     elemento(anterior, 'h2', 'Registros da versão anterior');
-    elemento(anterior, 'p', 'Se usava o Charles neste navegador, confira os registros e marque só os que são seus. As tentativas antigas ficam separadas do progresso atual.');
+    elemento(anterior, 'p', 'Marque só os registros que são seus. As tentativas antigas ficam separadas do progresso atual.');
+    elemento(anterior, 'p', 'Você pode voltar depois. Se tocar em “Ignorar importação”, esta opção deixa de aparecer na sua conta.');
     const acoesLegado = elemento(anterior, 'div', '', 'acoes');
     const lista = elemento(anterior, 'div');
     async function decidir(registros) {
@@ -320,13 +325,19 @@ export function montarConta(container, sessao, avisar) {
         return campo;
       });
       opcoes[0].focus();
-      botao(lista, 'Importar selecionados', 'principal', () => {
+      const estadoSelecao = elemento(lista, 'p');
+      estadoSelecao.setAttribute('role', 'status');
+      const escolhas = elemento(lista, 'div', '', 'acoes');
+      for (const opcao of opcoes) opcao.addEventListener('change', () => { estadoSelecao.textContent = ''; });
+      botao(escolhas, 'Importar selecionados', 'principal', () => {
         const escolhidos = registros.filter((_, i) => opcoes[i].checked);
         if (escolhidos.length) decidir(escolhidos);
-        else avisar('Marque os registros que quer importar.');
+        else estadoSelecao.textContent = 'Marque os registros que quer importar.';
       });
+      ignorar.remove();
+      escolhas.append(ignorar);
     });
-    botao(acoesLegado, 'Ignorar importação', 'simples', () => decidir(null));
+    const ignorar = botao(acoesLegado, 'Ignorar importação', 'simples', () => decidir(null));
   }
   titulo.focus();
   return () => tela.remove();

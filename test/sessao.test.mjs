@@ -527,6 +527,7 @@ class No {
     this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1);
     this.pai = undefined;
   }
+  setAttribute(chave, valor) { this[chave] = valor; }
   addEventListener(tipo, fn) { this.ouvintes[tipo] = fn; }
   click() {
     if (!this.disabled && !this.pai?.hidden) return this.ouvintes.click?.();
@@ -590,10 +591,16 @@ test('a dona revisa texto literal e importa só os itens marcados, uma única ve
   assert.equal(tela.foco.atual, marcar[0]);
   assert.ok(tela.todos().some(no => no.filhos.includes(' Tema guardado: <tema de exemplo>')));
   const importar = tela.achar('Importar selecionados');
+  const ignorar = tela.achar('Ignorar importação');
+  assert.deepEqual(importar.pai.filhos, [importar, ignorar]);
   importar.click();
-  assert.equal(tela.avisos.at(-1), 'Marque os registros que quer importar.');
+  const estado = tela.achar('Marque os registros que quer importar.');
+  assert.equal(estado.role, 'status');
+  assert.equal(estado.pai, importar.pai.pai);
   assert.equal(chamadas.length, 2);
   marcar[1].checked = true;
+  marcar[1].ouvintes.change();
+  assert.equal(estado.textContent, '');
   const envio = suspender(respostas, true);
   importar.click();
   await envio.pronto;
@@ -721,12 +728,16 @@ test('cancelar exclusão repõe foco, confirmar uma vez e exportar JSON confirma
   assert.equal(chamadas.length, 3);
   excluir.click();
   assert.equal(tela.foco.atual, cancelar);
+  assert.equal(excluir.pai.hidden, true);
   cancelar.click();
   assert.equal(tela.foco.atual, excluir);
+  assert.equal(excluir.pai.hidden, false);
   assert.equal(chamadas.length, 3);
   excluir.click();
   const atrasada = suspender(respostas, true);
   const apagar = confirmar.click();
+  assert.equal(excluir.pai.hidden, false);
+  assert.equal(tela.foco.atual.tipo, 'h1');
   await atrasada.pronto;
   confirmar.ouvintes.click();
   assert.equal(chamadas.filter(c => c.method === 'DELETE').length, 1);

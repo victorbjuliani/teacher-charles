@@ -46,20 +46,24 @@ export function livre(ctx, temaInicial = '') {
   }
 
   const painel = criar('section', '', 'pratica');
-  const titulo = criar('h1', 'Prática livre');
+  const titulo = criar('h1');
   titulo.tabIndex = -1;
   const conversa = criar('div');
   const editor = criar('section', '', 'papel pratica-editor');
-  const avisoTexto = criar('div');
+  const avisoTexto = criar('div', '', 'pratica-aviso');
+  const envio = criar('div', '', 'pratica-envio');
   const voz = criar('div');
   // Um novo uso do gravador invalida a transcrição anterior, mesmo se o campo ficar intacto.
-  voz.addEventListener('click', () => { transcricao = null; }, { capture: true, signal: vida.signal });
+  voz.addEventListener('click', () => {
+    transcricao = null;
+    if (escuta) pararEscuta();
+  }, { capture: true, signal: vida.signal });
   const estado = criar('p');
   estado.setAttribute('role', 'status');
   const acoes = criar('div', '', 'acoes');
   const alternativas = criar('div', '', 'pratica-alternativas acoes');
   const revisao = criar('div');
-  const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar(), 'apoio');
+  const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar());
   painel.append(titulo, conversa, editor, estado, acoes, alternativas, revisao);
   const mensagem = texto => { estado.textContent = texto; };
   const temaSalvo = 'Tema guardado na sua conta.';
@@ -77,8 +81,8 @@ export function livre(ctx, temaInicial = '') {
         ['retencao', 'Retenção'], ['versaoAviso', 'Versão do aviso']]) {
         dados.append(criar('dt', rotulo), criar('dd', aviso[chave]));
       }
-      const termos = detalhes('Privacidade e versão do aviso', dados, criar('p',
-        'A voz do Charles é gerada no aparelho. A gravação só sai dele se você escolher transcrever.'), criar('p', avisoClareza));
+      const termos = detalhes('Privacidade e versão do aviso', dados, criar('p', 'A voz do Charles é gerada no aparelho.'));
+      if (fase === 'resposta') termos.append(criar('p', avisoClareza));
       termos.open = versaoLida !== aviso.versaoAviso;
       const contexto = resumoConfirmado ? 'o resumo da rodada anterior' : 'o tema';
       const partes = { tema: 'o tema', resposta: `${contexto}, esta resposta e as falas desta rodada`,
@@ -89,7 +93,7 @@ export function livre(ctx, temaInicial = '') {
   function destaque() {
     const escrito = Boolean(campo.value.trim()) || fase === 'resumo';
     enviar.className = escrito && aviso ? 'principal' : 'apoio';
-    voz.className = escrito ? 'pratica-voz-secundaria' : '';
+    voz.className = escrito ? 'pratica-captura pratica-voz-secundaria' : 'pratica-captura';
   }
   function pararVoz() {
     captura?.abort();
@@ -122,6 +126,7 @@ export function livre(ctx, temaInicial = '') {
     pedido = null;
   }
   function pararEscuta() {
+    if (escuta) escuta.controle.textContent = escuta.rotulo;
     escuta = null;
     ctx.pararAudio();
   }
@@ -341,32 +346,40 @@ export function livre(ctx, temaInicial = '') {
   function falaAtual() {
     const frase = { en: fala.ingles, pt: fala.traducao };
     const exemplo = { en: fala.exemplo, pt: fala.sentido };
-    cartao = criar('h2', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles');
+    cartao = criar('p', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles', 'pratica-orador');
     cartao.tabIndex = -1;
-    const ouvir = lento => async () => {
+    const ouvir = lento => async controle => {
+      if (escuta?.controle === controle) return pararEscuta();
+      if (gravador?.pendente?.()) return mensagem('Conclua ou descarte a gravação para ouvir o Charles.');
       if (retornoOral?.bloquearEscuta?.('o Charles')) return;
       retornoOral?.parar?.();
+      if (escuta) pararEscuta();
       mensagem('');
-      const atual = escuta = Symbol();
-      if (!await ctx.falar(frase, lento) && escuta === atual) {
-        mensagem('O áudio não tocou. Você pode ouvir de novo ou ler a fala.');
-      }
+      const atual = escuta = { controle, rotulo: controle.textContent };
+      controle.textContent = 'Parar áudio';
+      const tocou = await ctx.falar(frase, lento).catch(() => false);
+      if (escuta !== atual) return;
+      controle.textContent = atual.rotulo;
+      escuta = null;
+      if (!tocou) mensagem('O áudio não tocou. Você pode ouvir de novo ou ler a fala.');
     };
     const controles = criar('div', '', 'acoes');
-    controles.append(botao('Ouvir', ouvir(false), 'apoio'), botao('Devagar', ouvir(true)), botao('Parar áudio', () => {
-      retornoOral?.parar?.();
-      pararEscuta();
-    }), botao('Guardar frase', no => guardarFrase(no, frase)));
-    conversa.replaceChildren(cartao, ingles(frase.en), controles, detalhes('Traduzir', criar('p', frase.pt)), criar('p', fala.dica),
+    const ritmos = criar('div', '', 'acoes');
+    ritmos.setAttribute('role', 'group');
+    ritmos.setAttribute('aria-label', 'Ritmos de escuta');
+    ritmos.append(botao('Ouvir', ouvir(false), 'apoio'), botao('Devagar', ouvir(true), 'apoio'));
+    controles.append(ritmos, botao('Guardar frase', no => guardarFrase(no, frase)));
+    conversa.replaceChildren(cartao, ingles(frase.en), controles, detalhes('Traduzir', criar('p', frase.pt)),
       detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo))));
   }
   function render() {
+    titulo.textContent = { tema: 'O que você quer praticar?', resposta: 'Prática livre', resumo: 'Conferir e continuar' }[fase];
     if (fala) falaAtual();
     else conversa.replaceChildren();
-    const rotulos = { tema: ['O que você quer praticar?', 'Seu tema', 'Começar a conversa'],
-      resposta: ['Sua vez', 'Sua resposta', 'Enviar resposta'],
-      resumo: ['Conferir e continuar', 'Resumo da rodada', 'Confirmar resumo e continuar'] };
-    const [secao, rotulo, acao] = rotulos[fase];
+    const rotulos = { tema: ['Seu tema', 'Começar a conversa'],
+      resposta: ['Sua resposta', 'Enviar resposta'],
+      resumo: ['Resumo da rodada', 'Confirmar resumo e continuar'] };
+    const [rotulo, acao] = rotulos[fase];
     campo = criar('textarea');
     campo.oninput = () => {
       transcricao = null;
@@ -383,16 +396,19 @@ export function livre(ctx, temaInicial = '') {
       contexto: resumoConfirmado ?? entrada, falas: historico, ultimaFala: fala.ingles
     });
     enviar = botao(acao, enviarTexto, 'principal');
-    editor.replaceChildren(criar('h2', secao), criar('p', fase === 'resumo'
-      ? 'Revise o objetivo, o combinado e o que falta resolver. Você pode consultar as falas. O diálogo será descartado ao sair.'
-      : 'Você pode falar ou escrever em português ou inglês.'));
-    if (fase === 'resumo' && observacaoOral) retornoOral = montarRetornoOral(ctx, editor, observacaoOral, pararEscuta, 'h3');
-    editor.append(legenda, avisoTexto, enviar, voz);
+    editor.replaceChildren();
+    if (fase === 'tema') editor.append(criar('p', 'Você pode falar ou escrever em português ou inglês.'));
+    if (fase === 'resposta') editor.append(criar('h2', 'Sua vez'), criar('p', fala.dica), criar('p', 'Responda em português ou inglês.'));
+    if (fase === 'resumo') editor.append(criar('p', 'Revise o objetivo, o combinado e o que falta resolver. O diálogo será descartado ao sair.'));
+    envio.replaceChildren(avisoTexto, enviar);
+    editor.append(legenda, voz, envio);
     if (fase === 'tema') editor.append(escolhas());
     if (fase === 'resumo') editor.append(detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
       papel === 'charles' ? ingles(`Charles: ${texto}`) : criar('p', `Você: ${texto}`))));
-    acoes.replaceChildren(privacidade, botao(fase === 'tema' ? 'Pausar' : 'Encerrar', () => ctx.ir('inicio')));
+    if (fase === 'resumo' && observacaoOral) retornoOral = montarRetornoOral(ctx, editor, observacaoOral, pararEscuta, 'h2');
+    acoes.replaceChildren(botao(fase === 'tema' ? 'Pausar' : 'Encerrar', () => ctx.ir('inicio')));
     if (fase !== 'tema') acoes.append(botao('Mudar de assunto', trocarTema));
+    acoes.append(privacidade);
     alternativas.replaceChildren(criar('p', 'Se você escolher guardar o tema, ele ficará na sua conta.'),
       botao('Guardar tema na conta', guardarTema, 'apoio'), botao('Praticar com os áudios', guiada, 'principal'),
       botao('Ver outras conversas', () => ctx.ir('catalogo')));

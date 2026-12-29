@@ -218,7 +218,7 @@ test('catálogo agrupa seis habilidades por área e mostra somente títulos da h
   assert.deepEqual(tela.todos('section').slice(1).map(no => no.children[1].children.map(li => li.textContent)),
     [['Combinar horários', 'Pedir e comprar'], ['Usar transporte', 'Fazer uma reserva'],
       ['Resolver um problema', 'Conversar por prazer']]);
-  assert.match(tela.texto, /Escolha uma habilidade para ver as conversas/);
+  assert.doesNotMatch(tela.texto, /Escolha uma habilidade para ver as conversas/);
   tela.buscar('button', 'Combinar horários').click();
   tela.buscar('button', 'Voltar').click();
   sair();

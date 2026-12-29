@@ -592,7 +592,7 @@ test('o gravador do app usa o marcador do piloto e só envia WAV ao confirmar a 
     { conta: contaAtiva, servico: 'pronuncia', reserva: 65_000 }
   ]);
   assert.deepEqual(confirmadas, []);
-  await clicar('Enviar resposta');
+  await clicar('Confirmar resposta');
   assert.deepEqual(confirmadas, [[texto, 'fala', { tipo: 'clara' }]]);
   assert.equal(pedidos.filter(pedido => pedido.method === 'POST').length, 1);
 });

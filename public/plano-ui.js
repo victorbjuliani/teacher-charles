@@ -48,7 +48,6 @@ export function inicio(ctx) {
   const progresso = botao(atalhos, '', 'plano-progresso', () => ctx.ir('progresso'));
   const resumo = elemento(progresso, 'span');
   elemento(resumo, 'strong', 'Meu progresso');
-  elemento(resumo, 'span', 'Veja o que já conseguiu fazer.');
   botao(atalhos, 'Ajustar som e letra', 'simples', () => ctx.ir('ajustes'));
   return montar(ctx, tela, titulo);
 }
@@ -57,8 +56,8 @@ export function catalogo(ctx, habilidadeId = '') {
   const habilidade = ctx.habilidades.find(item => item.id === habilidadeId);
   const tela = pagina(ctx, 'plano-catalogo');
   const titulo = elemento(tela, 'h1', habilidade?.titulo ?? 'O que você quer fazer?');
-  elemento(tela, 'p', habilidade?.descritor ?? 'Escolha uma habilidade para ver as conversas.');
   if (habilidade) {
+    elemento(tela, 'p', habilidade.descritor);
     const lista = elemento(tela, 'ul', '', 'plano-lista');
     for (const cena of ctx.cenas.filter(item => item.habilidade === habilidade.id)) {
       botao(elemento(lista, 'li'), cena.titulo, 'plano-escolha', () => ctx.ir('cena', cena.id));
@@ -67,7 +66,7 @@ export function catalogo(ctx, habilidadeId = '') {
     const grupos = Map.groupBy(ctx.habilidades, item => item.grupo);
     const areas = elemento(tela, 'div', '', 'plano-grupos');
     for (const [nome, itens] of grupos) {
-      const grupo = elemento(areas, 'section', '', 'papel plano-grupo');
+      const grupo = elemento(areas, 'section', '', 'plano-grupo');
       elemento(grupo, 'h2', nome);
       const lista = elemento(grupo, 'ul', '', 'plano-lista');
       for (const item of itens) {
@@ -103,7 +102,6 @@ function preferencias(ctx, primeira) {
   elemento(tela, 'div', '', 'cena charles');
   const papel = elemento(tela, 'div', '', 'papel');
   const titulo = elemento(papel, 'h1', primeira ? 'Boas-vindas!' : 'Ajustes');
-  elemento(papel, 'p', 'Você pode testar o som e escolher a letra e a ajuda que prefere.');
   const estadoSom = elemento(papel, 'p', '', 'plano-estado');
   estadoSom.setAttribute('role', 'status');
   let som;

@@ -673,7 +673,7 @@ test('o aviso completo volta quando a versão muda e só o envio com texto fica 
   const versaoNova = { ...aviso, versaoAviso: 'pratica-v2' };
   const tela = await pronta({ avisos: [aviso, versaoNova], contas: [{ conta: opaca }], respostas: [professor, json({}, 403)] });
   const privado = () => tela.procurar(no => no.tag === 'details' && no.textContent.startsWith('Privacidade'));
-  const voz = () => tela.procurar(no => no.className === 'pratica-voz-secundaria');
+  const voz = () => tela.procurar(no => /\bpratica-voz-secundaria\b/.test(no.className));
   assert.equal(privado().open, true);
   assert.equal(voz(), undefined);
   assert.equal(tela.botao('Começar a conversa').className, 'apoio');
@@ -695,11 +695,56 @@ test('parar a reprodução voluntariamente não anuncia falha', async () => {
   const tela = await comecar();
   const pendente = Promise.withResolvers();
   tela.ctx.falar = () => pendente.promise;
+  assert.equal(tela.botao('Parar áudio'), undefined);
+  const ouvir = tela.botao('Ouvir');
   const som = tela.clicar('Ouvir');
+  assert.equal(tela.botao('Parar áudio'), ouvir);
   tela.clicar('Parar áudio');
   pendente.resolve(false);
   await som;
   assert.equal(tela.status(), '');
+  assert.equal(tela.botao('Ouvir'), ouvir);
+});
+
+test('os ritmos da prática livre trocam de controle e ignoram uma reprodução antiga', async () => {
+  const pendentes = [Promise.withResolvers(), Promise.withResolvers()];
+  const tela = await comecar({ falar: (_, lento) => pendentes[Number(lento)].promise });
+  const devagar = tela.botao('Devagar');
+  const ouvir = tela.botao('Ouvir');
+  const normal = tela.clicar('Ouvir');
+  const paradas = tela.estados.parou;
+  const lenta = tela.clicar('Devagar');
+  assert.equal(tela.estados.parou, paradas + 1);
+  assert.equal(tela.botao('Ouvir'), ouvir);
+  assert.equal(tela.botao('Parar áudio'), devagar);
+  pendentes[0].reject(new Error('áudio antigo'));
+  await assert.doesNotReject(normal);
+  assert.equal(tela.status(), '');
+  assert.equal(tela.botao('Parar áudio'), devagar);
+  pendentes[1].reject(new Error('áudio atual'));
+  await assert.doesNotReject(lenta);
+  assert.match(tela.status(), /O áudio não tocou/);
+  assert.equal(tela.botao('Devagar'), devagar);
+});
+
+test('a gravação livre interrompe a escuta e mantém a fala do Charles parada até o descarte', async () => {
+  const pendente = Promise.withResolvers();
+  const tela = await comecar({ falar: () => pendente.promise });
+  const captura = tela.estados.locaisVoz.at(-1);
+  const antes = tela.estados.parou;
+  captura.dispatchEvent(new Event('click'));
+  assert.equal(tela.estados.parou, antes);
+  const escuta = tela.clicar('Ouvir');
+  captura.dispatchEvent(new Event('click'));
+  assert.equal(tela.estados.parou, antes + 1);
+  pendente.resolve(false);
+  await escuta;
+  assert.equal(tela.status(), '');
+  tela.estados.vozPendente = true;
+  await tela.clicar('Devagar');
+  assert.equal(tela.estados.fala.length, 1);
+  assert.match(tela.status(), /Conclua ou descarte a gravação/);
+  assert.equal(tela.botao('Parar áudio'), undefined);
 });
 
 test('cancelamento protege leitura atrasada do aviso e mantém o pedido atual ativo', async () => {
@@ -982,7 +1027,7 @@ test('tema e resposta oferecem fala e escrita nos dois idiomas, e resumo pede co
   assert.match(tela.raiz.textContent, instrucao);
   assert.doesNotMatch(tela.raiz.textContent, /Consultar falas da rodada/);
   await tela.clicar('Começar a conversa');
-  assert.match(tela.raiz.textContent, instrucao);
+  assert.match(tela.raiz.textContent, /Responda em português ou inglês/);
   assert.doesNotMatch(tela.raiz.textContent, /Consultar falas da rodada/);
   for (let i = 0; i < 6; i++) await responder(tela, 'Please continue.');
   assert.doesNotMatch(tela.raiz.textContent, instrucao);
@@ -1050,19 +1095,25 @@ async function completarRespostas(tela, quantidade = 5) {
 test('retorno oral livre só aparece no fim de uma rodada aceita e não entra no próximo contexto', async () => {
   const tela = await pronta({ inicial: hotel });
   assert.equal(tela.estados.voz.at(-1).aceitarAnalise, false);
-  assert.match(tela.raiz.textContent, /Se a opção estiver disponível, você pode enviar o áudio.*clareza/);
+  const avisoDeClareza = /Se a opção estiver disponível, você pode enviar o áudio.*clareza/;
+  assert.doesNotMatch(tela.raiz.textContent, avisoDeClareza);
   tela.estados.voz.at(-1).aoConfirmar('Um quarto com breakfast', 'fala', dicaCaf);
   await tela.clicar('Começar a conversa');
   assert.equal(tela.estados.voz.at(-1).aceitarAnalise, true);
+  assert.match(tela.raiz.textContent, avisoDeClareza);
+  assert.match(tela.raiz.textContent, /voz do Charles é gerada no aparelho/);
   await responderComAudio(tela, 'Friday, please', { tipo: 'clara' });
   await responderComAudio(tela, falaSexta, dicaCaf);
   await completarRespostas(tela, 3);
   assert.ok(!tela.botao('Ouvir trecho'));
   await responderComAudio(tela, falaSexta, dicaOito);
   assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
-  const resumo = tela.procurar(no => no.tag === 'h2' && no.textContent === 'Conferir e continuar');
-  const titulo = tela.procurar(no => no.tag === 'h3' && no.textContent === 'Clareza da fala');
-  assert.equal(titulo.pai.pai, resumo.pai);
+  const resumo = tela.procurar(no => no.tag === 'h1' && no.textContent === 'Conferir e continuar');
+  const titulo = tela.procurar(no => no.tag === 'h2' && no.textContent === 'Clareza da fala');
+  assert.equal(titulo.pai.pai.pai, resumo.pai);
+  assert.ok(titulo.pai.pai.filhos.indexOf(titulo.pai) >
+    titulo.pai.pai.filhos.indexOf(tela.botao('Confirmar resumo e continuar').pai));
+  assert.doesNotMatch(tela.raiz.textContent, avisoDeClareza);
   assert.equal(titulo.pai.getAttribute('aria-labelledby'), titulo.id);
   const trechoMostrado = tela.procurar(no => no.tag === 'p' && no.textContent === 'breakfast', titulo.pai);
   assert.ok(trechoMostrado);
@@ -1179,7 +1230,7 @@ test('retorno oral livre mantém o aviso visível, mas descarta o áudio anterio
   assert.ok(!tela.botao('Ouvir trecho'));
 });
 
-test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar áudio', async () => {
+test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar trecho', async () => {
   const sons = [];
   const tela = await comecar({ falar: () => {
     const som = Promise.withResolvers();
@@ -1197,7 +1248,8 @@ test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar �
   assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
 
   const segundaEscuta = tela.clicar('Ouvir devagar');
-  tela.clicar('Parar áudio');
+  assert.equal(tela.botao('Parar áudio'), undefined);
+  tela.clicar('Parar trecho');
   sons[2].resolve(false);
   await segundaEscuta;
   assert.ok(tela.botao('Ouvir devagar'));

@@ -40,6 +40,7 @@ class Elemento {
   setAttribute(nome, valor) { this.atributos.set(nome, valor); }
   removeAttribute(nome) { this.atributos.delete(nome); }
   focus() { this.ownerDocument.activeElement = this; }
+  scrollIntoView(opcoes) { this.rolagem = opcoes; }
   click() {
     if (!this.disabled) {
       this.focus();
@@ -468,7 +469,8 @@ test('montagem mantém foco e a escuta anterior; ensaio nunca envia', async t =>
   await tela.clicar('Parar gravação');
   assert.equal(tela.trilhas[0].paradas, 1);
   assert.equal(tela.gravadores[0].paradas, 1);
-  assert.ok(tela.buscar('Quer se ouvir?', 'H2'));
+  assert.equal(tela.buscar('Quer se ouvir?', 'H2'), undefined);
+  assert.equal(tela.status(), 'A gravação está só neste aparelho.');
   assert.ok(tela.doc.activeElement === tela.botao('Ouvir minha gravação'), 'foco esperado');
   assert.deepEqual(tela.pedidos, []);
   assert.deepEqual(fluxo.eventos, []);
@@ -731,9 +733,10 @@ test('a pendência acompanha a tentativa até confirmar ou voltar ao início', a
   transcricao.resolver(resposta({ texto: frase }));
   await setImmediate();
   assert.equal(desmontar.pendente(), true, 'conferência da transcrição');
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   assert.equal(desmontar.pendente(), false, 'confirmação');
   assert.deepEqual(eventos, [[frase, 'fala']]);
+  assert.equal(tela.raiz.filhos[0].className, 'voz');
   await tela.clicar('Gravar minha resposta');
   assert.equal(desmontar.pendente(), true);
   await tela.clicar('Descartar gravação');
@@ -798,11 +801,13 @@ test('aviso antecede POST explícito e texto só sai após confirmação explíc
   assert.deepEqual(eventos, []);
   const campo = tela.doc.activeElement;
   assert.equal(campo.tagName, 'TEXTAREA');
+  assert.deepEqual(campo.rolagem, { block: 'center' });
+  assert.match(tela.raiz.filhos[0].className, /\bvoz-ativa\b/);
   assert.equal(campo.value, frase);
   assert.equal(campo.readOnly, true);
   assert.equal(campo.pai.textContent, 'Sua resposta');
   assert.ok(tela.buscar(assunto, 'P'));
-  const enviarTexto = tela.botao('Enviar resposta');
+  const enviarTexto = tela.botao('Confirmar resposta');
   enviarTexto.click();
   enviarTexto.onclick();
   assert.deepEqual(eventos, [[frase, 'fala']]);
@@ -829,7 +834,7 @@ test('copiarTexto distingue a transcrição e entrega o texto para preencher a r
   await tela.clicar('Enviar áudio para transcrever');
   const transcricao = tela.doc.activeElement;
   assert.equal(transcricao.pai.textContent, 'Sua transcrição');
-  assert.equal(tela.buscar('Enviar resposta'), undefined);
+  assert.equal(tela.buscar('Confirmar resposta'), undefined);
   assert.equal(respostaLivre.value, undefined);
   assert.deepEqual(eventos, []);
   await tela.clicar('Editar texto');
@@ -899,14 +904,14 @@ test('edição humana libera o campo, bloqueia vazio e preserva a marca ao rever
   assert.equal(tela.buscar('Editar texto'), undefined);
   campo.value = '  ';
   campo.oninput();
-  const confirmar = tela.botao('Enviar resposta');
+  const confirmar = tela.botao('Confirmar resposta');
   assert.equal(confirmar.disabled, true);
   confirmar.onclick();
   assert.deepEqual(eventos, []);
   campo.value = ' ' + frase + ' ';
   campo.oninput();
   assert.equal(confirmar.disabled, false);
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   assert.deepEqual(eventos, [[frase, 'editada']]);
 });
 
@@ -914,7 +919,7 @@ test('edição envia o texto humano; regravar invalida a confirmação antiga', 
   const tela = navegador(t);
   const { eventos } = montar(tela);
   let campo = await conferir(tela);
-  const confirmarAntigo = tela.botao('Enviar resposta');
+  const confirmarAntigo = tela.botao('Confirmar resposta');
   await tela.clicar('Editar texto');
   campo.value = 'Could we sit near the front?';
   campo.oninput();
@@ -929,7 +934,7 @@ test('edição envia o texto humano; regravar invalida a confirmação antiga', 
   await tela.clicar('Editar texto');
   campo.value = 'I prefer a window seat.';
   campo.oninput();
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   assert.deepEqual(eventos, [['I prefer a window seat.', 'editada']]);
   assert.notEqual(tela.pedidos[1].headers['Idempotency-Key'], tela.pedidos[3].headers['Idempotency-Key']);
 });
@@ -1069,7 +1074,7 @@ test('silêncio, mídia ilegível ou transcrição vazia não confirmam', async 
     assert.equal(await conferir(tela), undefined);
     assert.match(tela.status(), mensagem);
     assert.equal(tela.pedidos.length, pedidos);
-    assert.equal(tela.buscar('Enviar resposta'), undefined);
+    assert.equal(tela.buscar('Confirmar resposta'), undefined);
     assert.deepEqual(eventos, []);
     tela.botao('Ouvir minha gravação');
     tela.botao('Prefiro escrever');
@@ -1086,7 +1091,7 @@ test('401 em qualquer etapa ou 403 ao consultar o aviso comunicam expiração', 
     await tela.clicar('Ver como transcrever');
     if (naEtapa === 'POST') await tela.clicar('Enviar áudio para transcrever');
     assert.deepEqual(eventos, [['expirar']]);
-    assert.equal(tela.buscar('Enviar resposta'), undefined);
+    assert.equal(tela.buscar('Confirmar resposta'), undefined);
     assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
     assert.equal(tela.doc.activeElement, tela.botao('Gravar minha resposta'));
     assert.equal(tela.pedidos.some(pedido => pedido.destino === '/api/conta'), false);
@@ -1211,7 +1216,7 @@ test('anular GET ou POST durante a espera ignora resposta tardia e não retoma e
     await setImmediate();
     assert.equal(tela.status(), '');
     tela.botao('Gravar minha resposta');
-    assert.equal(tela.buscar('Enviar resposta'), undefined);
+    assert.equal(tela.buscar('Confirmar resposta'), undefined);
     assert.deepEqual(eventos, []);
   });
 });
@@ -1260,7 +1265,7 @@ test('desmontar elimina os controles e a transcrição, inclusive com sinal já 
   const tela = navegador(t);
   const { desmontar, eventos } = montar(tela);
   await conferir(tela);
-  const antigo = tela.botao('Enviar resposta');
+  const antigo = tela.botao('Confirmar resposta');
   const painel = tela.raiz.filhos[0];
   desmontar();
   desmontar();
@@ -1450,7 +1455,7 @@ test('clareza: cada escolha informa quem recebe o áudio, finalidade, retenção
   assert.equal(tela.permissoes, 1);
   assert.deepEqual(eventos, []);
   assert.equal(tela.buscar(dicaDeTeste.dica, 'P'), undefined);
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   assert.deepEqual(eventos, [[frase, 'fala', dicaDeTeste]]);
 });
 
@@ -1552,7 +1557,7 @@ test('clareza: anúncio ausente ou inválido mantém somente a transcrição ant
       await tela.clicar('Enviar áudio para transcrever');
       assert.equal(tela.pedidos.at(-1).destino, '/api/transcricao');
       assert.equal(tela.pedidos.at(-1).headers['X-Charles-Aviso'], aviso.versaoAviso);
-      await tela.clicar('Enviar resposta');
+      await tela.clicar('Confirmar resposta');
       assert.deepEqual(eventos, [[frase, 'fala']]);
     });
   }
@@ -1624,7 +1629,7 @@ test('clareza: dúvida acessível aparece na conferência e nunca segue como dic
       assert.equal(campo.atributos.has('aria-describedby'), false);
       campo.oninput();
     }
-    await tela.clicar('Enviar resposta');
+    await tela.clicar('Confirmar resposta');
     assert.deepEqual(eventos, [[esperado, corrigir ? 'editada' : 'fala']]);
     assert.equal(tela.buscar('window', 'Q'), undefined);
     assert.equal(tela.pedidos.length, 2);
@@ -1639,7 +1644,7 @@ test('clareza: fala clara segue apenas após confirmação sem edição', async 
   await lerAvisos(tela);
   await tela.clicar(enviarAnalise);
   assert.deepEqual(eventos, []);
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   assert.deepEqual(eventos, [[frase, 'fala', { tipo: 'clara' }]]);
 });
 
@@ -1659,7 +1664,7 @@ test('clareza: editar, até revertendo o texto, deixa a análise para trás', as
       campo.value = frase;
       campo.oninput();
     }
-    await tela.clicar('Enviar resposta');
+    await tela.clicar('Confirmar resposta');
     assert.deepEqual(eventos, [[campo.value, 'editada']]);
   });
 });
@@ -1674,7 +1679,7 @@ test('clareza: trecho e dica nos limites de 120 e 240 caracteres seguem com o te
   await lerAvisos(tela);
   await tela.clicar(enviarAnalise);
   assert.equal(tela.doc.activeElement.value, texto);
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   assert.deepEqual(eventos, [[texto, 'fala', pronuncia]]);
 });
 
@@ -1717,7 +1722,7 @@ test('clareza: análise ausente ou fora do contrato preserva só o texto', async
       await tela.clicar(enviarAnalise);
       assert.equal(tela.doc.activeElement.value, texto);
       assert.equal(tela.doc.activeElement.atributos.has('aria-describedby'), false);
-      await tela.clicar('Enviar resposta');
+      await tela.clicar('Confirmar resposta');
       assert.deepEqual(eventos, [[texto, 'fala']]);
     });
   }
@@ -1791,7 +1796,7 @@ test('clareza: desativação após rejeitar aviso exige nova confirmação sem a
   await tela.clicar('Enviar áudio para transcrever');
   const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
   assert.equal(segundo.headers['Idempotency-Key'], primeiro.headers['Idempotency-Key']);
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   assert.deepEqual(eventos, [[frase, 'fala']]);
 });
 
@@ -1817,7 +1822,7 @@ test('clareza: cancelar, ocultar ou trocar de conta ignora análise tardia', asy
     rede.resolver(resposta({ texto: frase, pronuncia: duvidaDeTeste }));
     await setImmediate();
     assert.equal(tela.buscar('window', 'Q'), undefined);
-    assert.equal(tela.buscar('Enviar resposta'), undefined);
+    assert.equal(tela.buscar('Confirmar resposta'), undefined);
     assert.equal(tela.pedidos.length, 2);
     assert.deepEqual(eventos, []);
   });
@@ -1834,14 +1839,14 @@ test('clareza: regravar descarta a observação e inicia outra operação', asyn
   await lerAvisos(tela);
   await tela.clicar(enviarAnalise);
   assert.ok(tela.buscar('window', 'Q'));
-  const anterior = tela.botao('Enviar resposta');
+  const anterior = tela.botao('Confirmar resposta');
   await tela.clicar('Gravar de novo');
   anterior.onclick();
   assert.equal(tela.buscar('window', 'Q'), undefined);
   await tela.clicar('Parar gravação');
   await tela.clicar('Ver como transcrever');
   await tela.clicar(enviarAnalise);
-  await tela.clicar('Enviar resposta');
+  await tela.clicar('Confirmar resposta');
   const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
   assert.notEqual(primeiro.headers['Idempotency-Key'], segundo.headers['Idempotency-Key']);
   assert.deepEqual(eventos, [[frase, 'fala']]);
@@ -2002,6 +2007,6 @@ test('clareza: cancelar durante a leitura ignora o comentário pendente', async 
   leitura.resolver({ texto: frase, pronuncia: duvidaDeTeste });
   await setImmediate();
   assert.equal(tela.buscar('window', 'Q'), undefined);
-  assert.equal(tela.buscar('Enviar resposta'), undefined);
+  assert.equal(tela.buscar('Confirmar resposta'), undefined);
   assert.deepEqual(eventos, []);
 });
