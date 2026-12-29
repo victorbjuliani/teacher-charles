@@ -10,13 +10,14 @@ class No {
     this.ownerDocument = doc;
     this.children = [];
     this.attributes = new Map();
+    this.mutacoesTexto = [];
     this.texto = texto;
     this.className = '';
     this.value = '';
     this.hidden = this.inert = false;
   }
 
-  set textContent(texto) { this.texto = texto; this.replaceChildren(); }
+  set textContent(texto) { this.mutacoesTexto.push(texto); this.texto = texto; this.replaceChildren(); }
   get textContent() { return this.texto + this.children.map(filho => filho.textContent).join(''); }
   get visivel() {
     return this.conectado && !this.hidden && !this.inert && (this.parent?.visivel ?? true) &&
@@ -92,7 +93,7 @@ function avaliar(cena, etapa, texto) {
   };
 }
 
-function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, signal, decidir } = {}) {
+function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, signal, decidir, comCatalogo = true } = {}) {
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
   const observadores = new Set();
@@ -115,7 +116,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, sig
   let confirmados = dados, politicaSair, quandoConfirmar, expirou = 0, parado = 0;
 
   const ctx = {
-    raiz, conta: 'conta-sintetica', cenas: [cenaAtual], signal: signal ?? controle.signal, registrar,
+    raiz, conta: 'conta-sintetica', cenas: comCatalogo ? [cenaAtual] : undefined, signal: signal ?? controle.signal, registrar,
     get dados() { return dados; },
     get confirmados() { return confirmados; },
     avaliar(...args) { avaliacoes.push(args); return avaliar(...args); },
@@ -226,7 +227,7 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.equal(tela.no('h1').tabIndex, -1);
   assert.equal(tela.audios.length, 0);
   assert.equal(tela.no('button').textContent, 'Ouvir o Charles');
-  assert.doesNotMatch(tela.visivel, /I have|Tenho um assento|Could I have|Janela no fundo|Escrever/);
+  assert.doesNotMatch(tela.visivel, /I have|Tenho um assento|Could I have|Janela no fundo|Escrever|Se precisar, peça/);
   await abrir(tela);
   assert.equal(tela.marcado.textContent, 'Sua vez');
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
@@ -241,8 +242,10 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   await tela.texto(frases.abertura);
   assert.equal(tela.marcado.textContent, 'Mudança de planos');
   assert.equal(tela.no('button', 'Escrever'), undefined);
+  const escritas = tela.escritas.length;
   tela.clique('Traduzir');
   assert.match(tela.visivel, /Posso oferecer/);
+  assert.equal(tela.escritas.length, escritas);
   await tela.texto(frases.virada);
   await tela.tocar('Ouvir');
   await tela.texto(frases.confirmacao);
@@ -283,6 +286,7 @@ test('Parar usa o mesmo botão, impede crédito sem fim e ignora uma conclusão 
 
   await tela.tocar('Devagar');
   assert.equal(tela.audios[1].args[1], true);
+  assert.ok(tela.no('button', 'Devagar'));
   tela.clique('Janela no fundo');
   assert.equal(tela.ctx.dados.pendentes.terminal.escuta, 'repetida');
 });
@@ -316,6 +320,8 @@ test('falha, leitura, erro e nova escuta preservam a chance de responder', async
   tela.clique('Corredor no fundo');
   assert.match(tela.visivel, /Ainda não/);
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
+  assert.equal(tela.marcado.textContent, 'Ouvir o Charles');
+  assert.notEqual(tela.marcado.tabIndex, -1);
   await tela.tocar();
   tela.clique('Janela no fundo');
   assert.equal(tela.ctx.dados.pendentes.terminal.escuta, 'texto');
@@ -355,6 +361,7 @@ test('pedido de repetição, alternativa e paráfrase não reconhecida ficam na 
   assert.equal(resultado.modo, 'ensaio');
   assert.equal(resultado.resolveu, false);
   assert.match(tela.visivel, /O combinado ficou sem confirmação/);
+  assert.match(tela.visivel, /Você pediu esclarecimento ou conferiu uma informação/);
   assert.doesNotMatch(tela.visivel, /lugar no corredor está confirmado/);
 });
 
@@ -405,6 +412,8 @@ test('modelo a pedido marca apoio e cópia; editar uma única transcrição muda
 test('ensaio local não usa avaliar e encerramento mantém o combinado em aberto', async () => {
   const tela = fixture();
   await abrir(tela);
+  tela.clique('Gravar minha resposta');
+  await setImmediate();
   tela.vozes[0].opcoes.aoEnsaio();
   assert.match(tela.visivel, /Você praticou em voz alta/);
   assert.equal(tela.marcado.textContent, 'Continuar sem avaliação');
@@ -570,6 +579,10 @@ test('o desfecho espera a escrita confirmada e reage a um ACK recuperado sem nov
   const chamadas = tela.escritas.length;
   tela.publicar({ ...novos, progresso: [{ ...novos.progresso[0], versao: 2 }] });
   assert.equal(tela.no('h1').textContent, 'Confirme o combinado');
+  tela.publicar({ ...novos, progresso: [{ ...novos.progresso[0], id: 'outra-cena' }] });
+  assert.equal(tela.no('h1').textContent, 'Confirme o combinado');
+  tela.publicar({ ...novos, progresso: [{ ...novos.progresso[0], quando: novos.progresso[0].quando - 1 }] });
+  assert.equal(tela.no('h1').textContent, 'Confirme o combinado');
   tela.publicar(novos);
   assert.equal(tela.no('h1').textContent, cena.desfecho);
   assert.doesNotMatch(tela.visivel, /Ainda não foi salvo/);
@@ -619,6 +632,10 @@ test('limite de pendências e de resultado preserva a tela e não confirma dados
 test('ler e fechar não registra nova ajuda nem deixa outra marcação após o acerto', async () => {
   const tela = fixture();
   tela.clique('Ver texto');
+  const antes = tela.escritas.length;
+  tela.clique('Ver texto');
+  assert.equal(tela.escritas.length, antes);
+  tela.clique('Ver texto');
   const alternativa = tela.no('button', 'Janela no fundo');
   alternativa.click();
   const quantidade = tela.escritas.length;
@@ -648,6 +665,7 @@ test('duas falas do exemplo usam o controle existente e fechar o apoio interromp
   await tela.tocar('Ouvir exemplo', false);
   assert.match(tela.avisos.at(-1), /O áudio do exemplo não tocou/);
   const avisos = tela.avisos.length;
+  assert.ok(tela.no('button', 'Escrever'));
   await tela.tocar('Ouvir exemplo');
   assert.equal(tela.avisos.length, avisos);
   assert.ok(tela.no('button', 'Ouvir exemplo'));
@@ -751,4 +769,128 @@ test('mudar o ritmo ou mostrar texto depois da primeira escuta não anuncia um a
   tela.audios.at(-1).resolve(false);
   await espera;
   assert.doesNotMatch(tela.visivel, /O áudio não tocou/);
+});
+
+test('a abertura conta a reprodução desde o início, inclusive se for interrompida', async () => {
+  const tela = fixture();
+  const espera = tela.clique('Ouvir o Charles');
+  await setImmediate();
+  assert.equal(tela.ctx.confirmados.pendentes.terminal.ouviu, 1);
+  tela.clique('Parar');
+  tela.audios[0].resolve(false);
+  await espera;
+  const retomada = fixture({ dados: tela.ctx.confirmados });
+  await abrir(retomada);
+  assert.equal(retomada.ctx.confirmados.pendentes.terminal.escuta, 'repetida');
+});
+
+test('em etapa posterior, áudio falho mantém a escrita oculta até ouvir ou ler a fala', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  await tela.texto(frases.abertura);
+  const escritas = tela.escritas.length;
+  await tela.tocar('Ouvir', false);
+  assert.equal(tela.escritas.length, escritas);
+  assert.equal(tela.no('button', 'Escrever'), undefined);
+  tela.clique('Ver texto');
+  assert.ok(tela.no('button', 'Escrever'));
+});
+
+test('abrir o exemplo depois do desfecho não grava a mesma tentativa outra vez', async () => {
+  const tela = fixture({ comCatalogo: false });
+  await virar(tela);
+  await tela.texto(frases.confirmacao);
+  const escritas = tela.escritas.length;
+  assert.deepEqual(tela.agendas[0][1], [cena]);
+  tela.alternar('Ver exemplo de resposta');
+  tela.alternar('Traduzir exemplo');
+  assert.ok(tela.no('p', cena.exemplo.pt));
+  tela.doc.hidden = true;
+  tela.doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(tela.vozes.length, 3);
+  assert.equal(tela.escritas.length, escritas);
+});
+
+test('o ACK recuperado antes de o envio antigo retornar impede aviso de falha contraditório', async () => {
+  const final = Promise.withResolvers();
+  const tela = fixture({ salvar: dados => dados.progresso ? final.promise : true });
+  await virar(tela);
+  await tela.texto(frases.confirmacao);
+  tela.publicar();
+  final.resolve(false);
+  await setImmediate();
+  assert.equal(tela.no('h1').textContent, cena.desfecho);
+  assert.doesNotMatch(tela.visivel, /Ainda não foi salvo/);
+});
+
+test('resolver ou rejeitar salvamento antigo não altera o aviso e não libera novo envio', async () => {
+  const antigo = Promise.withResolvers();
+  const atual = Promise.withResolvers();
+  let primeira = true;
+  const tela = fixture({ salvar: dados => {
+    if (dados.progresso) return atual.promise;
+    if (primeira) { primeira = false; return antigo.promise; }
+    return true;
+  } });
+  await virar(tela);
+  await tela.texto(frases.confirmacao);
+  antigo.reject(new Error('Falha superada'));
+  await setImmediate();
+  assert.doesNotMatch(tela.visivel, /Não consegui salvar/);
+  const escritas = tela.escritas.length;
+  tela.clique('Tentar salvar');
+  assert.equal(tela.escritas.length, escritas);
+  atual.resolve(true);
+  await setImmediate();
+  assert.equal(tela.no('h1').textContent, cena.desfecho);
+});
+
+test('a conclusão de uma gravação e seu callback são ignorados após sair', async () => {
+  const final = Promise.withResolvers();
+  const tela = fixture({ salvar: dados => dados.progresso ? final.promise : true });
+  await virar(tela);
+  await tela.texto(frases.confirmacao);
+  const aviso = [...tela.raiz.nos()].find(no => no.className === 'erro');
+  tela.desmontar();
+  tela.publicar();
+  final.resolve(false);
+  await setImmediate();
+  assert.equal(aviso.textContent, '');
+  assert.equal(tela.raiz.children.length, 0);
+  assert.equal(tela.agendas.length, 0);
+});
+
+test('pausa cujo contexto foi cancelado no retorno do salvamento não muda de página', async () => {
+  const tela = fixture();
+  tela.ctx.salvar = () => Promise.resolve(true);
+  const pausa = tela.clique('Pausar');
+  queueMicrotask(tela.desmontar);
+  await pausa;
+  assert.deepEqual(tela.rotas, []);
+});
+
+test('trocar o ritmo após acerto não reinsere o aviso de acerto no meio da reprodução', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  const acertou = tela.no('p', 'Isso mesmo. Agora é sua vez.');
+  const primeira = tela.clique('Ouvir novamente');
+  acertou.mutacoesTexto.length = 0;
+  const segunda = tela.clique('Devagar');
+  assert.ok(acertou.mutacoesTexto.every(texto => texto === ''));
+  tela.audios[1].resolve(false);
+  tela.audios[2].resolve(true);
+  await Promise.all([primeira, segunda]);
+});
+
+test('limpa o conteúdo do campo uma vez ao desmontar com um rascunho escrito', async t => {
+  const tela = fixture();
+  await abrir(tela);
+  tela.clique('Escrever');
+  const campo = tela.no('textarea');
+  campo.value = 'Rascunho sintético';
+  const limpar = t.mock.method(tela.raiz.children[0], 'replaceChildren');
+  tela.desmontar();
+  tela.desmontar();
+  assert.equal(campo.value, '');
+  assert.equal(limpar.mock.callCount(), 1);
 });
