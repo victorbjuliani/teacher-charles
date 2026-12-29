@@ -4,7 +4,7 @@ const notasEscuta = {
   primeira: 'Você entendeu na primeira escuta.',
   repetida: 'Você entendeu após ouvir de novo ou devagar.',
   texto: 'Você identificou a informação com ajuda do texto.',
-  praticar: 'Nesta rodada, você praticou a escuta.',
+  praticar: 'A escuta ficou sem acerto confirmado.',
   falha: 'O áudio falhou. A escuta ficou sem avaliação.',
   pendente: 'A escuta ficou sem avaliação.'
 };
@@ -21,7 +21,7 @@ export function guiada(ctx, cena) {
   const vida = new AbortController();
   let estado = iniciarGuiada(ctx.confirmados, cena, { cenas, inedita });
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
-  let acertou, nota, erroAudio, prosseguir, confirmado, salvando;
+  let acertou, nota, erroAudio, prosseguir, confirmado, salvando, pausando;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -32,17 +32,15 @@ export function guiada(ctx, cena) {
     const transcricao = voz.querySelector('textarea');
     if (transcricao) transcricao.lang = 'en';
   });
-
-  function status(classe) {
-    const no = criar('p', '', classe);
+  function status(classe, texto) {
+    const no = criar('p', texto, classe);
     no.setAttribute('role', 'status');
     return no;
   }
-
   function botao(texto, acao, classe = 'simples') {
     const no = criar('button', texto, classe);
     no.type = 'button';
-    no.onclick = () => { if (painel.contains(no)) return acao(no); };
+    no.onclick = () => { if (!pausando && painel.contains(no)) return acao(no); };
     return no;
   }
   function acoes(...botoes) {
@@ -64,7 +62,6 @@ export function guiada(ctx, cena) {
     aviso.textContent = '';
     mostrarResultado();
   }
-
   async function salvar() {
     const escrita = Symbol();
     salvando = escrita;
@@ -88,7 +85,6 @@ export function guiada(ctx, cena) {
       if (salvando === escrita) salvando = null;
     }
   }
-
   function parar(atualizar = true) {
     if (!tocador) return;
     const { token, botao: controle, rotulo } = tocador;
@@ -99,7 +95,6 @@ export function guiada(ctx, cena) {
     resposta.inert = false;
     if (atualizar) atualizarEscuta();
   }
-
   async function reproduzir(controle, parte, lento = false) {
     if (tocador?.botao === controle) return parar();
     if (gravador?.pendente()) return ctx.avisar('Conclua ou descarte a gravação para ouvir o Charles.');
@@ -128,7 +123,6 @@ export function guiada(ctx, cena) {
       if (parte === 'abertura') void salvar();
     } else if (!completo) ctx.avisar('O áudio do exemplo não tocou. Você pode ler a frase.');
   }
-
   async function guardar(fala, controle) {
     if (controle.getAttribute('aria-disabled') === 'true') return;
     controle.setAttribute('aria-disabled', 'true');
@@ -202,7 +196,6 @@ export function guiada(ctx, cena) {
     });
     cartao.append(escolha, acertou, gabarito, prosseguir);
   }
-
   function pararVoz() {
     vez = null;
     observador.disconnect();
@@ -265,8 +258,7 @@ export function guiada(ctx, cena) {
   function prepararResposta(etapa) {
     resposta = criar('section', '', 'guiada-turno papel');
     const titulo = criar('h2', 'Sua vez');
-    nota = status();
-    nota.textContent = estado.feedback?.feedback ?? '';
+    nota = status('', estado.feedback?.feedback);
     voz = criar('div');
     const campoRotulado = criar('label', 'Sua resposta em inglês');
     campo = Object.assign(ingles('textarea', ''), { rows: 3, maxLength: 600 });
@@ -293,7 +285,6 @@ export function guiada(ctx, cena) {
     const { etapa } = estado, fala = cena[etapa];
     escolha = podeInteragir = null;
     const turno = criar('div', '', 'dupla guiada-cena');
-    const arte = criar('div', '', `cena ${cena.arte}`);
     const cartao = criar('section', '', 'papel');
     cartao.append(criar('p', cena.titulo, 'guiada-titulo'));
     const titulo = { abertura: cena.escuta.pergunta, virada: 'Mudança de planos', confirmacao: 'Confirme o combinado' };
@@ -312,10 +303,18 @@ export function guiada(ctx, cena) {
     erroAudio = status('erro');
     cartao.append(criar('p', `${cena.papel}. ${cena.objetivo}`), ritmo, acoes(...ferramentas), texto, traducao, erroAudio);
     if (etapa === 'abertura') prepararEscuta(cartao);
-    cartao.append(botao('Pausar', async () => {
-      if (await salvar() && !vida.signal.aborted) ctx.ir('inicio');
-    }));
-    turno.append(arte, cartao);
+    cartao.append(botao('Pausar', async controle => {
+      if (!confirmarSaida()) return;
+      ocultar();
+      campo.value = '';
+      resposta.inert = pausando = true;
+      controle.setAttribute('aria-disabled', 'true');
+      const salvo = await salvar();
+      resposta.inert = pausando = false;
+      controle.setAttribute('aria-disabled', 'false');
+      if (salvo && !vida.signal.aborted) ctx.ir('inicio');
+    }, 'simples guiada-pausar'));
+    turno.append(criar('div', '', `cena ${cena.arte}`), cartao);
     prepararResposta(etapa);
     painel.replaceChildren(turno, resposta, aviso);
     atualizarEscuta();
@@ -329,7 +328,7 @@ export function guiada(ctx, cena) {
   function mostrarResultado() {
     const resultado = estado.resultado;
     const cartao = criar('section', '', 'papel guiada-turno');
-    const resumo = ctx.resumir(ctx.confirmados, cenas, cena.habilidade);
+    const resumo = ctx.resumir(ctx.confirmados, cenas, cena.habilidade, Math.max(Date.now(), resultado.quando));
     cartao.append(criar('h1', resultado.resolveu ? cena.desfecho : 'Fim da conversa'));
     for (const [titulo, dia, mensagem] of [
       ['Escuta', resumo.escuta, notasEscuta[resultado.escuta]],
@@ -338,7 +337,7 @@ export function guiada(ctx, cena) {
     ]) cartao.append(criar('h2', titulo), criar('p', mensagem),
       criar('p', dia === null ? 'Sem revisão agendada.' : `Rever em ${data.format(dia)}.`));
     if (resultado.estrategia) cartao.append(criar('p', 'Você pediu esclarecimento ou conferiu uma informação.'));
-    cartao.append(criar('p', resumo.orientacao));
+    cartao.append(criar('p', resumo.orientacao.replace(/^(Você praticou em voz alta|A conversa ficou sem confirmação)\. /, '')));
     exemplo(cartao);
     cartao.append(acoes(botao('Voltar ao meu plano', () => ctx.ir('inicio'), 'principal'),
       botao('Minhas frases', () => ctx.ir('frases'))));
@@ -359,9 +358,9 @@ export function guiada(ctx, cena) {
     painel.replaceChildren();
     painel.remove();
   }
-
-  ctx.aoSair(() => !(campo?.value.trim() || gravador?.pendente()) ||
-    doc.defaultView.confirm('O rascunho e a gravação desta resposta serão descartados. Quer sair?'));
+  const confirmarSaida = () => !(campo?.value.trim() || gravador?.pendente()) ||
+    doc.defaultView.confirm('O rascunho e a gravação desta resposta serão descartados. Quer sair?');
+  ctx.aoSair(confirmarSaida);
   ctx.aoConfirmarDados?.(conferir);
   signal.addEventListener('abort', desmontar, { signal: vida.signal });
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });

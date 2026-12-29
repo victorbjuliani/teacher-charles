@@ -1,5 +1,5 @@
 .charles-app .guiada { width: min(100%, 76rem); margin: 0 auto 2rem; }
-.guiada :is(h1, h2, p, .acoes, details) { margin-block: .55em; }
+.guiada :is(h1, h2, p, .acoes, details, .guiada-pausar) { margin-block: .55em; }
 .guiada .guiada-titulo { color: var(--rust, #923616); font-weight: 800; }
 .guiada h1 { font-size: clamp(1.5em, 1.23em + 1.4vw, 2.4em); }
 .guiada .guiada-turno { margin: 1rem auto; width: min(100% - 2rem, 42rem); }
@@ -15,7 +15,8 @@
   border-radius: .75rem;
   font: inherit;
 }
-.guiada:has(.voz-parar) .guiada-cena { display: none; }
+.guiada:has(.voz-parar) .guiada-cena > .cena,
+.guiada:has(.voz-parar) .guiada-cena > .papel > :not(.guiada-titulo, h1, .guiada-pausar) { display: none; }
 @container charles (min-width: 48rem) {
   .guiada .guiada-cena { padding: 1rem; }
   .guiada-cena > .cena {

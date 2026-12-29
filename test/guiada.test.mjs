@@ -14,7 +14,7 @@ class No {
     this.texto = texto;
     this.className = '';
     this.value = '';
-    this.hidden = this.inert = false;
+    this.hidden = this.inert = this.open = false;
   }
 
   set textContent(texto) { this.mutacoesTexto.push(texto); this.texto = texto; this.replaceChildren(); }
@@ -59,7 +59,10 @@ class No {
   click() {
     assert.ok(this.visivel, `Controle fora da tela: ${this.textContent}`);
     this.focus();
-    return this.onclick?.(new Event('click', { cancelable: true }));
+    const evento = new Event('click', { cancelable: true });
+    const retorno = this.onclick?.(evento);
+    if (this.tagName === 'summary' && !evento.defaultPrevented) this.parent.open = !this.parent.open;
+    return retorno;
   }
 }
 
@@ -80,6 +83,7 @@ const frases = {
   virada: 'Near the front works for me.',
   confirmacao: "I'll take the aisle seat near the front."
 };
+const catalogoComReserva = [cena, { ...cena, id: 'hotel', tipo: 'reserva' }];
 
 function avaliar(cena, etapa, texto) {
   if (texto === frases[etapa] || texto === cena.exemplo.en) {
@@ -93,7 +97,8 @@ function avaliar(cena, etapa, texto) {
   };
 }
 
-function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, signal, decidir, comCatalogo = true } = {}) {
+function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, catalogo = [cenaAtual], signal,
+  decidir, comCatalogo = true } = {}) {
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
   const observadores = new Set();
@@ -116,7 +121,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, sig
   let confirmados = dados, politicaSair, quandoConfirmar, expirou = 0, parado = 0;
 
   const ctx = {
-    raiz, conta: 'conta-sintetica', cenas: comCatalogo ? [cenaAtual] : undefined, signal: signal ?? controle.signal, registrar,
+    raiz, conta: 'conta-sintetica', cenas: comCatalogo ? catalogo : undefined, signal: signal ?? controle.signal, registrar,
     get dados() { return dados; },
     get confirmados() { return confirmados; },
     avaliar(...args) { avaliacoes.push(args); return avaliar(...args); },
@@ -221,8 +226,13 @@ async function virar(tela, responder = (etapa => tela.texto(frases[etapa]))) {
   await tela.tocar('Ouvir');
 }
 
-test('aeroporto por escrita, três turnos e calendários calculados do resultado confirmado', async () => {
-  const tela = fixture();
+test('aeroporto por escrita, três turnos e calendários calculados do resultado confirmado', async t => {
+  let agora = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => agora);
+  const tela = fixture({ salvar(novos) {
+    if (novos.progresso) agora += 60_000;
+    return true;
+  } });
   assert.equal(tela.marcado.textContent, cena.escuta.pergunta);
   assert.equal(tela.no('h1').tabIndex, -1);
   assert.equal(tela.audios.length, 0);
@@ -259,8 +269,10 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.equal(resultado.modo, 'escrita');
   assert.deepEqual(tela.ctx.confirmados.pendentes, {});
   assert.equal(tela.agendas.length, 1);
-  assert.deepEqual(tela.agendas[0], [tela.ctx.confirmados, [cena], cena.habilidade]);
+  assert.deepEqual(tela.agendas[0], [tela.ctx.confirmados, [cena], cena.habilidade, agora]);
+  assert.ok(agora > resultado.quando);
   assert.match(tela.visivel, /confirmou o combinado por escrito/);
+  assert.match(tela.visivel, /Falta experimentar em outra situação\. Continue praticando em uma conversa conhecida\./);
   const calendario = resumir(tela.ctx.confirmados, [cena], cena.habilidade);
   const formato = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
   for (const dia of [calendario.escuta, calendario.interacao]) assert.ok(tela.visivel.includes(formato.format(dia)));
@@ -306,6 +318,22 @@ test('trocar o ritmo cancela o som anterior sem aceitar a conclusão antiga', as
   assert.ok(tela.no('button', 'Janela no fundo'));
 });
 
+test('ao parar a repetição, voltam as alternativas da escuta completa anterior', async () => {
+  const tela = fixture();
+  await tela.tocar();
+  const correta = tela.no('button', 'Janela no fundo');
+  const repeticao = tela.clique('Ouvir novamente');
+  assert.equal(tela.no('button', 'Janela no fundo'), undefined);
+  tela.clique('Parar');
+  assert.equal(tela.no('button', 'Janela no fundo'), correta);
+  const antes = tela.escritas.length;
+  tela.audios.at(-1).resolve(true);
+  await repeticao;
+  assert.equal(tela.escritas.length, antes);
+  correta.click();
+  assert.equal(tela.ctx.dados.pendentes.terminal.escuta, 'repetida');
+});
+
 test('falha, leitura, erro e nova escuta preservam a chance de responder', async () => {
   const tela = fixture();
   const falha = tela.clique('Ouvir o Charles');
@@ -332,12 +360,27 @@ test('falha, leitura, erro e nova escuta preservam a chance de responder', async
 test('gabarito fecha a marcação e permite prosseguir sem acerto', async () => {
   const tela = fixture();
   await tela.tocar();
+  assert.equal(tela.no('p', 'Janela no fundo'), undefined);
   tela.clique('Ver a resposta e seguir');
+  assert.ok(tela.no('p', 'Janela no fundo'));
   assert.equal(tela.marcado.textContent, 'Sua vez');
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
   assert.equal(tela.ctx.dados.pendentes.terminal.escuta, 'praticar');
   await tela.tocar('Ouvir novamente');
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
+});
+
+test('seguir pelo gabarito sem tocar áudio não atribui prática de escuta', async () => {
+  const tela = fixture();
+  tela.clique('Ver a resposta e seguir');
+  tela.clique('Continuar sem avaliação');
+  for (const etapa of ['virada', 'confirmacao']) {
+    tela.clique('Ver texto');
+    await tela.texto(frases[etapa]);
+  }
+  assert.equal(tela.audios.length, 0);
+  assert.ok(tela.no('p', 'A escuta ficou sem acerto confirmado.'));
+  assert.doesNotMatch(tela.visivel, /praticou a escuta|Você entendeu/);
 });
 
 test('pedido de repetição, alternativa e paráfrase não reconhecida ficam na etapa e permitem praticar', async () => {
@@ -417,7 +460,7 @@ test('modelo a pedido marca apoio e cópia; editar uma única transcrição muda
 });
 
 test('ensaio local não usa avaliar e encerramento mantém o combinado em aberto', async () => {
-  const tela = fixture();
+  const tela = fixture({ catalogo: catalogoComReserva });
   await abrir(tela);
   tela.clique('Gravar minha resposta');
   await setImmediate();
@@ -429,7 +472,37 @@ test('ensaio local não usa avaliar e encerramento mantém o combinado em aberto
   assert.equal(tela.avaliacoes.length, 0);
   assert.equal(tela.ctx.confirmados.progresso[0].modo, 'ensaio');
   assert.equal(tela.ctx.confirmados.progresso[0].resolveu, false);
-  assert.match(tela.visivel, /Você praticou em voz alta/);
+  assert.equal(tela.visivel.match(/Você praticou em voz alta/g)?.length, 1);
+  assert.match(tela.visivel, /Tente confirmar uma resposta em outra conversa/);
+});
+
+test('continuar por escrito sem avaliação preserva as datas e a dica sem afirmar ensaio em voz', async () => {
+  const tela = fixture({ catalogo: catalogoComReserva });
+  await virar(tela, async etapa => {
+    if (etapa !== 'abertura') return tela.texto(frases[etapa]);
+    await tela.texto('A seat, please.');
+    tela.clique('Continuar sem avaliação');
+  });
+  await tela.texto(frases.confirmacao);
+  assert.equal(tela.ctx.confirmados.progresso[0].resolveu, false);
+  assert.doesNotMatch(tela.visivel, /praticou em voz alta/);
+  assert.match(tela.visivel, /O combinado ficou sem confirmação/);
+  assert.match(tela.visivel, /Tente confirmar uma resposta em outra conversa/);
+  const calendario = resumir(tela.ctx.confirmados, catalogoComReserva, cena.habilidade);
+  const formato = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
+  for (const dia of [calendario.escuta, calendario.interacao]) assert.ok(tela.no('p', `Rever em ${formato.format(dia)}.`));
+});
+
+test('exibe a confirmação em aberto uma vez e mantém o próximo passo do resumo atualizado', async () => {
+  const tela = fixture({ catalogo: catalogoComReserva });
+  const resumoOriginal = tela.ctx.resumir;
+  tela.ctx.resumir = (...args) => ({ ...resumoOriginal(...args),
+    orientacao: 'A conversa ficou sem confirmação. Tente confirmar uma resposta em outra conversa.' });
+  await abrir(tela);
+  tela.clique('Encerrar conversa');
+  await setImmediate();
+  assert.equal(tela.visivel.match(/ficou sem confirmação\./g)?.length, 1);
+  assert.ok(tela.no('p', 'Tente confirmar uma resposta em outra conversa.'));
 });
 
 test('pausa confirma o ponto, retoma em outra visita e isola a versão da cena', async () => {
@@ -452,6 +525,55 @@ test('pausa confirma o ponto, retoma em outra visita e isola a versão da cena',
   const comAcerto = fixture({ dados: { pendentes: { terminal: { ...pendentes.terminal, etapa: 'abertura' } } } });
   assert.equal(comAcerto.marcado.textContent, 'Sua vez');
   assert.equal(comAcerto.no('button', 'Janela no fundo'), undefined);
+});
+
+test('cancelar a pausa preserva a gravação e confirmar encerra antes de salvar uma única vez', async () => {
+  let aceita = false, rede;
+  const tela = fixture({ decidir: () => aceita, salvar: () => rede?.promise ?? true });
+  await abrir(tela);
+  tela.clique('Escrever');
+  const campo = tela.no('textarea');
+  campo.value = 'Aisle, please.';
+  tela.clique('Gravar minha resposta');
+  await setImmediate();
+  const gravacao = tela.vozes[0];
+  const antes = tela.escritas.length;
+  const pausar = tela.no('button', 'Pausar');
+  pausar.click();
+  assert.equal(tela.marcado, pausar);
+  assert.equal(gravacao.aberta, true);
+  assert.equal(gravacao.desmontada, false);
+  assert.equal(campo.value, 'Aisle, please.');
+  assert.equal(tela.escritas.length, antes);
+  assert.deepEqual(tela.rotas, []);
+
+  aceita = true;
+  rede = Promise.withResolvers();
+  const pausa = pausar.click();
+  assert.equal(gravacao.aberta, false);
+  assert.equal(gravacao.desmontada, true);
+  assert.equal(pausar.getAttribute('aria-disabled'), 'true');
+  assert.equal(tela.no('button', 'Gravar minha resposta'), undefined);
+  pausar.click();
+  assert.equal(tela.escritas.length, antes + 1);
+  assert.equal(tela.confirmacoes.length, 2);
+  assert.deepEqual(tela.rotas, []);
+  assert.equal(campo.value, '');
+  assert.doesNotMatch(JSON.stringify(tela.escritas.at(-1)), /Aisle, please/);
+
+  rede.resolve(false);
+  await pausa;
+  assert.equal(pausar.getAttribute('aria-disabled'), 'false');
+  assert.ok(tela.no('button', 'Gravar minha resposta'));
+  assert.match(tela.visivel, /Ainda não foi salvo/);
+  assert.deepEqual(tela.rotas, []);
+  rede = Promise.withResolvers();
+  const novaPausa = pausar.click();
+  assert.equal(tela.escritas.length, antes + 2);
+  rede.resolve(true);
+  await novaPausa;
+  assert.deepEqual(tela.rotas, [['inicio']]);
+  assert.equal(tela.confirmacoes.length, 2);
 });
 
 test('a voz oculta os controles de escrita, preserva seu rascunho e protege a saída', async () => {
@@ -548,6 +670,7 @@ test('não toca a fala por cima da gravação nem sai sem consentimento', async 
   const tela = fixture({ decidir: () => false });
   await abrir(tela);
   tela.clique('Gravar minha resposta');
+  await tela.clique('Pausar');
   tela.ctx.ir('inicio');
   assert.deepEqual(tela.rotas, []);
   tela.clique('Ouvir novamente');
@@ -659,6 +782,34 @@ test('ler e fechar não registra nova ajuda nem deixa outra marcação após o a
   assert.equal(tela.ctx.dados.pendentes.terminal.escuta, 'texto');
 });
 
+test('Ver texto e Traduzir informam o estado inicial, expandido e recolhido', () => {
+  const tela = fixture();
+  for (const [rotulo, fala] of [['Ver texto', cena.abertura.en], ['Traduzir', cena.abertura.pt]]) {
+    const controle = tela.no('button', rotulo);
+    assert.equal(controle.getAttribute('aria-expanded'), 'false');
+    assert.equal(tela.no('p', fala), undefined);
+    controle.click();
+    assert.equal(controle.getAttribute('aria-expanded'), 'true');
+    assert.ok(tela.no('p', fala));
+    controle.click();
+    assert.equal(controle.getAttribute('aria-expanded'), 'false');
+    assert.equal(tela.no('p', fala), undefined);
+  }
+});
+
+test('cada ativação de summary abre ou recolhe o apoio uma vez', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  for (const rotulo of ['Ver pista', 'Ver exemplo de resposta']) {
+    const controle = tela.no('summary', rotulo);
+    assert.equal(controle.parent.open, false);
+    controle.click();
+    assert.equal(controle.parent.open, true);
+    controle.click();
+    assert.equal(controle.parent.open, false);
+  }
+});
+
 test('duas falas do exemplo usam o controle existente e fechar o apoio interrompe o som', async () => {
   const tela = fixture();
   await abrir(tela);
@@ -754,6 +905,13 @@ test('a chave de resultado não colide com outra tentativa na mesma data', async
   assert.deepEqual(tela.ctx.confirmados.progresso.map(item => [item.quando, item.resolveu]), [
     [quando, false], [quando + 1, true]
   ]);
+  const formato = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
+  const revisoes = [...tela.raiz.nos()].filter(no => no.tagName === 'p' && no.visivel && no.textContent.startsWith('Rever em '));
+  assert.deepEqual(revisoes.map(no => no.textContent), [3, 1].map(intervalo => {
+    const dia = new Date(quando + 1);
+    dia.setDate(dia.getDate() + intervalo);
+    return `Rever em ${formato.format(dia)}.`;
+  }));
 });
 
 test('não mostra calendário novo após falha técnica sem dado de escuta ou interação', async () => {
