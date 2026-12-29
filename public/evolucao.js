@@ -30,9 +30,16 @@ function vistaNoHistorico(progresso, cena, porId) {
     familia(porId.get(item.id), item.id) === familia(cena));
 }
 
+function pendenciaDaVersao(pendencia, versao) {
+  if (pendencia == null) return false;
+  const { versao: versaoSalva = 1 } = pendencia;
+  return versaoSalva === versao;
+}
+
 function novaSituacao(dados, cena, porId) {
-  return !Object.keys(dados?.pendentes ?? {}).some(id => familia(porId.get(id), id) === familia(cena)) &&
-    !vistaNoHistorico(dados?.progresso ?? [], cena, porId);
+  return !Object.entries(dados?.pendentes ?? {}).some(([id, pendencia]) =>
+    pendenciaDaVersao(pendencia, cena.versao) && familia(porId.get(id), id) === familia(cena)
+  ) && !vistaNoHistorico(dados?.progresso ?? [], cena, porId);
 }
 
 export function inedita(dados, cena, cenas = [cena]) {
@@ -142,7 +149,8 @@ function recomendarRevisao(grupo, hoje) {
 export function recomendar(dados, cenas, agora = Date.now()) {
   const pendentes = dados?.pendentes ?? {};
   const retomar = cenas.filter(cena => Object.hasOwn(pendentes, cena.id) &&
-    Object.hasOwn(retomadas, pendentes[cena.id]?.etapa) && dataValida(pendentes[cena.id].quando)
+    pendenciaDaVersao(pendentes[cena.id], cena.versao) &&
+    Object.hasOwn(retomadas, pendentes[cena.id].etapa) && dataValida(pendentes[cena.id].quando)
   ).sort((a, b) => pendentes[b.id].quando - pendentes[a.id].quando)[0];
   if (retomar) return { cena: retomar, motivo: retomadas[pendentes[retomar.id].etapa], retomar: true };
   if (!cenas.length) return { cena: null, motivo: 'Nenhuma conversa está disponível agora.', retomar: false };
@@ -198,7 +206,9 @@ export function registrar(dados, cena, evidencia, cenas = [cena]) {
   }
 
   const pendentes = { ...dados?.pendentes };
-  const pendencia = Object.hasOwn(pendentes, id) && (pendentes[id].quando ?? 0) <= quando ? pendentes[id] : null;
+  const ponto = pendentes[id];
+  const pendencia = Object.hasOwn(pendentes, id) && pendenciaDaVersao(ponto, versao) &&
+    (ponto.quando ?? 0) <= quando ? ponto : null;
   const porId = indiceDeCenas(cenas);
   const jaVista = vistaNoHistorico(progresso, cena, porId);
   const registro = {

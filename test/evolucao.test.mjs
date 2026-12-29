@@ -182,6 +182,83 @@ test('a novidade é capturada antes de abrir e a retomada preserva o valor salvo
   assert.equal(salvar({}, transferencia, 4, { inedita: false }).progresso[0].inedita, false);
 });
 
+test('uma pendência indica exposição pela família e pela versão', () => {
+  const variante = cena('variante', 'transferencia', 'combinar', { familia: transferencia.id });
+  const varianteV2 = { ...variante, versao: 2 };
+  const cenas = [transferencia, variante, reserva];
+
+  for (const campos of [{}, { versao: 1 }]) {
+    const dados = { pendentes: { transferencia: { etapa: 'abertura', quando: dia(1), ...campos } } };
+    assert.equal(inedita(dados, variante, cenas), false);
+    assert.equal(inedita(dados, varianteV2, cenas), true);
+    assert.equal(inedita(dados, reserva, cenas), true);
+  }
+  const v2 = { pendentes: { transferencia: { etapa: 'abertura', quando: dia(1), versao: 2 } } };
+  assert.equal(inedita(v2, variante, cenas), true);
+  assert.equal(inedita(v2, varianteV2, cenas), false);
+});
+
+test('uma pendência v1 só oferece retomada no catálogo v1', () => {
+  const transferenciaV2 = { ...transferencia, versao: 2 };
+  const partida = salvar({}, base, 1);
+  for (const campos of [{}, { versao: 1 }]) {
+    const ponto = { etapa: 'confirmacao', quando: dia(3), inedita: true, ...campos };
+    const dados = { ...partida, pendentes: { transferencia: ponto } };
+
+    const retomada = recomendar(dados, [base, transferencia, reserva], dia(4));
+    assert.equal(retomada.cena, transferencia);
+    assert.equal(retomada.retomar, true);
+    assert.match(retomada.motivo, /confirmação/);
+
+    const revisao = recomendar(dados, [base, transferenciaV2, reserva], dia(4));
+    assert.equal(revisao.retomar, false);
+    assert.equal(revisao.cena, transferenciaV2);
+    assert.match(revisao.motivo, /outra situação/);
+  }
+});
+
+test('uma pendência de outra versão é preservada e não comprova autonomia', () => {
+  const transferenciaV2 = { ...transferencia, versao: 2 };
+  const partida = salvar({}, base, 1);
+
+  for (const [cenaAtual, campos] of [
+    [transferenciaV2, {}], [transferenciaV2, { versao: 1 }], [transferencia, { versao: 2 }]
+  ]) {
+    const ponto = Object.freeze({ etapa: 'confirmacao', quando: dia(3), inedita: true, ...campos });
+    const pendentes = Object.freeze({ transferencia: ponto });
+    const dados = Object.freeze({ ...partida, pendentes });
+    const cenas = [base, cenaAtual, reserva];
+    const tentativa = evidencia(dia(4, 12), { inedita: false });
+
+    const resultado = registrar(dados, cenaAtual, tentativa, cenas);
+    assert.deepEqual(resultado.progresso.at(-1), { ...tentativa, id: cenaAtual.id, versao: cenaAtual.versao });
+    assert.equal(resultado.pendentes.transferencia, ponto);
+    assert.equal(dados.pendentes, pendentes);
+    assert.equal(resumo(resultado, 4, cenas).autonomia, false);
+  }
+});
+
+test('uma pendência v2 preserva a novidade e é concluída na v2', () => {
+  const transferenciaV2 = { ...transferencia, versao: 2 };
+  const dados = { pendentes: { transferencia: {
+    etapa: 'confirmacao', quando: dia(4), inedita: true, versao: 2
+  } } };
+
+  const retomada = recomendar(dados, [transferenciaV2], dia(4));
+  assert.equal(retomada.retomar, true);
+  assert.match(retomada.motivo, /confirmação/);
+  const resultado = salvar(dados, transferenciaV2, 4, { inedita: false });
+  assert.equal(resultado.progresso[0].inedita, true);
+  assert.equal(Object.hasOwn(resultado.pendentes, transferencia.id), false);
+});
+
+test('uma pendência vazia não indica exposição nem impede o registro', () => {
+  const dados = { pendentes: { base: null } };
+  assert.doesNotThrow(() => assert.equal(inedita(dados, base), true));
+  assert.equal(recomendar(dados, [base], dia(1)).retomar, false);
+  assert.doesNotThrow(() => assert.equal(salvar(dados, base, 1).progresso[0].inedita, true));
+});
+
 test('escolhe a revisão vencida mais antiga antes de considerar o interesse', () => {
   let dados = salvar({}, compras, 1);
   dados = salvar(dados, base, 2, { escuta: 'repetida' });
