@@ -175,3 +175,154 @@ test('a cortesia junto da instrução ou da consequência mantém o vínculo', (
   const obtido = resumir([charles(anterior), aluna('Thank you for your help!'), charles(seguinte)]);
   assert.ok(obtido.includes('Charles: “' + anterior + '”\nCharles: “' + seguinte + '”'), obtido);
 });
+
+test('perguntas coordenadas fora da citação podem trazer um assunto independente', () => {
+  for (const [inicio, neutro, reserva, ligacao, pergunta, habilidadeEsperada] of [
+    ['How do I say ', 'good morning', 'I have a hotel reservation', ' and ', 'where is the train station', 'transporte'],
+    ['Como digo ', 'bom dia', 'tenho uma reserva no hotel', ', e ', 'onde ficam as lojas', 'comprar'],
+    ['How can I say ', 'bom dia', 'tenho uma reserva no hotel', ' e ', 'onde sai o ônibus', 'transporte'],
+    ['Como traduzo ', 'good morning', 'I have a hotel reservation', ', and ', 'which shop sells maps', 'comprar']
+  ]) {
+    for (const [abre, fecha] of [['“', '”'], ['"', '"']]) {
+      for (const [alvo, esperado] of [[neutro, habilidadeEsperada], [reserva, undefined]]) {
+        for (const fim of ['?', '']) {
+          const traducao = inicio + abre + alvo + fecha;
+          for (const texto of [traducao + ligacao + pergunta + fim, pergunta + ligacao + traducao + fim]) {
+            assert.equal(habilidade(texto), esperado, texto);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('as conjunções citadas e as referências ao local de uso não criam um pedido externo', () => {
+  for (const [texto, esperado] of [
+    ['How do I say “good morning and where is the train station?” at the hotel?', 'transporte'],
+    ['How do I say “good morning and where are you from?” at the train station?', undefined],
+    ['How do I say “good morning” before I leave and when I board the train?', undefined],
+    ['How do I say “good morning” before I leave and how I should board the train?', undefined],
+    ['Como digo “bom dia” e “onde fica a estação de trem?” no hotel?', 'transporte'],
+    ['Como digo “bom dia”, “boa tarde”, e “onde fica a estação de trem?” no hotel?', 'transporte'],
+    ['How do I say “I have a hotel reservation” and "where is the train station?"', undefined],
+    ['How do I say “good morning”,and at the mall, where can I shop', 'comprar'],
+    ['At the mall, where can I shop and how do I say “good morning”', 'comprar'],
+    ['How do I say “good morning”? E onde fica o aeroporto', 'transporte'],
+    ['Como digo “bom dia” ou onde fica a estação de trem?', 'transporte'],
+    ['Como digo “bom dia” e do not want to practice shopping.', undefined],
+    ['Como digo “tenho uma reserva e gostaria de deixar a chave” no aeroporto?', 'reservas'],
+    ['How do I say “I have a hotel reservation” at the train station and in the airport?', 'reservas'],
+    ['Como digo “bom dia” e “boa tarde” no trem?', undefined],
+    ['How do I say “good morning”, and I do not want to practice shopping.', undefined],
+    ['Como digo “bom dia” e onde posso comprar um bilhete de trem?', undefined],
+    ['Where is the train station and how do I say “good morning” and “good night”?', 'transporte'],
+    ['Como digo “bom dia” e how do I say “boa tarde” and where can I shop?', 'comprar']
+  ]) assert.equal(habilidade(texto), esperado, texto);
+});
+
+test('a reformulação mantém a expressão citada mesmo quando menciona outro lugar', () => {
+  for (const [inicio, neutro, reserva, reformulacao] of [
+    ['How do I say ', 'good morning', 'I have a hotel reservation', 'At the airport, how do I say it politely'],
+    ['Como digo ', 'bom dia', 'tenho uma reserva no hotel', 'No aeroporto, como se diz isso com educação'],
+    ['Como traduzo ', 'good morning', 'I have a hotel reservation', 'At the station, how can I say that more naturally'],
+    ['How can I say ', 'bom dia', 'tenho uma reserva no hotel', 'Como posso dizer essa frase na estação'],
+    ['Can you say ', 'good morning', 'I have a hotel reservation', 'At the airport, how should I say that phrase'],
+    ['Como se fala ', 'bom dia', 'tenho uma reserva no hotel', 'Como eu digo aquilo perto das lojas']
+  ]) {
+    for (const [alvo, esperado] of [[neutro, undefined], [reserva, 'reservas']]) {
+      for (const separador of ['? ', '; ', ' and ']) {
+        for (const fim of ['?', '.']) {
+          const texto = inicio + '“' + alvo + '”' + separador + reformulacao + fim;
+          assert.equal(habilidade(texto), esperado, texto);
+        }
+      }
+    }
+  }
+});
+
+test('outra tradução e perguntas novas continuam disponíveis depois da reformulação', () => {
+  for (const [texto, esperado] of [
+    ['How do I say “good morning”? At the airport, how do I say it politely? Where can I shop?', 'comprar'],
+    ['Como digo “bom dia” e como digo isso no aeroporto, e onde ficam as lojas?', 'comprar'],
+    ['Como traduzo “boa tarde”? Como se diz isso no hotel? How do I say “where is the bus stop”?', 'transporte'],
+    ['How do I say “good morning”? How do I say that the train is late?', 'transporte'],
+    ['How do I say “good morning”? How do I say it is raining at the airport?', 'transporte'],
+    ['Como digo “boa tarde”? Como digo que o ônibus atrasou?', 'transporte'],
+    ['Where is the train station?', 'transporte'],
+    ['At the airport, how do I say it politely?', 'transporte'],
+    ['Não quero praticar compras. Do aeroporto eu fui a pé.', undefined],
+    ['Não quero saber como digo “tenho uma reserva no hotel”. No aeroporto, como digo isso?', 'transporte'],
+    ['Não quero saber como digo “tenho uma reserva no hotel” e onde fica o metrô?', 'transporte'],
+    ['At the airport, how do I say it politely? How do I say “good morning”?', 'transporte']
+  ]) assert.equal(habilidade(texto), esperado, texto);
+});
+
+const obrigacoesRelatadas = [
+  [acordo, acao, 'Thanks for telling me why I cannot leave the passport at home.', perda, 185],
+  ['Confirmo domingo.', 'Traga o passaporte.',
+    'Obrigada pela explicação de por que não posso deixar o passaporte em casa.',
+    'Caso contrário, liberaremos o quarto.', 171],
+  [acordo, 'Please show your receipt.', 'Thank you for explaining why I can’t forget the receipt.',
+    'Otherwise we will charge the full price.', 180],
+  ['Confirmo domingo.', 'Mostre a identificação.',
+    'Obrigada por me explicar why I cannot leave the ID behind.', 'Caso contrário, perderá a vaga.', 180],
+  [acordo, 'Send the deposit.', 'Thanks for explaining why não posso pular o depósito.', perda, 180],
+  [acordo, 'Show your key.', 'Thanks for letting me know why I cannot leave my key in the locker.', perda, 180],
+  ['Confirmo domingo.', 'Traga a chave.', 'Obrigada por esclarecer por que não posso omitir a chave.', perda, 180]
+];
+
+const contextoComTamanho = tamanho => contexto.padEnd(tamanho, 'x');
+
+test('uma explicação relatada pode reforçar a exigência sem atribuir uma recusa à aluna', () => {
+  for (const [cedo, primeiro, resposta, depois, tamanho] of obrigacoesRelatadas) {
+    const base = contextoComTamanho(tamanho);
+    const falas = [charles(cedo + ' ' + primeiro), aluna(resposta), charles(depois)];
+    const obtido = resumir(falas, base);
+    assert.ok(obtido.includes(base), obtido);
+    assert.ok(obtido.includes('Charles: “' + cedo + ' ' + primeiro + '”\nCharles: “' + depois + '”'), obtido);
+    assert.ok(!obtido.includes('Confira as mudanças.'), obtido);
+    assert.ok(obtido.includes('Agora: “' + atual + '”'), obtido);
+    assert.ok(obtido.length <= 400, obtido);
+  }
+});
+
+test('a consequência e o requisito reforçado só entram juntos, inclusive no limite', () => {
+  for (const [cedo, primeiro, resposta, depois] of obrigacoesRelatadas) {
+    const falas = [charles(cedo + ' ' + primeiro), aluna(resposta), charles(depois)];
+    for (let tamanho = 145; tamanho <= 365; tamanho += 5) {
+      const obtido = resumir(falas, contextoComTamanho(tamanho));
+      assert.ok(obtido.length <= 400, obtido);
+      assert.ok(obtido.includes('Agora: “' + atual + '”'), obtido);
+      assert.equal(obtido.includes(primeiro), obtido.includes(depois), obtido);
+      assert.ok(!obtido.includes(cedo) || obtido.includes(primeiro), obtido);
+      assert.ok(obtido.includes(primeiro) || obtido.includes('Confira as mudanças.'), obtido);
+    }
+  }
+});
+
+test('uma recusa continua valendo quando a aluna declara que não pode cumprir a exigência', () => {
+  for (const [primeiro, recusa] of [
+    [acao, 'Thanks for checking because I cannot bring my passport.'],
+    [acao, 'Thanks for explaining why I cannot bring my passport.'],
+    [acao, 'Thanks for checking because I cannot leave the passport at home.'],
+    [acao, 'Thanks for explaining why I cannot leave the passport at home, but I cannot bring it.'],
+    [acao, 'Thanks for explaining why I cannot leave the passport at home because I cannot find it.'],
+    [acao, 'Thanks for explaining why I cannot leave at five.'],
+    [acao, 'Thanks for explaining why I cannot leave the passport at home. I meant Monday.'],
+    ['Leve sua identificação.', 'Obrigada pela explicação de por que não posso levar minha identificação.'],
+    ['Leve sua identificação.', 'Obrigada pela explicação de por que não posso deixar a identificação em casa e eu não consigo levá-la.']
+  ]) {
+    const obtido = resumir([charles(primeiro), aluna(recusa), charles(perda)], contextoComTamanho(145));
+    assert.ok(obtido.includes(recusa), obtido);
+    assert.ok(!obtido.includes('Charles: “' + primeiro + '”'), obtido);
+    assert.ok(obtido.includes(perda), obtido);
+  }
+});
+
+test('a negativa relatada permanece quando não há exigência anterior do interlocutor', () => {
+  const relato = 'Thanks for explaining why I cannot leave my key in the locker.';
+  for (const falas of [[aluna(relato)], [charles('Show your key.'), charles(relato)]]) {
+    const obtido = resumir(falas);
+    assert.ok(obtido.includes(relato), obtido);
+  }
+});

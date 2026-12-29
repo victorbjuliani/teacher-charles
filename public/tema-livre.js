@@ -48,42 +48,43 @@ const assuntoRecusado = [
   /^(?:not(?! only\b)|nao(?! so\b)|instead of|rather than|em vez de)\b/,
   /\bnao (?:vim|estou aqui) para (?:discutir|falar (?:de|sobre)|praticar)\b/
 ];
-
+const aceitaAssunto = oracao => !assuntoRecusado.some(expressao => expressao.test(oracao));
 const limiteDeOracao = /\s*;\s*|[\s,]+(?:but|mas|porem|however)\b[\s,]*|[\s,]+(?=(?:instead of|rather than|em vez de)\b)|,\s*(?=(?:not|nao)\b)/;
 const intencaoAfirmativa = /\?$|\b(?:quero|gostaria|preciso|vamos|por favor|i (?:want|need|would like)|let['’]s|please)\b/;
-const expressaoPedida = /\b(como (?:digo|se diz|traduzo)|how (?:do (?:i|you) say|can i say|do i translate))\s+(?:“([^”]+)”|"([^"]+)")/gi;
-const marcadorDeCitacao = /\u0000(\d+)\u0000/g;
-const fimDeTrechoCitado = /(?<=[.!?])\s+/;
+const verboDeTraducao = /\b(como (?:eu )?(?:digo|se diz|traduzo|posso dizer|falo|se fala)|(?:how (?:do (?:i|you)|(?:can|should|would) i)|(?:can|could) you) (?:say|translate))\s+/;
+const citacao = /(?:“([^”]+)”|"([^"]+)")/g;
+const expressaoPedida = new RegExp(verboDeTraducao.source +
+  `(${citacao.source}(?:(?:,\\s*|\\s+)(?:(?:and|e|or|ou)\\s+)?${citacao.source})*)`, 'gi');
+const reformulaTraducao = new RegExp(verboDeTraducao.source +
+  /(?:(?:iss[oa]|aquilo|(?:ess[ae]|aquel[ae]) (?:frase|expressao|palavra))\b|(?:(?:this|that) (?:phrase|expression|word)\b|(?:it|this|that)(?=$|[.,?!]| (?:more|less|again|please|\w+ly|at|in|on|to|for|with)\b)))/.source);
 
 function normalizar(texto) {
   return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 }
 
-function dividirOracoes(texto) {
-  return frases(texto).flatMap(frase => normalizar(frase).split(limiteDeOracao).map(oracao => oracao.trim()));
-}
-
-function aceitaAssunto(oracao) {
-  return !assuntoRecusado.some(expressao => expressao.test(oracao));
+function dividirOracoes(texto, separador = limiteDeOracao) {
+  return frases(texto).flatMap(frase => normalizar(frase).split(separador).map(oracao => oracao.trim()));
 }
 
 function identificar(texto) {
   // A pontuação dentro do pedido de tradução só vale para a expressão citada.
   const citacoes = [];
-  const externo = texto.replaceAll('\0', '').replace(expressaoPedida, (_, pedido, curva, reta) => {
-    const indice = citacoes.push(curva ?? reta) - 1;
-    return `${pedido} \0${indice}\0`;
-  });
-  const oracoes = dividirOracoes(externo);
+  const externo = texto.replaceAll('\0', '').replace(expressaoPedida, (_, pedido, trecho) => pedido +
+    trecho.replace(citacao, (_, curva, reta) => `\0${citacoes.push(curva ?? reta) - 1}\0`));
+  const oracoes = dividirOracoes(externo, citacoes.length ? limiteDePedido : limiteDeOracao);
   const afirmativas = oracoes.filter(aceitaAssunto);
-  const aceitaMencaoAvulsa = afirmativas.length === oracoes.length && citacoes.length === 0;
+  const aceitaMencaoAvulsa = !citacoes.length && afirmativas.length === oracoes.length;
+  let temReferencia = false;
   const pedidos = afirmativas.flatMap(oracao => {
-    const traducoes = [...oracao.matchAll(marcadorDeCitacao)];
+    const traducoes = [...oracao.matchAll(/\u0000(\d+)\u0000/g)];
     if (traducoes.length) {
-      return traducoes.flatMap(([, indice]) => citacoes[indice].split(fimDeTrechoCitado)
-        .flatMap(dividirOracoes).filter(aceitaAssunto));
+      temReferencia = true;
+      return traducoes.flatMap(([, indice]) => citacoes[indice].split(/(?<=[.!?])\s+/)
+        .flatMap(frase => dividirOracoes(frase)).filter(aceitaAssunto));
     }
-    return aceitaMencaoAvulsa || intencaoAfirmativa.test(oracao) ? [oracao] : [];
+    if (temReferencia && reformulaTraducao.test(oracao)) return [];
+    const intencao = intencaoAfirmativa.test(oracao) || (citacoes.length && perguntaNoTema.test(oracao));
+    return aceitaMencaoAvulsa || intencao ? [oracao] : [];
   });
   const menciona = expressoes => pedidos.some(pedido => expressoes.some(expressao => expressao.test(pedido)));
   const opcoes = Object.keys(assuntos).filter(id => menciona(assuntos[id]));
@@ -131,6 +132,10 @@ const pedeAcao = /^(?:(?:please[, ]+)?(?:bring|take|show|send|pay)|(?:por favor[
 const consequencia = /^(?:otherwise|caso contrario)\b/;
 const cortesia = /^(?:(?:ok(?:ay)?|certo)[, ]+)?(?:(?:thanks|thank you)(?: (?:very much|so much|a lot))?(?: for [^.!?,;:]+)?|(?:muito )?obrigad[ao](?: (?:por|pel[oa]s?) [^.!?,;:]+)?)[.!]*$/;
 const novoAssuntoAposCortesia = /\b(?:and|then|so|e|entao|agora) (?:i|we|you|let['’]s|please|eu|nos|voce|quero|preciso|gostaria|vamos|por favor)\b/;
+const obrigacaoRelatada = new RegExp(
+  /\b(?:telling me|explaining|reminding me|clarifying|letting me know|(?:me )?(?:avisar|explicar|esclarecer|lembrar)|(?:explicacao|aviso|esclarecimento)(?: de| sobre)?) (?:why|por que) /.source +
+  /(?:(?:i|we|eu|nos) )?(?:cannot|can['’]t|nao (?:posso|consigo|podemos)) /.source +
+  '(?=' + /(?:forget|skip|omit|esquecer|pular|omitir)\b|(?:leave|deixar) (?:it|them|(?:the|my|our|your|[oa]|meu|minha|seu|sua) [^.,!?;:]+) (?:behind\b|para tras\b|(?:at|in|no|na|em) [a-z])/.source + ')');
 const respostaDireta = /^(?:(?:yes|no|sim|nao)(?:[,!. ]|$)|combinado\b|sounds good\b|that works\b|works for me\b|agreed\b)/;
 const ofereceEscolha = [
   /\b(prefere|preferiria|quer|gostaria de)\b.+\bou\b.*\?$/,
@@ -147,7 +152,10 @@ const prefacio = /^(?:actually|well|sorry|please|na verdade|bom|entao|desculpe|p
 const recusaDireta = /^(?:no|nao)(?:[,.! ]|$)/;
 const perguntaIndireta = /^(?:can you tell|could you tell|do you know|you know if|voce sabe|voce pode (?:me )?dizer|queria saber)\b/;
 const comecoDePergunta = /^(?:(?:what|which|when|where|why|who|how|can|could|would|will|do|does|did|is|are|should)\b|(?:qual|quais|quando|onde|por que|quem|como|que (?:dia|horas?|horario)|voce (?:pode|consegue|vai|tem|prefere))\b)/;
-
+const perguntaNoTema = new RegExp(/^(?:(?:and|or|e|ou)\s+)?(?:(?:at|in|near|no|na|em|perto)\b[^,.?!;:]*,\s*)?/.source +
+  /(?!(?:when|where|why|how) (?:i|you|he|she|we|they|it|the|my|your|our|their)\b)/.source + comecoDePergunta.source.slice(1));
+const limiteDePedido = new RegExp(limiteDeOracao.source + '|' +
+  /(?:\s*,\s*|\s+)\b(?:and|e|or|ou)\s+/.source + '(?=' + perguntaNoTema.source.slice(1) + ')');
 const pedidoDeConfirmacao = /^(?:right|correct|(?:isn|aren|wasn|weren|don|doesn|didn|won|can|couldn|wouldn)['’]t (?:it|that|they|you|we)|certo|correto|ne|nao e(?: mesmo)?|confere|(?:(?:voce )?confirma|pode confirmar))\?$/;
 
 function eMarcacao(papel, texto) {
@@ -207,21 +215,21 @@ function separarFala(papel, partes) {
   ];
 }
 
-function apenasAgradece(texto) {
+function apenasAgradece(texto, reforco) {
   const frase = normalizar(texto);
-  return cortesia.test(frase) && !revisaAcordo(frase) &&
+  return cortesia.test(frase) && !revisaAcordo(reforco ? frase.replace(obrigacaoRelatada, '') : frase) &&
     !limiteDeOracao.test(frase) && !novoAssuntoAposCortesia.test(frase);
 }
 
 function transcrever(turnos) {
   let acaoAnterior;
   return turnos.flatMap(({ papel, partes }) => {
-    const conteudo = partes.filter(texto => !apenasAgradece(texto));
+    const reforco = acaoAnterior && papel !== acaoAnterior.papel;
+    const conteudo = partes.filter(texto => !apenasAgradece(texto, reforco));
     const ultima = conteudo.at(-1);
-    if (!ultima) return separarFala(papel, partes);
+    if (!ultima) return separarFala(papel, partes.filter(texto => apenasAgradece(texto)));
 
-    const inicio = normalizar(conteudo[0]);
-    const requisito = acaoAnterior?.papel === papel && consequencia.test(inicio) ? acaoAnterior : undefined;
+    const requisito = acaoAnterior?.papel === papel && consequencia.test(normalizar(conteudo[0])) ? acaoAnterior : undefined;
     const unidades = separarFala(papel, partes);
     if (requisito) {
       unidades[0].requisito = requisito;
