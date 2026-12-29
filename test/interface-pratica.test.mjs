@@ -44,7 +44,7 @@ const resposta = {
 };
 const pedido = 'Quero confirmar a data.';
 
-function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, avisar } = {}) {
+function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, avisar, falar } = {}) {
   const doc = new EventTarget();
   const janela = new EventTarget();
   doc.defaultView = janela;
@@ -55,6 +55,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   janela.crypto = crypto;
   janela.confirm = () => true;
   const chamadas = [], gravacoes = [], recomendacoes = [];
+  let montagens = 0, paradas = 0;
   janela.fetch = async (url, opcoes) => {
     chamadas.push({ url, ...opcoes });
     if (opcoes.method === 'POST') return post ? post() : Response.json(resposta);
@@ -64,8 +65,9 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   const ctx = {
     raiz, signal: vida.signal, conta: 'conta-sintetica', dados, confirmados, habilidades: [habilidade],
     cenas: [{ id: 'reserva', habilidade: habilidade.id }],
-    aoSair() {}, ir() {}, pararAudio() {}, avisar,
+    aoSair() {}, ir() {}, pararAudio() { paradas++; }, avisar, falar,
     montarVoz(container, opcoes) {
+      montagens++;
       const painel = doc.createElement('section');
       painel.className = 'voz';
       const gravar = doc.createElement('button');
@@ -89,7 +91,9 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
     }
   }
   return {
-    doc, chamadas, gravacoes, recomendacoes, buscar,
+    doc, janela, chamadas, gravacoes, recomendacoes, buscar,
+    get paradas() { return paradas; },
+    get montagens() { return montagens; },
     campo: () => buscar(no => no.tag === 'textarea'),
     status: () => buscar(no => no.role === 'status').textContent,
     clicar: texto => buscar(no => no.tag === 'button' && no.textContent === texto).onclick(),
@@ -123,6 +127,7 @@ test('o ACK de um tema anterior não diz que o rascunho editado foi salvo', asyn
   const espera = Promise.withResolvers();
   const f = fixture(t, { dados: { tema: pedido }, aguardar: espera.promise });
   await setImmediate();
+  assert.equal(f.campo().value, pedido);
   const salvamento = f.clicar('Guardar tema na conta');
   f.editar('Outro assunto');
   espera.resolve(true);
@@ -187,6 +192,64 @@ test('a falha ao guardar tema usa o status global que acompanha a operação', a
   assert.doesNotMatch(f.status(), /Ainda não foi salvo/);
 });
 
+test('guardar tema trata falha local e confirma no próprio formulário', async t => {
+  const falha = fixture(t, { dados: { tema: pedido }, aguardar: false });
+  await setImmediate();
+  await falha.clicar('Guardar tema na conta');
+  assert.match(falha.status(), /Ainda não foi salvo/);
+  const avisos = [];
+  const ok = fixture(t, { dados: { tema: pedido }, avisar: texto => avisos.push(texto) });
+  await setImmediate();
+  await ok.clicar('Guardar tema na conta');
+  assert.equal(ok.status(), 'Tema guardado na sua conta.');
+  assert.deepEqual(avisos, []);
+});
+
+test('guardar tema após o começo da conversa conserva o tema e a resposta em edição', async t => {
+  let envios = 0;
+  const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () =>
+    ++envios === 1 ? Response.json(resposta) : new Response(null, { status: 503 }) });
+  await setImmediate();
+  await f.clicar('Começar a conversa');
+  f.editar('Confirmo sexta.');
+  await f.clicar('Enviar resposta');
+  await f.clicar('Guardar tema na conta');
+  assert.equal(f.status(), 'Tema guardado na sua conta.');
+  assert.equal(f.campo().value, 'Confirmo sexta.');
+  assert.deepEqual(f.gravacoes, [{ tema: pedido }]);
+});
+
+test('pagehide interrompe o envio sem descartar o rascunho da prática livre', async t => {
+  const espera = Promise.withResolvers();
+  const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () => espera.promise });
+  await setImmediate();
+  const envio = f.clicar('Começar a conversa');
+  const rede = f.chamadas.at(-1);
+  f.janela.dispatchEvent(new Event('pagehide'));
+  assert.equal(rede.signal.aborted, true);
+  espera.resolve(Response.json(resposta));
+  await envio;
+  assert.equal(f.campo().value, pedido);
+  assert.equal(f.buscar(no => no.textContent === resposta.ingles), undefined);
+});
+
+test('ocultar para o áudio sem remontar o gravador ou exibir falha tardia', async t => {
+  const espera = Promise.withResolvers();
+  const f = fixture(t, { ativo: true, dados: { tema: pedido }, falar: () => espera.promise });
+  await setImmediate();
+  await f.clicar('Começar a conversa');
+  const escuta = f.clicar('Ouvir');
+  const { paradas, montagens } = f;
+  f.doc.hidden = true;
+  f.doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(f.paradas, paradas + 1);
+  assert.equal(f.montagens, montagens);
+  assert.equal(f.status(), '');
+  espera.resolve(false);
+  await escuta;
+  assert.equal(f.status(), '');
+});
+
 test('a prática livre liga o espaçamento ao editor, às ações e às alternativas após uma falha', async t => {
   const f = fixture(t, { ativo: true, post: () => new Response(null, { status: 502 }) });
   await setImmediate();
@@ -207,6 +270,10 @@ test('a prática livre liga o espaçamento ao editor, às ações e às alternat
   assert.match(css, /\.pratica-editor > label\s*\{[^}]*display:\s*block[^}]*font-weight:\s*800/);
   assert.match(css, /\.pratica-editor > label > textarea\s*\{[^}]*margin-block-start:\s*\.25rem[^}]*border:[^}]*border-radius:/);
   assert.match(css, /\.pratica-alternativas > p\s*\{[^}]*flex-basis:\s*100%/);
+  assert.match(css, /\.pratica > div:has\(> h2\) > p\s*\{[^}]*margin-block:\s*\.75rem/);
+  assert.match(css, /\.pratica textarea\s*\{[^}]*max-block-size:\s*50svh/);
+  assert.match(css, /\.guiada-turno:has\(> div > div:not\(\[hidden\]\) > label > textarea\) \.voz \.principal:not\(\.voz-parar\)/);
+
 });
 
 test('a ação principal alterna entre gravar e enviar no tema e na resposta', async t => {

@@ -69,7 +69,7 @@ function fixture() {
   ];
   for (const nome of dependencias) globals[nome] = () => {};
   const cena = { id: 'cena-para-teste' };
-  globals.cenas = [cena];
+  globals.cenas = [{ id: 'outra-cena' }, cena];
   globals.guiada = (ctx, selecionada) => { registros.guiada = { ctx, selecionada }; };
   globals.montarConta = (raiz, sessao, avisar) => { registros.conta = { raiz, sessao, avisar }; };
 
@@ -118,6 +118,11 @@ test('entrada empacotada resolve estilos, scripts clássicos e todos os imports 
     for (const [, arquivo] of texto.matchAll(padrao)) incluir(arquivo);
   }
   incluir('index.html');
+  const html = fonte('index.html');
+  assert.match(html, /href="pratica\.css"[\s\S]+href="guiada\.css"/);
+  assert.match(html, /<script src="conversas\.js" defer><\/script>\s*<script src="plano\.js" defer><\/script>\s*<script type="module" src="charles\.js">/);
+  assert.doesNotMatch(html, /src="(?:app|livre|gravador)\.js"/);
+  assert.match(html, /<details id="menu">\s*<summary>Menu<\/summary>/);
   for (const nome of [...origens, 'charles.js', 'perfil.css', 'guiada.css', 'voz.css', 'navegacao.css',
     'avaliar.js', 'cenas.js', 'evolucao.js', 'guiada-evidencia.js', 'tema-livre.js', 'sessao.js']) {
     assert.ok(arquivos['/' + nome], nome);
@@ -242,6 +247,8 @@ test('alertas globais ficam visíveis sem main e o menu fecha em navegação ace
   const f = fixture();
   f.exibir({ rota: { nome: 'cena' } });
   assert.equal(f.barra.inicio.atributos.get('aria-current'), 'page');
+  f.exibir({ rota: { nome: 'catalogo' } });
+  assert.equal(f.barra.inicio.atributos.get('aria-current'), 'page');
   f.exibir({ rota: { nome: 'frases' } });
   assert.equal(f.barra.inicio.atributos.has('aria-current'), false);
   assert.equal(f.barra.frases.atributos.get('aria-current'), 'page');
@@ -253,8 +260,14 @@ test('alertas globais ficam visíveis sem main e o menu fecha em navegação ace
   f.barra.ajuda.onclick();
   assert.equal(f.menu.open, false);
   f.barra.ajuda.focus();
+  f.menu.open = true;
+  f.exibir({ liberada: false });
+  assert.equal(f.elementos.estado.textContent, 'Aguarde um instante…');
+  assert.equal(f.menu.open, false);
   f.exibir({ liberada: false, erro: { mensagem: 'Ainda não foi salvo.', repetivel: true }, recuperando: true });
   assert.equal(f.elementos.app.hidden, true);
+  assert.equal(f.elementos.navegacao.hidden, true);
+  assert.equal(f.elementos.estado.textContent, '');
   assert.equal(f.elementos.repetir.hidden, false);
   assert.equal(f.elementos.repetir.disabled, true);
   assert.match(f.elementos['erro-sessao'].textContent, /salvo/);
@@ -262,11 +275,21 @@ test('alertas globais ficam visíveis sem main e o menu fecha em navegação ace
   assert.equal(f.repetiu, true);
   f.exibir({ erro: { mensagem: 'Os dados excedem o tamanho permitido.', repetivel: false } });
   assert.equal(f.elementos.repetir.hidden, true);
+  const [inicio] = f.registros.navegacao;
   f.exibir();
+  assert.equal(f.elementos.estado.textContent, '');
   f.exibir({ liberada: false, expirada: true });
+  assert.equal(f.elementos.estado.textContent, 'Sua sessão terminou.');
   assert.equal(f.elementos['erro-sessao'].textContent, '');
   assert.equal(f.elementos.repetir.hidden, true);
   assert.equal(f.documento.activeElement, f.elementos.reabrir);
+  const alternativa = f.tituloFocalizavel();
+  alternativa.focus();
+  f.exibir({ liberada: false, expirada: true });
+  assert.equal(f.documento.activeElement, alternativa);
+  const navegou = f.registros.ir.length;
+  f.evento('popstate', { state: inicio });
+  assert.equal(f.registros.ir.length, navegou);
   f.elementos.reabrir.onclick();
   assert.equal(f.recarregou, true);
 });
@@ -305,7 +328,11 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   const css = fonte('navegacao.css');
   assert.match(css, /\.charles-app \.bar\s*{[^}]*position:\s*relative/);
   assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
-  assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto/);
+  assert.match(css, /\.mast:has\(#menu\[open\]\)\s*{\s*z-index: 3;/);
+  assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
+  assert.match(css, /@media \(max-width: 51rem\)\s*{[^}]*\.navegacao\s*{[^}]*display: contents/);
+  assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
+
   assert.match(css, /\.avisos\s*{[^}]*position:\s*sticky[^}]*overflow:\s*auto/);
   assert.match(css, /textarea\s*{[^}]*margin-bottom:\s*\.65rem/);
 });
