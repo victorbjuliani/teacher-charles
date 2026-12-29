@@ -7,6 +7,7 @@
   gap: .4rem;
 }
 .charles-app .bar { position: relative; border-bottom: 1px solid var(--line); }
+.charles-app .mast { container: mast / inline-size; }
 .charles-app .mast:has(#menu[open]) { z-index: 3; }
 .charles-app .brand {
   flex-shrink: 1;
@@ -92,6 +93,7 @@
 .charles-app .pratica-orador { margin-top: .75rem; color: var(--rust); font-weight: 800; }
 .charles-app .pratica-orador + p { margin: .25rem 0 .65rem; }
 .charles-app .pratica-orador + p + .acoes { margin-block-end: .25rem; }
+.charles-app .pratica-orador + p + .acoes > button { padding-inline: .375rem; }
 .charles-app :is(.pratica-orador + p, .guiada-cena > .papel > p[lang="en"]) {
   font: 650 1.4em/1.28 Fraunces, Georgia, serif;
   max-inline-size: 48ch;
@@ -159,4 +161,11 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
   }
   .charles-app .navegacao nav button { padding-inline: .25rem; text-wrap: balance; }
+}
+
+@container mast (max-width: 15rem) {
+  .charles-app .bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charles-app .brand { grid-column: 1 / -1; }
+  .charles-app #letter { justify-self: end; }
+  .charles-app #menu { justify-self: start; }
 }
