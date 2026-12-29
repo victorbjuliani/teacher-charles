@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,24 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const raiz = fileURLToPath(new URL('../', import.meta.url));
-const estaticos = ['verificar.html', 'verificar.js'];
+const amostras = ['aceito', 'bilingue', 'confirmo', 'hotel', 'quinta', 'treze', 'trinta'];
+const estaticos = ['ensaio.html', 'piloto/ensaio.js', 'verificar.html', 'verificar.js',
+  ...amostras.map(nome => 'piloto/amostras/' + nome + '.mp3')];
+const entradaIntegrada = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <title>Teacher Charles</title>
+  <link rel="stylesheet" href="charles.css">
+  <script src="conversas.js" defer></script>
+  <script src="plano.js" defer></script>
+  <script type="module" src="entrada-teste.js"></script>
+</head>
+<body class="charles-app">
+  <header>Navegação</header>
+  <main id="app" hidden></main>
+</body>
+</html>
+`;
 const entradas = ['public', 'worker', '.openai/hosting.json', 'scripts/build.sh', 'scripts/build-piloto.sh',
   'scripts/empacotar.mjs', 'test/piloto'];
 
@@ -24,6 +42,12 @@ function fixture(t) {
   mkdirSync(temporarios);
   for (const entrada of entradas) {
     cpSync(join(raiz, entrada), join(copia, entrada), { recursive: true });
+  }
+  const publico = join(copia, 'public');
+  const index = join(publico, 'index.html');
+  if (readFileSync(index, 'utf8').includes('<script src="app.js" defer></script>')) {
+    writeFileSync(index, entradaIntegrada);
+    writeFileSync(join(publico, 'entrada-teste.js'), 'export {};');
   }
   const migracoes = join(raiz, 'drizzle');
   if (existsSync(migracoes)) cpSync(migracoes, join(copia, 'drizzle'), { recursive: true });
@@ -46,13 +70,14 @@ function separarWorker(buffer) {
   return { estaticos: JSON.parse(dados), fonte: fonte.slice(quebra + 1) };
 }
 
-test('o mesmo empacotador inclui somente os dois estáticos no build opcional', t => {
+test('o mesmo empacotador inclui apenas os arquivos de ensaio e verificação', t => {
   const { copia, temporarios, executar } = fixture(t);
   const normal = executar('scripts/build.sh');
   assert.equal(normal.status, 0, normal.stderr);
   const dist = join(copia, 'dist');
   const pacoteNormal = arquivos(dist);
   const fontePublica = arquivos(join(copia, 'public'));
+  writeFileSync(join(copia, 'test/piloto/amostras/extra.mp3'), 'Amostra fora da lista');
   const workerNormal = separarWorker(pacoteNormal['server/index.js']);
   assert.equal(workerNormal.estaticos['/audio/8.mp3'][0], 'audio/mpeg');
   for (const nome of estaticos) {
@@ -65,11 +90,37 @@ test('o mesmo empacotador inclui somente os dois estáticos no build opcional', 
   const workerPiloto = separarWorker(pacotePiloto['server/index.js']);
   for (const nome of estaticos) {
     const [tipo, base64] = workerPiloto.estaticos['/' + nome];
-    assert.match(tipo, /^text\/(html|javascript); charset=utf-8$/);
-    assert.deepEqual(Buffer.from(base64, 'base64'), readFileSync(join(copia, 'test/piloto', nome)));
+    assert.equal(tipo, nome.endsWith('.mp3') ? 'audio/mpeg' : nome.endsWith('.html')
+      ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8');
+    const conteudo = Buffer.from(base64, 'base64');
+    if (nome === 'ensaio.html') {
+      const html = conteudo.toString('utf8');
+      const original = fontePublica['index.html'].toString('utf8');
+      const scripts = [...original.matchAll(/<script (?:src="([^"]+)" defer|type="module" src="([^"]+)")><\/script>/g)]
+        .map(([, classico, modulo]) => [classico ?? modulo, classico ? 'classic' : 'module']);
+      assert.deepEqual([...html.matchAll(/<script[^>]*>/gi)].map(([tag]) => tag),
+        ['<script src="/piloto/ensaio.js" defer>']);
+      assert.deepEqual([...html.matchAll(/<span data-src="\/([^"]+)" data-tipo="([^"]+)"><\/span>/g)]
+        .map(([, ...referencia]) => referencia), scripts);
+      assert.match(html, /<\/aside>[\s\S]*<main id="app" hidden><\/main>/);
+      assert.deepEqual([...html.matchAll(/<option value="([a-z]+)">([^<]+)<\/option>/g)]
+        .map(([, valor, rotulo]) => [valor, rotulo]), [
+        ['aceito', 'Resposta curta'], ['aeroporto', 'Abertura do aeroporto'], ['confirmo', 'Escolha de assento'],
+        ['hotel', 'Pedido no hotel com ruído'], ['bilingue', 'Tema em português e inglês'],
+        ['treze', 'Ônibus 13'], ['trinta', 'Ônibus 30'], ['quinta', 'Passagem para quinta-feira'],
+        ['silencio', 'Silêncio'], ['recusa', 'Recusa de gravação']
+      ]);
+      assert.equal(html.replace(/  <script src="\/piloto\/ensaio.js" defer><\/script>\n/, '')
+        .replace(/\n  <aside aria-label="Ensaio do aplicativo"[\s\S]*?<\/template>/, ''),
+        original.replace(/^[ \t]*<script[^>]*><\/script>\r?\n/gm, ''));
+    } else {
+      assert.deepEqual(conteudo, readFileSync(join(copia, 'test/piloto', nome.replace(/^piloto\//, ''))));
+    }
     delete workerPiloto.estaticos['/' + nome];
   }
   assert.deepEqual(workerPiloto, workerNormal);
+  const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+  assert.equal(hash(workerPiloto.fonte), hash(workerNormal.fonte));
   delete pacoteNormal['server/index.js'];
   delete pacotePiloto['server/index.js'];
   assert.deepEqual(pacotePiloto, pacoteNormal);
@@ -304,3 +355,52 @@ for (const restauravel of [true, false]) {
     }
   });
 }
+
+for (const [cenario, alterar] of [
+  ['entrada antiga', html => html.replace('id="app" hidden', 'id="app"')],
+  ['sem main', html => html.replace('<main id="app" hidden></main>', '')],
+  ['sem head', html => html.replace('</head>', '')],
+  ['sem corpo reconhecido', html => html.replace('class="charles-app"', '')],
+  ['sem código clássico', html => html.replace(/^[ \t]*<script src=[^\n]+\n/gm, '')],
+  ['sem módulo', html => html.replace(/^[ \t]*<script type="module"[^\n]+\n/m, '')],
+  ['módulo antes do código clássico', html => html.replace(/(^[ \t]*<script src=[\s\S]+?)(^[ \t]*<script type="module"[^\n]+\n)/m, '$2$1')],
+  ['script inesperado', html => html.replace('</head>', '  <script async src="extra.js"></script>\n</head>')],
+  ['script ausente', html => html.replace('src="conversas.js"', 'src="ausente.js"')]
+]) {
+  test('não publica uma entrada inválida: ' + cenario, t => {
+    const { copia, executar } = fixture(t);
+    const index = join(copia, 'public/index.html');
+    writeFileSync(index, alterar(readFileSync(index, 'utf8')));
+    assert.notEqual(executar('scripts/build-piloto.sh').status, 0);
+    assert.equal(existsSync(join(copia, 'dist')), false);
+  });
+}
+
+for (const caminho of ['ensaio.js', ...amostras.map(nome => `amostras/${nome}.mp3`)]) {
+  test('não substitui o build anterior se faltar ' + caminho, t => {
+    const { copia, executar } = fixture(t);
+    const anterior = pacoteAnterior(copia, executar);
+    rmSync(join(copia, 'test/piloto', caminho));
+    assert.notEqual(executar('scripts/build-piloto.sh').status, 0);
+    assert.deepEqual(arquivos(join(copia, 'dist')), anterior);
+  });
+}
+
+test('não substitui uma página ensaio preexistente em public', t => {
+  const { copia, executar } = fixture(t);
+  const existente = join(copia, 'public/ensaio.html');
+  writeFileSync(existente, 'Página prévia');
+  assert.notEqual(executar('scripts/build-piloto.sh').status, 0);
+  assert.equal(readFileSync(existente, 'utf8'), 'Página prévia');
+  assert.equal(existsSync(join(copia, 'dist')), false);
+});
+
+test('não sobrescreve uma área piloto preexistente em public', t => {
+  const { copia, executar } = fixture(t);
+  const existente = join(copia, 'public/piloto');
+  mkdirSync(existente);
+  writeFileSync(join(existente, 'ensaio.js'), 'Área prévia');
+  assert.notEqual(executar('scripts/build-piloto.sh').status, 0);
+  assert.equal(readFileSync(join(existente, 'ensaio.js'), 'utf8'), 'Área prévia');
+  assert.equal(existsSync(join(copia, 'dist')), false);
+});
