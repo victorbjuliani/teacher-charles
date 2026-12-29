@@ -1481,7 +1481,7 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   await normal;
   assert.doesNotMatch(tela.visivel, /O áudio do trecho não tocou/);
   tela.audios.at(-1).reject(new Error('voz local indisponível'));
-  await devagar;
+  await assert.doesNotReject(devagar);
   assert.match(tela.visivel, /O áudio do trecho não tocou/);
   assert.match(tela.visivel, /Em aisle, o s é mudo/);
   tela.alternar('Ensaiar no aparelho');
@@ -1495,7 +1495,7 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   tela.clique('Ouvir exemplo');
   tela.clique('Ouvir trecho');
   assert.equal(tela.audios.length, audios);
-  assert.match(tela.avisos.at(-1), /ensaio/);
+  assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o trecho/);
   tela.doc.hidden = true;
   tela.doc.dispatchEvent(new Event('visibilitychange'));
   assert.equal(ensaio.desmontada, true);
@@ -1573,11 +1573,13 @@ test('retorno oral guiado para no mesmo botão, na ocultação e na saída, sem 
   const paradas = tela.parado;
   tela.desmontar();
   assert.equal(tela.parado, paradas + 1);
+  const cancelado = tela.audios.at(-1);
   const audios = tela.audios.length;
-  await controle.onclick();
+  const cliqueRemovido = controle.onclick();
+  if (tela.audios.length > audios) tela.audios.at(-1).resolve(true);
+  cancelado.resolve(false);
+  await Promise.all([pendente, cliqueRemovido]);
   assert.equal(tela.audios.length, audios);
-  tela.audios.at(-1).resolve(false);
-  await pendente;
   assert.equal(tela.visivel, '');
 });
 
@@ -1627,4 +1629,47 @@ test('retorno oral guiado não avisa falha quando o trecho conclui ou é interro
   await trecho;
   assert.doesNotMatch(tela.visivel, /O áudio do trecho não tocou/);
   assert.ok(tela.no('button', 'Ouvir trecho'));
+});
+
+test('retorno oral guiado para o som ao abrir ensaio e não reabre um ensaio removido', async () => {
+  const tela = fixture();
+  await virar(tela);
+  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  const resumo = tela.no('summary', 'Ensaiar no aparelho');
+  const escuta = tela.clique('Ouvir trecho');
+  const paradas = tela.parado;
+  assert.doesNotThrow(() => resumo.click());
+  assert.equal(tela.parado, paradas + 1);
+  tela.audios.at(-1).resolve(false);
+  await escuta;
+  assert.doesNotMatch(tela.visivel, /O áudio do trecho não tocou/);
+  tela.desmontar();
+  const montagens = tela.vozes.length;
+  resumo.onclick(new Event('click', { cancelable: true }));
+  assert.equal(tela.vozes.length, montagens);
+});
+
+test('retorno oral guiado limpa o aviso de ensaio ao descartar ou fechar a gravação', async () => {
+  const tela = fixture();
+  await virar(tela);
+  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  tela.alternar('Ver exemplo de resposta');
+  tela.alternar('Ensaiar no aparelho');
+  const ensaio = tela.vozes.at(-1);
+  tela.clique('Gravar meu ensaio');
+  tela.clique('Ouvir trecho');
+  assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o trecho/);
+  ensaio.container.dispatchEvent(new Event('click'));
+  assert.match(tela.visivel, /Descarte a gravação/);
+  ensaio.aberta = false;
+  ensaio.container.dispatchEvent(new Event('click'));
+  assert.doesNotMatch(tela.visivel, /Descarte a gravação/);
+  await tela.tocar('Ouvir trecho', false);
+  ensaio.container.dispatchEvent(new Event('click'));
+  assert.match(tela.visivel, /O áudio do trecho não tocou/);
+  ensaio.aberta = true;
+  tela.clique('Ouvir exemplo');
+  assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o Charles/);
+  tela.alternar('Ensaiar no aparelho');
+  assert.doesNotMatch(tela.visivel, /Descarte a gravação/);
 });

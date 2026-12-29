@@ -103,7 +103,7 @@ export function guiada(ctx, cena) {
   }
   async function reproduzir(controle, parte, lento = false) {
     if (tocador?.botao === controle) return parar();
-    if (retornoOral?.ensaiando?.()) return ctx.avisar('Conclua ou descarte o ensaio para ouvir o Charles.');
+    if (retornoOral?.bloquearEscuta?.('o Charles')) return;
     retornoOral?.parar?.();
     if (gravador?.pendente()) return ctx.avisar('Conclua ou descarte a gravação para ouvir o Charles.');
     parar(false);

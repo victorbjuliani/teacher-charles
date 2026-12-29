@@ -39,12 +39,15 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
   const detalhes = criar('details');
   const resumo = criar('summary', 'Ensaiar no aparelho');
   const local = criar('div');
-  let gravador, reproducao;
+  let gravador, reproducao, avisoEnsaio;
   local.addEventListener('click', () => {
     if (ensaiando()) return;
     parar();
     pararOutroAudio();
   }, { capture: true, signal: vida.signal });
+  local.addEventListener('click', () => {
+    if (!ensaiando()) limparAvisoEnsaio();
+  }, { signal: vida.signal });
 
   function parar() {
     if (!reproducao) return;
@@ -55,10 +58,20 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
   function ensaiando() {
     return gravador?.pendente?.() === true;
   }
+  function bloquearEscuta(alvo) {
+    if (!ensaiando()) return false;
+    avisoEnsaio = `Descarte a gravação ou feche o ensaio para ouvir ${alvo}.`;
+    mensagem.textContent = avisoEnsaio;
+    return true;
+  }
+  function limparAvisoEnsaio() {
+    if (mensagem.textContent === avisoEnsaio) mensagem.textContent = '';
+  }
   function fecharEnsaio() {
     detalhes.open = false;
     gravador?.();
     gravador = null;
+    limparAvisoEnsaio();
   }
   function ocultar() {
     parar();
@@ -75,10 +88,7 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
     controle.type = 'button';
     controle.onclick = async () => {
       if (vida.signal.aborted) return;
-      if (ensaiando()) {
-        mensagem.textContent = 'Conclua ou descarte o ensaio para ouvir o trecho.';
-        return;
-      }
+      if (bloquearEscuta('o trecho')) return;
       if (reproducao?.controle === controle) return parar();
       parar();
       pararOutroAudio();
@@ -110,5 +120,5 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio) {
   painel.append(Object.assign(criar('p', trecho), { lang: 'en' }), criar('p', dica), acoes, mensagem, detalhes);
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
   doc.defaultView.addEventListener('pagehide', ocultar, { signal: vida.signal });
-  return { parar, ensaiando, ocultar, remover };
+  return { parar, bloquearEscuta, ocultar, remover };
 }

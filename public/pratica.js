@@ -340,7 +340,7 @@ export function livre(ctx, temaInicial = '') {
     cartao = criar('h2', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles');
     cartao.tabIndex = -1;
     const ouvir = lento => async () => {
-      if (retornoOral?.ensaiando?.()) return mensagem('Conclua ou descarte o ensaio para ouvir o Charles.');
+      if (retornoOral?.bloquearEscuta?.('o Charles')) return;
       retornoOral?.parar?.();
       mensagem('');
       const atual = escuta = Symbol();
