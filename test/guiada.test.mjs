@@ -1433,7 +1433,7 @@ test('retorno oral guiado ignora respostas rejeitadas, editadas e de outro grava
   await tela.tocar('Ouvir');
   await confirmarFalaGuiada(tela, 'confirmacao', { tipo: 'duvida', trecho: 'aisle seat', alternativa: 'window seat' });
   assert.equal(tela.marcado.textContent, cena.desfecho);
-  assert.equal(tela.no('h2', 'Clareza da fala'), undefined);
+  assert.ok(!tela.no('h2', 'Clareza da fala'));
 });
 
 test('retorno oral guiado não elogia a cópia e não passa pela retomada da conta', async () => {
@@ -1499,7 +1499,7 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   tela.doc.hidden = true;
   tela.doc.dispatchEvent(new Event('visibilitychange'));
   assert.equal(ensaio.desmontada, true);
-  assert.equal(tela.no('button', 'Gravar meu ensaio'), undefined);
+  assert.ok(!tela.no('button', 'Gravar meu ensaio'));
   assert.match(tela.visivel, /Em aisle, o s é mudo/);
   tela.clique('Voltar ao meu plano');
   assert.deepEqual(tela.rotas, [['inicio']]);
@@ -1510,8 +1510,8 @@ test('retorno oral guiado mostra apenas uma observação breve para uma resposta
   await virar(tela);
   await confirmarFalaGuiada(tela, 'confirmacao', { tipo: 'clara' });
   assert.match(tela.visivel, /Deu para entender sua resposta/);
-  assert.equal(tela.no('button', 'Ouvir trecho'), undefined);
-  assert.equal(tela.no('summary', 'Ensaiar no aparelho'), undefined);
+  assert.ok(!tela.no('button', 'Ouvir trecho'));
+  assert.ok(!tela.no('summary', 'Ensaiar no aparelho'));
   assert.match(tela.visivel, /Rever em/);
 });
 
@@ -1541,7 +1541,7 @@ test('retorno oral guiado ignora callback do gravador descartado na mesma etapa'
   await tela.texto(frases.virada);
   await tela.tocar('Ouvir');
   await tela.texto(frases.confirmacao);
-  assert.equal(tela.no('h2', 'Clareza da fala'), undefined);
+  assert.ok(!tela.no('h2', 'Clareza da fala'));
 });
 
 test('retorno oral guiado para no mesmo botão, na ocultação e na saída, sem avisos tardios', async () => {
@@ -1594,7 +1594,7 @@ test('retorno oral guiado fecha o ensaio pelo mesmo controle e deixa a conversa 
   tela.alternar('Ensaiar no aparelho');
   assert.equal(tela.marcado.textContent, 'Ensaiar no aparelho');
   assert.equal(ensaio.desmontada, true);
-  assert.equal(tela.no('button', 'Gravar meu ensaio'), undefined);
+  assert.ok(!tela.no('button', 'Gravar meu ensaio'));
   assert.ok(tela.no('button', 'Voltar ao meu plano'));
 });
 

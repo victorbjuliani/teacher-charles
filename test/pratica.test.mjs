@@ -1057,10 +1057,12 @@ test('retorno oral livre só aparece no fim de uma rodada aceita e não entra no
   await responderComAudio(tela, 'Friday, please', { tipo: 'clara' });
   await responderComAudio(tela, falaSexta, dicaCaf);
   await completarRespostas(tela, 3);
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
   await responderComAudio(tela, falaSexta, dicaOito);
   assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
-  assert.equal(tela.procurar(no => no.tag === 'p' && no.textContent === 'breakfast').lang, 'en');
+  const trechoMostrado = tela.procurar(no => no.tag === 'p' && no.textContent === 'breakfast');
+  assert.ok(trechoMostrado);
+  assert.equal(trechoMostrado.lang, 'en');
   assert.match(tela.raiz.textContent, /Dê mais força à primeira sílaba de breakfast/);
   assert.doesNotMatch(tela.raiz.textContent, /Faça soar|Deu para entender/);
   assert.deepEqual(JSON.parse(tela.post().at(-1).body).historico.at(-1), { papel: 'aluna', texto: falaSexta });
@@ -1070,10 +1072,10 @@ test('retorno oral livre só aparece no fim de uma rodada aceita e não entra no
 
   assert.ok(tela.procurar(no => no.tag === 'summary' && no.textContent === 'Ensaiar no aparelho'));
   await tela.clicar('Confirmar resumo e continuar');
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
   assert.deepEqual(JSON.parse(tela.post().at(-1).body).historico, []);
   await completarRespostas(tela, 6);
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
 });
 
 test('retorno oral livre espera aceitação do professor mesmo quando o sexto envio falha e é repetido', async () => {
@@ -1081,7 +1083,7 @@ test('retorno oral livre espera aceitação do professor mesmo quando o sexto en
   await completarRespostas(tela);
   await responderComAudio(tela, falaSexta, dicaCaf);
   assert.equal(tela.status(), 'Tente de novo');
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
   await tela.clicar('Enviar resposta');
   assert.ok(tela.botao('Ouvir trecho'));
 });
@@ -1111,7 +1113,7 @@ test('retorno oral livre descarta uma transcrição editada, substituída, regra
     alterar(tela);
     await tela.clicar('Enviar resposta');
     assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
-    assert.equal(tela.botao('Ouvir trecho'), undefined);
+    assert.ok(!tela.botao('Ouvir trecho'));
     assert.doesNotMatch(tela.raiz.textContent, /Clareza da fala/);
   });
 });
@@ -1140,7 +1142,7 @@ test('retorno oral livre usa o áudio local e perde a dica quando muda de assunt
   tela.estados.vozPendente = true;
   tela.clicar('Mudar de assunto');
   assert.equal(tela.estados.vozPendente, false);
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
   assert.equal(tela.campo().value, '');
   tela.ctrl.abort();
   assert.equal(tela.raiz.textContent, '');
@@ -1154,7 +1156,7 @@ test('retorno oral livre não recupera a transcrição da resposta ao confirmar 
   assert.equal(tela.campo().value, falaSexta);
   await tela.clicar('Confirmar resumo e continuar');
   await completarRespostas(tela, 6);
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
 });
 
 test('retorno oral livre mantém o aviso visível, mas descarta o áudio anterior ao revogar os envios', async () => {
@@ -1167,7 +1169,7 @@ test('retorno oral livre mantém o aviso visível, mas descarta o áudio anterio
   anterior.aoConfirmar(falaSexta, 'fala', dicaCaf);
   assert.equal(tela.campo().value, falaSexta);
   await tela.clicar('Enviar resposta');
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
 });
 
 test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar áudio', async () => {
@@ -1229,11 +1231,11 @@ test('retorno oral livre ignora uma aceitação que chega depois da troca de tem
   tela.clicar('Mudar de assunto');
   respostaAtrasada.resolve(json(professor));
   await envio;
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
   tela.estados.voz.at(-1).aoConfirmar(hotel, 'fala');
   await tela.clicar('Começar a conversa');
   await completarRespostas(tela, 6);
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
 });
 
 test('retorno oral livre não guarda a observação de um envio recusado que foi substituído', async () => {
@@ -1245,5 +1247,5 @@ test('retorno oral livre não guarda a observação de um envio recusado que foi
   tela.campo().oninput();
   await tela.clicar('Enviar resposta');
   assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
-  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.ok(!tela.botao('Ouvir trecho'));
 });
