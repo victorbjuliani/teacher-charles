@@ -26,7 +26,7 @@ export const cenas = [
     pista: 'Você pode começar com “I can meet” e completar com o combinado.', exemplo: fala('I can meet on Friday at ten.', 'Posso me encontrar com você na sexta às dez.'),
     desfecho: 'Você marcou o café para sexta às onze.',
     criterios: [/(?:(?:i can (?:meet|do)|i'm free) (?:on )?friday at (?:ten|10(?::00)?)(?: o'clock)?|(?:on )?friday at (?:ten|10(?::00)?)(?: o'clock)? (?:works? for me|is (?:fine|good|great|perfect)))/,
-      /(?:(?:eleven|11(?::00)?)(?: o'clock)? (?:works? for me|is (?:fine|good|great))|i can (?:meet|make it) at (?:eleven|11(?::00)?)(?: o'clock)?|let's make it (?:eleven|11(?::00)?))/,
+      /(?:(?:friday at )?(?:eleven|11(?::00)?)(?: o'clock)? (?:works? for me|is (?:fine|good|great))|i can (?:meet|make it) at (?:eleven|11(?::00)?)(?: o'clock)?|let's make it (?:eleven|11(?::00)?))/,
       /(?:(?:see you|let's meet|we(?:'ll| will) meet) (?:on )?friday at (?:eleven|11(?::00)?)(?: o'clock)?|friday at (?:eleven|11(?::00)?)(?: o'clock)?)(?: then)?/]
   }, { id: 'caminhada', encontro: true, oferta: ['abertura', 'virada'], tipo: 'mudanca', arte: 'charles', titulo: 'Caminhada no parque',
     objetivo: 'Combine um ponto de encontro coberto antes de caminhar com uma amiga.', papel: 'Amiga',
@@ -151,7 +151,7 @@ export const cenas = [
     tarefas: ['Diga que a reserva está no nome de Ana Lima.', 'Diga se pode voltar na hora que a recepcionista ofereceu.', 'Confirme que horas você vai voltar e o que vai buscar.'],
     pista: 'Você pode começar com “I have a reservation”.', exemplo: fala('I have a reservation under Ana Lima.', 'Tenho uma reserva no nome de Ana Lima.'),
     desfecho: 'Você confirmou sua reserva e vai buscar a chave às três.',
-    criterios: [/(?:(?:i have|there's) a (?:reservation|booking) (?:under|for)|(?:the |my )?(?:reservation|booking) (?:is )?(?:under|for)) ana lima/, /(?:(?:i can|i'll) (?:come back|return) at (?:three|3)|(?:three|3) (?:works for me|is fine))/, /(?:(?:i'll |i will )?(?:collect|pick up|get) (?:the|my) key at (?:three|3)|(?:the|my) key at (?:three|3))/]
+    criterios: [/(?:(?:i have|there's) a (?:reservation|booking) (?:under|for)|(?:the |my )?(?:reservation|booking) (?:is )?(?:under|for)) ana lima/, /(?:(?:i can|i'll) (?:come back|return|pick up the key|collect (?:the key|it)) at (?:three|3(?::00)?)|(?:three|3(?::00)?) (?:works for me|is fine))/, /(?:(?:i'll |i will )?(?:collect|pick up|get) (?:the|my) key at (?:three|3)|(?:the|my) key at (?:three|3))/]
   }, { id: 'mesa-restaurante', oferta: ['virada'], tipo: 'mudanca', arte: 'cafe', titulo: 'Uma mesa para duas',
     objetivo: 'Confirme a reserva para duas pessoas e combine onde vocês vão sentar.', papel: 'Pessoa que recebe no restaurante',
     abertura: fala('Good evening. We have a few reservations at seven. How many people are in your party?', 'Boa noite. Temos algumas reservas às sete. Quantas pessoas são na sua mesa?'),
