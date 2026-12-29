@@ -6,7 +6,7 @@ const rejeitada = status => [400, 413, 415].includes(status);
 
 async function envelope(resposta) {
   const valor = await resposta.json();
-  if (!objeto(valor) || typeof valor.conta !== 'string' || !valor.conta ||
+  if (typeof valor?.conta !== 'string' || !valor.conta ||
       typeof valor.dona !== 'boolean' || !Number.isSafeInteger(valor.revisao) ||
       valor.revisao < 0 || !objeto(valor.dados)) throw new Error('Resposta inválida da conta');
   return valor;
@@ -127,7 +127,7 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
         aoErro(mensagem, false);
         return false;
       }
-      if (!nova || nova.revisao !== estado.revisao + 1) {
+      if (nova?.revisao !== estado.revisao + 1) {
         pausada = true;
         envio = undefined;
         liberar(fila);
@@ -233,8 +233,8 @@ export function montarConta(container, sessao, avisar) {
   elemento(dados, 'h2', 'Meus dados');
   elemento(dados, 'p', 'Você pode baixar as preferências, o progresso, as práticas pausadas, as frases e o tema guardado na sua conta.');
   const acoes = elemento(dados, 'div', '', 'acoes');
-  botao(acoes, 'Baixar meus dados', 'apoio', () => {
-    if (!vigente()) return;
+  botao(acoes, 'Baixar meus dados', 'apoio', async () => {
+    if (!vigente() || !await sessao.conferir() || !vigente()) return;
     const url = URL.createObjectURL(new Blob([sessao.exportar()], { type: 'application/json' }));
     const link = elemento(tela, 'a');
     link.href = url;

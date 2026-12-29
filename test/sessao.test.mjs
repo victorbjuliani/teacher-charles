@@ -54,6 +54,13 @@ async function esperar(predicado) {
   assert.ok(predicado(), 'Evento da sessão não chegou');
 }
 
+async function concluiu(promessa) {
+  const lento = Symbol('sem resposta');
+  const resultado = await Promise.race([promessa, setTimeout(150, lento)]);
+  assert.notEqual(resultado, lento, 'A ação deveria ter retornado uma decisão');
+  return resultado;
+}
+
 function suspender(respostas, executar = false) {
   const { promise: terminou, resolve: soltar } = Promise.withResolvers();
   const { promise: pronto, resolve: iniciar } = Promise.withResolvers();
@@ -70,6 +77,7 @@ test('fila congela snapshots, compõe ações rápidas e confirma só a revisão
   const { abrir, chamadas, respostas, eventos } = fixture(t);
   const sessao = await abrir();
   assert.equal(sessao.dona, true);
+  assert.equal(sessao.podeReverLegado, true);
   const primeira = suspender(respostas, true);
   const rascunho = { tema: 'Tema escolhido' };
   const salvarTema = sessao.salvar(rascunho);
@@ -87,7 +95,7 @@ test('fila congela snapshots, compõe ações rápidas e confirma só a revisão
   assert.deepEqual(JSON.parse(sessao.exportar()), {});
   assert.deepEqual(eventos, [['mudou', undefined]]);
   primeira.soltar();
-  assert.deepEqual(await Promise.all([salvarTema, salvarLetra]), [true, true]);
+  assert.deepEqual(await concluiu(Promise.all([salvarTema, salvarLetra])), [true, true]);
   const [, put1, put2] = chamadas;
   const um = JSON.parse(put1.body), dois = JSON.parse(put2.body);
   assert.equal(um.conta, sessao.conta);
@@ -147,21 +155,27 @@ test('duas abas e 409 descartam a fila inteira e invalidam ações capturadas', 
 });
 
 test('409 com GET indisponível expõe dados vazios até repetir a consulta', async t => {
-  const { abrir, chamadas, respostas } = fixture(t);
+  const { abrir, chamadas, respostas, eventos } = fixture(t);
   const sessao = await abrir(), vizinha = await abrir();
   assert.equal(await sessao.salvar({ tema: 'Antigo' }), true);
   await vizinha.conferir();
   assert.equal(await vizinha.apagar(), true);
+  const invalidadas = eventos.filter(([nome]) => nome === 'invalidou').length;
   respostas.push(executar => executar(), () => new Response(null, { status: 503 }));
   assert.equal(await sessao.salvar({ tema: 'Não deve restaurar' }), false);
   await setImmediate();
   assert.deepEqual(sessao.dados, {});
   assert.equal(sessao.dona, false);
   assert.equal(sessao.podeReverLegado, false);
-  assert.equal(await sessao.salvar({ tema: 'Durante a recuperação' }), false);
+  const antes = chamadas.length;
+  assert.equal(await concluiu(sessao.salvar({ tema: 'Durante a recuperação' })), false);
+  assert.equal(await concluiu(sessao.apagar()), false);
+  assert.equal(chamadas.length, antes);
   assert.equal(await sessao.repetir(), true);
   assert.equal(chamadas.at(-1).method, 'GET');
   assert.deepEqual(sessao.dados, {});
+  assert.equal(eventos.filter(([nome]) => nome === 'invalidou').length, invalidadas + 1);
+  assert.deepEqual(eventos.at(-1), ['mudou', 'recarregada']);
 });
 
 test('retorno à aba adota revisão nova e descarta GET e PUT antigos', async t => {
@@ -220,15 +234,18 @@ test('troca de conta durante PUT cancela a fila, ignora a resposta e reabre vazi
   trocar(aluna);
   assert.equal(await sessao.conferir(), false);
   assert.deepEqual(await Promise.all([primeira, segunda]), [false, false]);
-  antiga.soltar();
+  antiga.soltar(new Response(null, { status: 401 }));
   await setImmediate();
+  assert.equal(eventos.filter(([nome]) => nome === 'expirou').length, 1);
   assert.equal(chamadas[1].signal.aborted, true);
   assert.deepEqual(eventos.at(-1), ['expirou']);
   assert.equal(sessao.conta, undefined);
   assert.equal(sessao.dona, false);
   assert.deepEqual(sessao.dados, {});
+  const antes = eventos.length;
   assert.equal(await sessao.salvar({ tema: 'Ação velha' }), false);
   assert.equal(await sessao.repetir(), false);
+  assert.equal(eventos.length, antes);
   const nova = await abrir();
   assert.notEqual(nova.conta, donaAnterior);
   assert.equal(nova.dona, false);
@@ -280,25 +297,30 @@ test('fechar aborta mesmo durante JSON e não aceita o retorno atrasado', async 
   assert.deepEqual(sessao.dados, {});
   assert.deepEqual(eventos, [['mudou', undefined]]);
   assert.equal(await sessao.conferir(), false);
+  assert.equal(chamadas.length, 2);
 });
 
 test('excluir em fila serializa com o PUT ativo, descarta a cauda e bloqueia restauração', async t => {
-  const { abrir, respostas, chamadas } = fixture(t);
+  const { abrir, respostas, chamadas, eventos } = fixture(t);
   const sessao = await abrir(), vizinha = await abrir();
   const { geracao } = sessao;
+  assert.equal(await sessao.salvar({ tema: 'Confirmado antes da exclusão' }), true);
   const antiga = suspender(respostas, true);
   const primeira = sessao.salvar({ tema: 'Anterior' });
   const segunda = sessao.salvar({ ...sessao.dados, preferencias: { grande: true } });
   await antiga.pronto;
   const apagar = sessao.apagar();
-  assert.equal(await sessao.apagar(), false);
-  assert.equal(await sessao.salvar({ tema: 'Ainda apagando' }), false);
+  assert.equal(await concluiu(sessao.apagar()), false);
+  assert.equal(await concluiu(sessao.salvar({ tema: 'Ainda apagando' })), false);
   assert.deepEqual(await Promise.all([primeira, segunda]), [false, false]);
   assert.deepEqual(JSON.parse(sessao.exportar()), {});
   assert.deepEqual(sessao.dados, {});
   antiga.soltar();
   assert.equal(await apagar, true);
-  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'PUT', 'DELETE']);
+  assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'PUT', 'PUT', 'DELETE']);
+  assert.deepEqual(eventos.filter(([nome]) => nome === 'mudou'), [
+    ['mudou', undefined], ['mudou', undefined], ['mudou', undefined], ['mudou', 'apagada']
+  ]);
   assert.equal(await sessao.salvar({ tema: 'Ação de antes' }, geracao), false);
   await vizinha.conferir();
   assert.deepEqual(vizinha.dados, {});
@@ -367,6 +389,7 @@ test('apagar prossegue após rejeição definitiva de um PUT já em voo', async 
 
 for (const [rotulo, alterar] of [
   ['nulo', () => null],
+  ['identificador inválido', valor => ({ ...valor, conta: 123 })],
   ['identificador ausente', valor => ({ ...valor, conta: undefined })],
   ['identificador vazio', valor => ({ ...valor, conta: '' })],
   ['papel malformado', valor => ({ ...valor, dona: 'true' })],
@@ -409,7 +432,7 @@ test('fechamento torna exclusão inelegível e PUT ainda sem envio não atravess
   assert.equal(await apagar, true);
   assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'DELETE']);
   sessao.fechar();
-  assert.equal(await sessao.apagar(), false);
+  assert.equal(await concluiu(sessao.apagar()), false);
   assert.equal(chamadas.length, 2);
 });
 
@@ -438,6 +461,7 @@ class No {
   set innerHTML(_) { assert.fail('A tela deve montar textos e elementos sem HTML interpolado'); }
   append(no) { this.filhos.push(no); if (typeof no === 'object') no.pai = this; }
   remove() {
+    if (!this.pai) return;
     this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1);
     this.pai = undefined;
   }
@@ -475,8 +499,8 @@ test('não consulta legado de aluna e ao sair da tela remove todos os controles'
   trocar(aluna);
   const sessao = await abrir();
   const tela = montar(t, sessao, new Map([['charles.assunto', 'Assunto sintético']]));
-  assert.equal(tela.achar('Revisar registros'), undefined);
-  assert.equal(tela.achar('Ignorar importação'), undefined);
+  assert.equal(Boolean(tela.achar('Revisar registros')), false);
+  assert.equal(Boolean(tela.achar('Ignorar importação')), false);
   assert.deepEqual(tela.registro, []);
   tela.remover();
   assert.equal(tela.todos().length, 1);
@@ -513,7 +537,7 @@ test('a dona revisa texto literal e importa só os itens marcados, uma única ve
   assert.equal(chamadas.length, 3);
   envio.soltar();
   await esperar(() => tela.avisos.at(-1) === 'Registros importados.');
-  assert.equal(tela.achar('Importar selecionados'), undefined);
+  assert.equal(Boolean(tela.achar('Importar selecionados')), false);
   assert.deepEqual([...armazenamento], originais);
   assert.deepEqual(sessao.dados, {
     frases: [{ id: 'legado-frase-0', en: 'Can I book a room?', pt: 'Posso reservar um quarto?', origem: 'cinema' }],
@@ -588,7 +612,7 @@ test('cancelar exclusão repõe foco, confirmar uma vez e exportar JSON confirma
     if (this.tipo === 'a') { baixou = this.download; return; }
     if (!this.disabled && !this.pai?.hidden) return this.ouvintes.click?.();
   });
-  tela.achar('Baixar meus dados').click();
+  await tela.achar('Baixar meus dados').click();
   assert.equal(blob.type, 'application/json');
   assert.deepEqual(JSON.parse(await blob.text()), { tema: 'Confirmado' });
   assert.equal(baixou, 'teacher-charles.json');
@@ -597,13 +621,13 @@ test('cancelar exclusão repõe foco, confirmar uma vez e exportar JSON confirma
   const excluir = tela.achar('Apagar meus dados');
   const cancelar = tela.achar('Cancelar');
   const confirmar = tela.achar('Apagar da conta');
-  confirmar.ouvintes.click();
-  assert.equal(chamadas.length, 2);
+  await confirmar.ouvintes.click();
+  assert.equal(chamadas.length, 3);
   excluir.click();
   assert.equal(tela.foco.atual, cancelar);
   cancelar.click();
   assert.equal(tela.foco.atual, excluir);
-  assert.equal(chamadas.length, 2);
+  assert.equal(chamadas.length, 3);
   excluir.click();
   const atrasada = suspender(respostas, true);
   const apagar = confirmar.click();
@@ -623,7 +647,7 @@ test('revisão do legado confirma novamente a dona antes de ler o armazenamento'
   await tela.achar('Revisar registros').click();
   assert.deepEqual(tela.registro, []);
   assert.deepEqual(eventos.at(-1), ['expirou']);
-  assert.equal(tela.achar('Importar selecionados'), undefined);
+  assert.equal(Boolean(tela.achar('Importar selecionados')), false);
 });
 
 test('dona pode voltar à revisão se a confirmação de conta cair na rede', async t => {
@@ -733,4 +757,134 @@ test('tentar de novo em duplo clique compartilha um único envio pendente', asyn
   assert.equal(chamadas.length, 3);
   atraso.soltar();
   assert.deepEqual(await Promise.all([repeticao, outra]), [true, true]);
+});
+
+test('ui obsoleta após exclusão não revela, importa, confirma ou exporta dados', async t => {
+  const { abrir, chamadas } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(await sessao.salvar({ tema: 'Tema confirmado' }), true);
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const revisar = tela.achar('Revisar registros');
+  await revisar.click();
+  const importar = tela.achar('Importar selecionados');
+  tela.todos().find(({ tipo }) => tipo === 'input').checked = true;
+  tela.achar('Apagar meus dados').click();
+  const confirmar = tela.achar('Apagar da conta');
+  const exportar = tela.achar('Baixar meus dados');
+  const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+  assert.equal(await sessao.apagar(), true);
+  const realizadas = chamadas.length;
+  await exportar.click();
+  await confirmar.click();
+  await revisar.click();
+  await importar.click();
+  assert.equal(chamadas.length, realizadas);
+  assert.equal(baixar.mock.callCount(), 0);
+  assert.deepEqual(tela.avisos, []);
+});
+
+test('ui revalida o acesso antes do download e ignora um controle já desmontado', async t => {
+  const { abrir, chamadas, trocar } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(await sessao.salvar({ tema: 'Tema confirmado' }), true);
+  const tela = montar(t, sessao);
+  const exportar = tela.achar('Baixar meus dados');
+  const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+  trocar(aluna);
+  await exportar.click();
+  assert.equal(baixar.mock.callCount(), 0);
+  const realizadas = chamadas.length;
+  tela.remover();
+  await exportar.click();
+  assert.equal(chamadas.length, realizadas);
+});
+
+test('ui obsoleta desconectada não revisa nem decide a importação', async t => {
+  const { abrir, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const revisar = tela.achar('Revisar registros');
+  await revisar.click();
+  const ignorar = tela.achar('Ignorar importação');
+  tela.remover();
+  const realizadas = chamadas.length;
+  await revisar.click();
+  await ignorar.click();
+  assert.equal(chamadas.length, realizadas);
+});
+
+test('a marca importada na mesma sessão impede revisar uma segunda vez', async t => {
+  const { abrir, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const revisar = tela.achar('Revisar registros');
+  await tela.achar('Ignorar importação').click();
+  const realizadas = chamadas.length;
+  await revisar.click();
+  assert.equal(chamadas.length, realizadas);
+  assert.deepEqual(tela.registro, []);
+});
+
+test('a consulta antes de revisar é invalidada se a tela sair ou a marca mudar enquanto espera', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const revisar = tela.achar('Revisar registros');
+  const atrasada = suspender(respostas, true);
+  const revisarAtrasada = revisar.click();
+  await atrasada.pronto;
+  assert.equal(await sessao.salvar({ legado: { ignorado: true } }), true);
+  atrasada.soltar();
+  await revisarAtrasada;
+  assert.deepEqual(tela.registro, []);
+});
+
+test('a consulta antes de revelar registros não lê após desmontagem durante o GET', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const atrasada = suspender(respostas, true);
+  const pendente = tela.achar('Revisar registros').click();
+  await atrasada.pronto;
+  tela.remover();
+  atrasada.soltar();
+  await pendente;
+  assert.deepEqual(tela.registro, []);
+});
+
+test('seleção acima do limite de tentativas avisa sem enviar a conta', async t => {
+  const { abrir, chamadas } = fixture(t);
+  const sessao = await abrir();
+  const tentativas = Array.from({ length: 513 }, () => ({ quando: 1, rever: 2, dias: 1, escuta: false, fala: 1 }));
+  const tela = montar(t, sessao, new Map([['charles.plano', JSON.stringify([tentativas, [], []])]]));
+  await tela.achar('Revisar registros').click();
+  for (const campo of tela.todos().filter(({ tipo }) => tipo === 'input')) campo.checked = true;
+  tela.achar('Importar selecionados').click();
+  assert.equal(tela.avisos.at(-1), 'Selecione menos registros para respeitar o limite da conta.');
+  assert.equal(chamadas.length, 2);
+});
+
+test('não anuncia exclusão quando o servidor não confirmou', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao);
+  tela.achar('Apagar meus dados').click();
+  respostas.push(() => { throw new Error('Sem ACK'); });
+  await tela.achar('Apagar da conta').click();
+  assert.deepEqual(tela.avisos, []);
+});
+
+test('exportação ignora download se a tela for desmontada durante a revalidação', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  assert.equal(await sessao.salvar({ tema: 'Tema confirmado' }), true);
+  const tela = montar(t, sessao);
+  const baixar = t.mock.method(URL, 'createObjectURL', () => 'blob:teste');
+  const atraso = suspender(respostas, true);
+  const pendente = tela.achar('Baixar meus dados').click();
+  await atraso.pronto;
+  tela.remover();
+  atraso.soltar();
+  await pendente;
+  assert.equal(baixar.mock.callCount(), 0);
 });

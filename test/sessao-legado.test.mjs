@@ -47,14 +47,17 @@ test('malformados do legado são descartados antes da prévia', () => {
   });
   const falas = [['x'.repeat(401), 'Frase extensa'], ['En', 'blob:sintetico'],
     ['   ', 'Frase sem conteúdo'], ['En', null], ['En válido', 'Pt válido']];
-  const registros = lerLegado(fonte, falas, {});
+  let registros;
+  assert.doesNotThrow(() => { registros = lerLegado(fonte, falas, {}); });
   assert.deepEqual(registros.map(({ valor }) => valor), [
     { id: 'legado-frase-4', en: 'En válido', pt: 'Pt válido', origem: 'cafe' },
     { id: 'cinema', ...tentativa }
   ]);
-  assert.deepEqual(lerLegado(armazenamento({
-    'charles.maior': '#', 'charles.frases': '{"0":true}', 'charles.plano': '!'
-  }), [], {}), []);
+  assert.doesNotThrow(() => {
+    assert.deepEqual(lerLegado(armazenamento({
+      'charles.maior': '#', 'charles.frases': '{"0":true}', 'charles.plano': '!'
+    }), [], {}), []);
+  });
 });
 
 test('legado de preferência e tema não substitui valores da conta obtidos antes ou depois da revisão', () => {
