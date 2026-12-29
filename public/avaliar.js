@@ -59,9 +59,13 @@ const quartoCoordenado = String.raw`(?:${determinanteDoQuarto} ${quartoComModifi
 const auxiliarNegado = String.raw`(?:(?:are|is|was|were|could|might|must|should|would|do|does|did|has|have|had)n't|can't|won't|shan't|cannot)`;
 const verboDeEstadoDoQuarto = '(?:need|require|look|seem|remain|feel|smell|face|overlook|open|close|stay|cost|work)';
 const verboDoQuarto = flexao => String.raw`(?:${auxiliar}|${auxiliarNegado}|might|shall|${verboDeEstadoDoQuarto}${flexao})`;
+// Após 's, um substantivo como em "closed door" mantém o quarto no destino da chave.
+const estadoDoQuarto = '(?:ready|(?:un)?clean|dirty|open|closed|available|free)';
+const complementoDoPredicativo = String.raw`(?: (?:for|to)(?: (?!and\b|or\b|but\b)[a-z'-]+)+)?`;
+const predicativoDoQuarto = String.raw`(?:still )?(?:${estadoDoQuarto}|(?:(?:not|already|being|been|too|very) )+[a-z]+(?:-[a-z]+)*)${complementoDoPredicativo}(?= *(?:[.!?;]|$))`;
 const predicadoDoQuarto = flexao => [
   String.raw`'(?:re|ll|ve|d)\b`,
-  String.raw`'s (?=(?:not|already|still|being|been|ready|clean|dirty|open|closed|available|free)\b(?!-))`,
+  String.raw`'s ${predicativoDoQuarto}`,
   String.raw` (?:(?:still|already|also|just|often|always|never|[a-z]{3,}ly) )*${verboDoQuarto(flexao)}\b(?!['-])`
 ].join('|');
 // Após a coordenação, um quarto sem "for" pode ser o sujeito da próxima oração.

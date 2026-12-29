@@ -429,6 +429,68 @@ test('virada do hotel mantém a anuência após oração independente sobre o qu
   }
 });
 
+test('virada do hotel esclarece quando a chave serve a um objeto do quarto', () => {
+  for (const destino of [
+    "and my room's closed door",
+    "and my new room's very small window",
+    "and my own room's lock",
+    "and my room's lovely door",
+    "and my room's still water",
+    "and my room's closed, glass door",
+    "and my room's closed for cleaning and for my own room",
+    "and my room's closed for cleaning or for my own room",
+    "and my room's closed for cleaning but for my own room",
+    "and my rooms' closed doors",
+    "but my room's already damaged lock",
+    "and for my room's closed door"
+  ]) {
+    for (const complemento of apóstrofos(destino)) {
+      for (const fala of [
+        `Can I pick a key up for the locker ${complemento}?`,
+        `Is a key pickup for the locker ${complemento} available?`,
+        `I can't pick one key up for the locker ${complemento}.`,
+        `I cannot pick one key up for the locker ${complemento}.`
+      ]) {
+        const texto = `${fala} Actually, yes.`;
+        const { estado, copia, estrategia } = avaliar(cena('hotel'), 'virada', texto);
+        assert.deepEqual([estado, copia, estrategia], ['esclarecer', false, false], texto);
+      }
+    }
+  }
+});
+
+test('virada do hotel mantém a anuência com o predicado contraído ou completo', () => {
+  for (const [sujeito, predicado, verbo = 'is'] of [
+    ['my new room', 'too small'],
+    ['my own room', 'very small'],
+    ['my new room', 'still too small'],
+    ['my room', 'not very clean'],
+    ['my room', 'already clean'],
+    ['my room', 'being cleaned'],
+    ['my room', 'been cleaned', 'has'],
+    ['my room', 'clean'],
+    ['my room', 'dirty'],
+    ['my room', 'open'],
+    ['my room', 'available'],
+    ['my room', 'free'],
+    ['my room', 'very well-lit'],
+    ['my room', 'closed'],
+    ['my room', 'closed for cleaning'],
+    ['my room', 'too small for our luggage'],
+    ['my room', 'too small to share']
+  ]) {
+    for (const oracao of [...apóstrofos(`${sujeito}'s ${predicado}`), `${sujeito} ${verbo} ${predicado}`]) {
+      for (const recusa of ["can't", 'cannot']) {
+        avancar('hotel', 'virada', `I ${recusa} pick one key up for the locker, but ${oracao}. Actually, yes.`);
+      }
+      avancar('hotel', 'virada', `Can I pick a key up for the locker, and ${oracao}? Actually, yes.`);
+    }
+  }
+  for (const oracao of apóstrofos("my room's closed")) {
+    avancar('hotel', 'virada', `I cannot pick one key up for the locker, but ${oracao} ; Actually, yes.`);
+  }
+});
+
 test('virada do hotel distingue modificadores do quarto de outra ação ou outro objeto', () => {
   for (const complemento of [
     'and ask to see my own room',
