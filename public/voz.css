@@ -12,3 +12,10 @@
   border: 1px solid currentColor; border-radius: .75rem;
   font: inherit;
 }
+
+.voz-atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.voz :is(.voz-atalhos button, .voz-envio) { white-space: normal; overflow-wrap: anywhere; }

@@ -5,8 +5,14 @@ const avisos = [
   ['Processador', 'processador'], ['Finalidade', 'finalidade'],
   ['Retenção', 'retencao'], ['Versão do aviso', 'versaoAviso']
 ];
+const camposConsentimento = [
+  ['Quem recebe o áudio', 'processador'], ['Para quê', 'finalidade'],
+  ['Por quanto tempo pode guardar', 'retencao']
+];
 const textoValido = texto => typeof texto === 'string' && texto.trim().length > 0;
-let som;
+const avisoValido = aviso => aviso?.ativo === true && aviso.maxMs === maxMs &&
+  avisos.every(([, campo]) => textoValido(aviso[campo]));
+let som, ultimaDescricao = 0;
 
 export function pararAudio() {
   som?.abort();
@@ -90,8 +96,28 @@ export async function falar({ en }, lento = false, arquivo = '') {
   });
 }
 
+const campoPronunciaValido = (valor, limite) => typeof valor === 'string' &&
+  valor.length <= limite && /[\p{L}\p{N}]/u.test(valor);
+
+function observacaoValida(dados, texto) {
+  if (dados?.tipo === 'clara') return { tipo: 'clara' };
+  const trecho = dados?.trecho;
+  if (!campoPronunciaValido(trecho, 120) || !texto.includes(trecho)) return;
+  if (dados.tipo === 'duvida') {
+    const { alternativa } = dados;
+    const comparar = valor => valor.toLowerCase().replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, '');
+    if (campoPronunciaValido(alternativa, 80) && comparar(alternativa) !== comparar(trecho)) {
+      return { tipo: 'duvida', trecho, alternativa };
+    }
+  }
+  if (dados.tipo === 'dica' && campoPronunciaValido(dados.dica, 240)) {
+    return { tipo: 'dica', trecho, dica: dados.dica };
+  }
+}
+
 export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, aoEnsaio, aoExpirar,
-  rotulo = 'Gravar minha resposta', avisoTexto = '', copiarTexto = false }) {
+  rotulo = 'Gravar minha resposta', avisoTexto = '', copiarTexto = false,
+  aceitarAnalise = true, somenteEnsaio = false }) {
   const doc = container.ownerDocument;
   const vida = new AbortController();
   let vez, gravacao, wav, chave;
@@ -129,26 +155,27 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   function inicio(mensagem = '', focar = true, extras = []) {
     limpar();
     const gravar = botao(rotulo, iniciar, 'principal');
-    const alternativas = mensagem ? [gravar, ...extras, escrever()] : [gravar];
+    const alternativas = mensagem ? [gravar, ...extras, ...escrever()] : [gravar];
     mostrar(mensagem, alternativas, focar ? gravar : null);
   }
 
   const descartar = (rotulo = 'Descartar e voltar') => botao(rotulo, () => inicio());
-  const escrever = (rotulo = 'Prefiro escrever') => botao(rotulo, () => {
+  const escrever = (rotulo = 'Prefiro escrever') => somenteEnsaio ? [] : [botao(rotulo, () => {
     inicio();
     aoEscrever();
-  }, 'apoio');
+  }, 'apoio')];
   const regravar = () => botao('Gravar de novo', iniciar, 'apoio');
 
   async function iniciar() {
     limpar();
     pararAudio();
     if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) {
-      return inicio('Este navegador não permite gravar. Você pode escrever.');
+      return inicio(somenteEnsaio ? 'Este navegador não permite gravar.'
+        : 'Este navegador não permite gravar. Você pode escrever.');
     }
     vez = new AbortController();
     const sinal = vez.signal;
-    mostrar('Aguardando acesso ao microfone…', [descartar('Cancelar'), escrever()]);
+    mostrar('Aguardando acesso ao microfone…', [descartar('Cancelar'), ...escrever()]);
     try {
       const fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
       const trilhas = fluxo.getTracks();
@@ -162,7 +189,9 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
         const instrucoes = criar('details');
         instrucoes.append(criar('summary', 'Ver instruções'), criar('p',
           'Abra as permissões deste site no navegador, permita o microfone e tente gravar de novo.'));
-        inicio('O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.', true, [instrucoes]);
+        const mensagem = somenteEnsaio ? 'O microfone está bloqueado. Veja como liberar o acesso.'
+          : 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.';
+        inicio(mensagem, true, [instrucoes]);
       } else inicio('Não consegui gravar. Confira o microfone e tente de novo.');
     }
   }
@@ -191,7 +220,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     const falhar = () => inicio('A gravação foi interrompida. Tente gravar de novo.');
     function parar() {
       clearTimeout(limite);
-      mostrar('Preparando a gravação…', [descartar('Cancelar'), escrever()]);
+      mostrar('Preparando a gravação…', [descartar('Cancelar'), ...escrever()]);
       try {
         if (gravador.state !== 'inactive') gravador.stop();
       } catch {
@@ -218,7 +247,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       botao('Parar gravação', parar, 'principal voz-parar'),
       descartar('Descartar gravação'),
       criar('p', 'Você pode se ouvir depois de parar. Ao sair desta tela ou ocultar a página, a gravação será descartada.'),
-      escrever('Parar e escrever')
+      ...escrever('Parar e escrever')
     ]);
   }
 
@@ -240,11 +269,13 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       aoEnsaio();
     }, 'apoio')] : [];
     const privacidade = chave ? 'Já houve uma tentativa de envio deste áudio.' : 'A gravação está só neste aparelho.';
-    const transcricao = podeTranscrever ? [botao('Ver como transcrever', () => transcrever(), 'apoio')] : [];
-    mostrar(mensagem || privacidade, [
-      criar('h2', 'Quer se ouvir?'), ouvir, regravar(), descartar('Descartar'), ...ensaio,
-      criar('h3', 'Responder ao Charles'), ...transcricao, escrever()
-    ]);
+    const controles = [criar('h2', 'Quer se ouvir?'), ouvir, regravar(), descartar('Descartar'), ...ensaio];
+    if (!somenteEnsaio) {
+      controles.push(criar('h3', 'Responder ao Charles'));
+      if (podeTranscrever) controles.push(botao('Ver como transcrever', () => transcrever(), 'apoio'));
+      controles.push(...escrever());
+    }
+    mostrar(mensagem || privacidade, controles);
   }
 
   function expirar() {
@@ -266,11 +297,16 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     if (!sinal.aborted) expirar();
   }
 
-  async function transcrever(aviso) {
+  async function transcrever(aviso, comAnalise = false) {
     pararAudio();
     const sinal = vez.signal;
     const pedido = AbortSignal.any([sinal, AbortSignal.timeout(maxMs)]);
-    mostrar(aviso ? 'Transcrevendo…' : 'Consultando o aviso de transcrição…', [descartar('Cancelar'), escrever()]);
+    const andamento = aviso ? 'Transcrevendo…' : 'Consultando o aviso de transcrição…';
+    mostrar(comAnalise ? 'Transcrevendo e conferindo a clareza…' : andamento, [descartar('Cancelar'), ...escrever()]);
+    const rota = comAnalise ? '/api/pronuncia' : '/api/transcricao';
+    const piloto = (!aviso || comAnalise) && doc.defaultView.location?.pathname === '/ensaio.html' &&
+      doc.getElementById('piloto-estado')?.textContent === 'Ensaio com áudio sintético e progresso temporário.';
+    const acao = comAnalise ? 'transcrever e conferir a clareza' : 'transcrever';
     try {
       const opcoes = { signal: pedido, cache: 'no-store', redirect: 'error' };
       if (aviso) {
@@ -286,18 +322,21 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
         };
         opcoes.body = wav;
       }
-      const resposta = await fetch('/api/transcricao', opcoes);
+      const resposta = await fetch(piloto ? rota + '?ensaio=1' : rota, opcoes);
       pedido.throwIfAborted();
       if (aviso && resposta.status === 403) return conferirConta(pedido, sinal);
       if ([401, 403].includes(resposta.status)) return expirar();
       if (!resposta.ok) {
         if (!aviso || [429, 503].includes(resposta.status)) {
-          return local('A transcrição está indisponível agora. Você pode tentar mais tarde ou escrever.');
+          const modalidade = comAnalise ? 'A transcrição com análise de clareza' : 'A transcrição';
+          return local(`${modalidade} está indisponível agora. Você pode tentar mais tarde ou escrever.`);
         }
+        const falha = comAnalise ? 'Não consegui transcrever e conferir a clareza nesta gravação.'
+          : 'Não consegui transcrever esta gravação.';
         const mensagem = {
           409: 'Este envio já foi recebido.',
           422: 'A gravação não gerou texto.'
-        }[resposta.status] ?? 'Não consegui transcrever esta gravação.';
+        }[resposta.status] ?? falha;
         return local(`${mensagem} Você pode regravar ou escrever.`, false);
       }
       const dados = await resposta.json();
@@ -305,35 +344,81 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       if (!aviso) return mostrarAviso(dados);
       if (!textoValido(dados?.texto)) return local('Não apareceu texto na transcrição. Você pode regravar ou escrever.', false);
       gravacao = wav = null;
-      conferir(dados.texto.trim());
+      const texto = dados.texto.trim();
+      conferir(texto, comAnalise ? observacaoValida(dados.pronuncia, texto) : undefined);
     } catch {
       if (sinal.aborted) return;
       if (!aviso) return local('Não consegui consultar o aviso. Você pode tentar de novo ou escrever.');
       local(chave ? 'Não consegui confirmar o envio. Você pode tentar de novo com a mesma gravação.'
-        : 'Não consegui transcrever agora. Você pode tentar de novo, regravar ou escrever.');
+        : `Não consegui ${acao} agora. Você pode tentar de novo, regravar ou escrever.`);
     }
+  }
+
+  function detalhesAviso(aviso, campos = avisos) {
+    const detalhes = criar('dl');
+    for (const [rotulo, campo] of campos) {
+      detalhes.append(criar('dt', rotulo), criar('dd', aviso[campo]));
+    }
+    return detalhes;
+  }
+
+  function mostrarEscolha(aviso, analise, comAnalise) {
+    const opcao = comAnalise ? {
+      dados: analise, titulo: 'Transcrever e conferir a clareza',
+      envio: 'Enviar áudio para transcrever e conferir a clareza', alternativa: 'Quero só transcrever'
+    } : {
+      dados: aviso, titulo: 'Só transcrever',
+      envio: 'Enviar áudio só para transcrever', alternativa: 'Quero conferir a clareza'
+    };
+    const titulo = Object.assign(criar('h2', opcao.titulo), { tabIndex: -1 });
+    const atalhos = criar('div');
+    atalhos.className = 'voz-atalhos';
+    atalhos.append(botao(opcao.alternativa, () => mostrarEscolha(aviso, analise, !comAnalise), 'apoio'),
+      botao('Voltar à gravação', () => local()));
+
+    const detalhes = detalhesAviso(opcao.dados, camposConsentimento);
+    detalhes.id = 'voz-aviso-' + ++ultimaDescricao;
+    const enviar = botao(opcao.envio, () => transcrever(opcao.dados, comAnalise), 'principal voz-envio');
+    enviar.setAttribute('aria-describedby', detalhes.id);
+    const versao = criar('details');
+    versao.append(criar('summary', 'Versão do aviso'), criar('p', opcao.dados.versaoAviso));
+    mostrar('Confira como o áudio será usado antes de enviar.', [
+      titulo, atalhos, detalhes, enviar, versao, descartar(), ...escrever()
+    ], titulo);
   }
 
   function mostrarAviso(aviso) {
-    if (!textoValido(conta) || aviso?.ativo !== true || aviso.maxMs !== maxMs ||
-        !avisos.every(([, campo]) => textoValido(aviso[campo]))) {
+    if (!textoValido(conta) || !avisoValido(aviso)) {
       return local('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
     }
-    const detalhes = criar('dl');
-    for (const [rotulo, campo] of avisos) {
-      detalhes.append(criar('dt', rotulo), criar('dd', aviso[campo]));
+    const analise = aviso.pronuncia;
+    if (aceitarAnalise && avisoValido(analise) && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(analise.versaoAviso) &&
+        analise.versaoAviso !== aviso.versaoAviso) {
+      return mostrarEscolha(aviso, analise, true);
     }
     const cancelar = botao('Voltar à gravação', () => local());
     mostrar('Confira como o áudio será usado antes de enviar.', [
-      detalhes, botao('Enviar áudio para transcrever', () => transcrever(aviso), 'principal'),
-      cancelar, descartar(), escrever()
+      detalhesAviso(aviso), botao('Enviar áudio para transcrever', () => transcrever(aviso), 'principal'),
+      cancelar, descartar(), ...escrever()
     ], cancelar);
   }
 
-  function conferir(texto) {
+  function conferir(texto, pronuncia) {
     const resposta = Object.assign(criar('textarea'), { value: texto, readOnly: true });
     const campo = criar('label', copiarTexto ? 'Sua transcrição' : 'Sua resposta');
     campo.append(resposta);
+    const duvida = pronuncia?.tipo === 'duvida';
+    let pergunta;
+    const observacoes = [];
+    if (duvida) {
+      const citar = trecho => Object.assign(criar('q', trecho), { lang: 'en' });
+      pergunta = criar('p');
+      pergunta.append(criar('span', 'Entendi '), citar(pronuncia.trecho),
+        criar('span', '. Você quis dizer '), citar(pronuncia.alternativa), criar('span', '?'));
+      pergunta.id = 'voz-duvida-' + ++ultimaDescricao;
+      resposta.setAttribute('aria-describedby', pergunta.id);
+      observacoes.push(pergunta);
+    }
     let editada = false;
     const editar = botao('Editar texto', controle => {
       resposta.readOnly = false;
@@ -344,16 +429,23 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       const frase = resposta.value.trim();
       if (!frase) return;
       inicio();
-      aoConfirmar(frase, editada ? 'editada' : 'fala');
+      const modo = editada || frase !== texto ? 'editada' : 'fala';
+      if (modo === 'fala' && pronuncia && !duvida) return aoConfirmar(frase, modo, pronuncia);
+      aoConfirmar(frase, modo);
     }, 'principal');
     resposta.oninput = () => {
+      if (pergunta) {
+        pergunta.remove();
+        resposta.removeAttribute('aria-describedby');
+        pergunta = null;
+      }
       editada = true;
       confirmar.disabled = !resposta.value.trim();
     };
     const aviso = avisoTexto ? [criar('p', avisoTexto)] : [];
     mostrar('Confira o texto antes de responder ao Charles.', [
-      criar('h2', 'Foi isso que você disse?'), campo, editar, regravar(),
-      ...aviso, confirmar, descartar(), escrever()
+      criar('h2', 'Foi isso que você disse?'), ...observacoes, campo, editar, regravar(),
+      ...aviso, confirmar, descartar(), ...escrever()
     ], resposta);
   }
 

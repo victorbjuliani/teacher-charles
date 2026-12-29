@@ -38,6 +38,7 @@ class Elemento {
     this.pai = null;
   }
   setAttribute(nome, valor) { this.atributos.set(nome, valor); }
+  removeAttribute(nome) { this.atributos.delete(nome); }
   focus() { this.ownerDocument.activeElement = this; }
   click() {
     if (!this.disabled) {
@@ -1352,4 +1353,603 @@ test('a parada manual e o descarte removem o temporizador da captura', async t =
   t.mock.timers.tick(30_000);
   assert.equal(tela.status(), '');
   tela.botao('Gravar minha resposta');
+});
+
+const avisoAnalise = {
+  ...aviso, processador: 'Processador de clareza', finalidade: 'Transcrever e conferir a clareza',
+  retencao: 'Até dois dias', versaoAviso: 'aviso-de-clareza-1'
+};
+const avisosComAnalise = { ...aviso, pronuncia: avisoAnalise };
+const enviarAnalise = 'Enviar áudio para transcrever e conferir a clareza';
+const enviarSoTexto = 'Enviar áudio só para transcrever';
+const atalhoSoTexto = 'Quero só transcrever';
+const dicaDeTeste = { tipo: 'dica', trecho: 'aisle', dica: 'Pratique o som inicial da palavra.' };
+const duvidaDeTeste = { tipo: 'duvida', trecho: 'aisle', alternativa: 'window' };
+const trechoDe120 = 'I need an aisle seat near the front of the plane because my next flight leaves in thirty minutes and I have a connection';
+
+async function lerAvisos(tela) {
+  await gravar(tela);
+  await tela.clicar('Ver como transcrever');
+}
+
+function configurarPagina(tela, caminho, indicador) {
+  tela.doc.defaultView.location = { pathname: caminho };
+  tela.doc.getElementById = id => id === 'piloto-estado' ? { textContent: indicador } : null;
+}
+
+test('clareza: cada escolha informa quem recebe o áudio, finalidade, retenção e versão', async t => {
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: dicaDeTeste } : avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await gravar(tela);
+  assert.deepEqual(tela.pedidos, []);
+  await tela.clicar('Ouvir minha gravação');
+  await tela.clicar('Parar de ouvir');
+  assert.deepEqual(tela.pedidos, []);
+  await tela.clicar('Ver como transcrever');
+  assert.equal(tela.doc.activeElement, tela.buscar('Transcrever e conferir a clareza', 'H2'));
+  assert.equal(tela.doc.activeElement.tabIndex, -1);
+  assert.equal(tela.pedidos.length, 1);
+  assert.equal(tela.pedidos[0].method, undefined);
+  assert.equal(tela.pedidos[0].body, undefined);
+  assert.deepEqual(tela.decodificacoes, []);
+
+  const conferirAviso = (titulo, atalho, rotulo, dados) => {
+    assert.equal(tela.doc.activeElement, tela.buscar(titulo, 'H2'));
+    const alternativas = tela.botao(atalho).pai;
+    assert.ok(alternativas.contains(tela.botao('Voltar à gravação')));
+    const botao = tela.botao(rotulo);
+    assert.equal(alternativas.pai, botao.pai);
+    assert.equal(botao.pai.filhos[1], alternativas);
+    const detalhes = botao.pai.filhos[2];
+    assert.equal(detalhes.tagName, 'DL');
+    assert.ok(detalhes.id);
+    assert.equal(botao.pai.filhos[3], botao);
+    assert.equal(botao.atributos.get('aria-describedby'), detalhes.id);
+    assert.deepEqual(detalhes.filhos.map(el => el.textContent), [
+      'Quem recebe o áudio', dados.processador, 'Para quê', dados.finalidade,
+      'Por quanto tempo pode guardar', dados.retencao
+    ]);
+    const versao = botao.pai.filhos[4];
+    assert.equal(versao.tagName, 'DETAILS');
+    assert.equal(versao.filhos[0].textContent, 'Versão do aviso');
+    assert.equal(versao.filhos[1].textContent, dados.versaoAviso);
+    return detalhes.id;
+  };
+
+  const avisoPrincipal = conferirAviso('Transcrever e conferir a clareza', atalhoSoTexto, enviarAnalise, avisoAnalise);
+  assert.match(tela.botao(enviarAnalise).className, /\bprincipal\b/);
+  assert.equal(tela.buscar(enviarSoTexto), undefined);
+  await tela.clicar(atalhoSoTexto);
+  const avisoSimples = conferirAviso('Só transcrever', 'Quero conferir a clareza', enviarSoTexto, aviso);
+  assert.notEqual(avisoPrincipal, avisoSimples);
+  assert.equal(tela.buscar(enviarAnalise), undefined);
+  assert.equal(tela.pedidos.length, 1);
+  await tela.clicar('Quero conferir a clareza');
+  conferirAviso('Transcrever e conferir a clareza', atalhoSoTexto, enviarAnalise, avisoAnalise);
+  assert.equal(tela.pedidos.length, 1);
+  await tela.clicar('Voltar à gravação');
+  assert.match(tela.status(), /só neste aparelho/);
+  assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+  await tela.clicar('Ver como transcrever');
+  const envio = tela.botao(enviarAnalise);
+  envio.click();
+  envio.onclick();
+  await setImmediate();
+  const post = tela.pedidos.filter(pedido => pedido.method === 'POST');
+  assert.equal(post.length, 1);
+  assert.equal(post[0].destino, '/api/pronuncia');
+  assert.equal(post[0].redirect, 'error');
+  assert.deepEqual(post[0].headers, {
+    'Content-Type': 'audio/wav', 'Idempotency-Key': '00000000-0000-4000-a000-000000000001',
+    'X-Charles-Conta': 'conta-sintetica', 'X-Charles-Aviso': avisoAnalise.versaoAviso
+  });
+  assert.equal(post[0].body.type, 'audio/wav');
+  assert.equal(tela.permissoes, 1);
+  assert.deepEqual(eventos, []);
+  assert.equal(tela.buscar(dicaDeTeste.dica, 'P'), undefined);
+  await tela.clicar('Enviar resposta');
+  assert.deepEqual(eventos, [[frase, 'fala', dicaDeTeste]]);
+});
+
+test('clareza: descartar ou escrever em cada aviso encerra a gravação sem enviar', async t => {
+  for (const [titulo, envio] of [
+    ['Transcrever e conferir a clareza', enviarAnalise], ['Só transcrever', enviarSoTexto]
+  ]) {
+    for (const saida of ['Descartar e voltar', 'Prefiro escrever']) {
+      await t.test(titulo + ' / ' + saida, async t => {
+        const tela = navegador(t, { fetch: () => resposta(avisosComAnalise) });
+        const campo = tela.doc.createElement('textarea');
+        tela.raiz.append(campo);
+        let chamadasEscrita = 0;
+        const { desmontar, eventos } = montar(tela, {
+          aoEscrever() {
+            chamadasEscrita++;
+            campo.focus();
+          }
+        });
+        await lerAvisos(tela);
+        if (envio === enviarSoTexto) await tela.clicar(atalhoSoTexto);
+        assert.equal(tela.doc.activeElement, tela.buscar(titulo, 'H2'));
+        const enviar = tela.botao(envio);
+        assert.equal(desmontar.pendente(), true);
+
+        await tela.clicar(saida);
+        const botaoGravar = tela.botao('Gravar minha resposta');
+        const vaiEscrever = saida === 'Prefiro escrever';
+        assert.equal(desmontar.pendente(), false);
+        assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+        assert.equal(tela.buscar('Ver como transcrever'), undefined);
+        assert.equal(tela.doc.activeElement, vaiEscrever ? campo : botaoGravar);
+        assert.equal(chamadasEscrita, vaiEscrever ? 1 : 0);
+        assert.deepEqual(eventos, []);
+
+        enviar.onclick();
+        await setImmediate();
+        assert.deepEqual(tela.pedidos.map(({ destino, method, body }) => [destino, method, body]), [
+          ['/api/transcricao', undefined, undefined]
+        ]);
+        assert.deepEqual(tela.decodificacoes, []);
+      });
+    }
+  }
+});
+
+test('clareza: enviar só para transcrever ignora qualquer análise na resposta', async t => {
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: dicaDeTeste } : avisosComAnalise)
+  });
+  const { eventos } = montar(tela, { copiarTexto: true });
+  await lerAvisos(tela);
+  await tela.clicar(atalhoSoTexto);
+  await tela.clicar(enviarSoTexto);
+  const post = tela.pedidos.filter(pedido => pedido.method === 'POST');
+  assert.equal(post.length, 1);
+  assert.equal(post[0].destino, '/api/transcricao');
+  assert.equal(post[0].headers['X-Charles-Aviso'], aviso.versaoAviso);
+  assert.equal(tela.doc.activeElement.value, frase);
+  await tela.clicar('Usar este texto');
+  assert.deepEqual(eventos, [[frase, 'fala']]);
+});
+
+test('clareza: versão de aviso no limite de 64 caracteres oferece análise', async t => {
+  const versaoAviso = 'v'.repeat(64);
+  const pronuncia = { ...avisoAnalise, versaoAviso };
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: frase } : { ...aviso, pronuncia })
+  });
+  montar(tela);
+  await lerAvisos(tela);
+  assert.ok(tela.buscar(versaoAviso, 'P'));
+  await tela.clicar(enviarAnalise);
+  const envio = tela.pedidos.at(-1);
+  assert.equal(envio.method, 'POST');
+  assert.equal(envio.destino, '/api/pronuncia');
+  assert.equal(envio.headers['X-Charles-Aviso'], versaoAviso);
+});
+
+test('clareza: anúncio ausente ou inválido mantém somente a transcrição antiga', async t => {
+  for (const [caso, pronuncia] of [
+    ['ausente', undefined], ['desligada', { ...avisoAnalise, ativo: false }],
+    ['limite diferente', { ...avisoAnalise, maxMs: 31000 }],
+    ['sem destinatário', { ...avisoAnalise, processador: ' ' }],
+    ['sem finalidade', { ...avisoAnalise, finalidade: 1 }],
+    ['sem retenção', { ...avisoAnalise, retencao: '' }],
+    ['versão malformada', { ...avisoAnalise, versaoAviso: 'aviso de análise' }],
+    ['versão com 65 caracteres', { ...avisoAnalise, versaoAviso: 'v'.repeat(65) }],
+    ['versão repetida', { ...avisoAnalise, versaoAviso: aviso.versaoAviso }]
+  ]) {
+    await t.test(caso, async t => {
+      const tela = navegador(t, {
+        fetch: ({ method }) => resposta(method ? { texto: frase } : { ...aviso, pronuncia })
+      });
+      const { eventos } = montar(tela);
+      await lerAvisos(tela);
+      assert.equal(tela.buscar(enviarAnalise), undefined);
+      assert.equal(tela.buscar(atalhoSoTexto), undefined);
+      await tela.clicar('Enviar áudio para transcrever');
+      assert.equal(tela.pedidos.at(-1).destino, '/api/transcricao');
+      assert.equal(tela.pedidos.at(-1).headers['X-Charles-Aviso'], aviso.versaoAviso);
+      await tela.clicar('Enviar resposta');
+      assert.deepEqual(eventos, [[frase, 'fala']]);
+    });
+  }
+});
+
+test('clareza: um aviso de análise sozinho não autoriza envio', async t => {
+  const tela = navegador(t, { fetch: () => resposta({ ...avisosComAnalise, ativo: false }) });
+  montar(tela);
+  await lerAvisos(tela);
+  assert.equal(tela.buscar(enviarAnalise), undefined);
+  assert.equal(tela.buscar(atalhoSoTexto), undefined);
+  assert.equal(tela.buscar('Enviar áudio para transcrever'), undefined);
+  tela.botao('Ouvir minha gravação');
+  tela.botao('Prefiro escrever');
+  assert.equal(tela.pedidos.length, 1);
+});
+
+test('clareza: só a página de ensaio com o indicador ativo marca a consulta e a análise', async t => {
+  const pronto = 'Ensaio com áudio sintético e progresso temporário.';
+  for (const [caso, caminho, indicador, sufixo] of [
+    ['ensaio ativo', '/ensaio.html', pronto, '?ensaio=1'],
+    ['página normal', '/', pronto, ''],
+    ['ensaio sem indicador', '/ensaio.html', undefined, ''],
+    ['ensaio não iniciou', '/ensaio.html', 'O ensaio não pôde começar.', '']
+  ]) {
+    await t.test(caso, async t => {
+      const tela = navegador(t, {
+        fetch: ({ method }) => resposta(method ? { texto: frase } : avisosComAnalise)
+      });
+      configurarPagina(tela, caminho, indicador);
+      montar(tela);
+      await lerAvisos(tela);
+      await tela.clicar(enviarAnalise);
+      assert.deepEqual(tela.pedidos.map(({ destino }) => destino), [
+        '/api/transcricao' + sufixo, '/api/pronuncia' + sufixo
+      ]);
+      await tela.clicar('Descartar e voltar');
+      await lerAvisos(tela);
+      await tela.clicar(atalhoSoTexto);
+      await tela.clicar(enviarSoTexto);
+      assert.equal(tela.pedidos.at(-1).destino, '/api/transcricao');
+    });
+  }
+});
+
+test('clareza: dúvida acessível aparece na conferência e nunca segue como dica', async t => {
+  for (const corrigir of [false, true]) await t.test(corrigir ? 'editar' : 'confirmar', async t => {
+    const tela = navegador(t, {
+      fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: duvidaDeTeste } : avisosComAnalise)
+    });
+    const { eventos } = montar(tela);
+    await lerAvisos(tela);
+    assert.equal(tela.buscar('window', 'Q'), undefined);
+    await tela.clicar(enviarAnalise);
+    const campo = tela.doc.activeElement;
+    assert.equal(campo.tagName, 'TEXTAREA');
+    assert.equal(campo.value, frase);
+    const duvida = tela.raiz.todos().find(el => el.id === campo.atributos.get('aria-describedby'));
+    assert.ok(duvida, 'dúvida referenciada pelo campo');
+    assert.equal(duvida.textContent, 'Entendi aisle. Você quis dizer window?');
+    assert.deepEqual(duvida.filhos.filter(el => el.tagName === 'Q').map(el => el.lang), ['en', 'en']);
+    assert.deepEqual(eventos, []);
+    const esperado = corrigir ? frase.replace('aisle', 'window') : frase;
+    if (corrigir) {
+      await tela.clicar('Editar texto');
+      campo.value = esperado;
+      campo.oninput();
+      assert.equal(tela.buscar('window', 'Q'), undefined);
+      assert.equal(campo.atributos.has('aria-describedby'), false);
+      campo.oninput();
+    }
+    await tela.clicar('Enviar resposta');
+    assert.deepEqual(eventos, [[esperado, corrigir ? 'editada' : 'fala']]);
+    assert.equal(tela.buscar('window', 'Q'), undefined);
+    assert.equal(tela.pedidos.length, 2);
+  });
+});
+
+test('clareza: fala clara segue apenas após confirmação sem edição', async t => {
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: { tipo: 'clara' } } : avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.deepEqual(eventos, []);
+  await tela.clicar('Enviar resposta');
+  assert.deepEqual(eventos, [[frase, 'fala', { tipo: 'clara' }]]);
+});
+
+test('clareza: editar, até revertendo o texto, deixa a análise para trás', async t => {
+  for (const entrada of ['edição revertida', 'campo alterado sem evento']) await t.test(entrada, async t => {
+    const tela = navegador(t, {
+      fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: dicaDeTeste } : avisosComAnalise)
+    });
+    const { eventos } = montar(tela);
+    await lerAvisos(tela);
+    await tela.clicar(enviarAnalise);
+    const campo = tela.doc.activeElement;
+    await tela.clicar('Editar texto');
+    campo.value = 'Thanks.';
+    if (entrada === 'edição revertida') {
+      assert.doesNotThrow(() => campo.oninput());
+      campo.value = frase;
+      campo.oninput();
+    }
+    await tela.clicar('Enviar resposta');
+    assert.deepEqual(eventos, [[campo.value, 'editada']]);
+  });
+});
+
+test('clareza: trecho e dica nos limites de 120 e 240 caracteres seguem com o texto', async t => {
+  const texto = trechoDe120 + '.';
+  const pronuncia = { ...dicaDeTeste, trecho: trechoDe120, dica: 'a'.repeat(240) };
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto, pronuncia } : avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.equal(tela.doc.activeElement.value, texto);
+  await tela.clicar('Enviar resposta');
+  assert.deepEqual(eventos, [[texto, 'fala', pronuncia]]);
+});
+
+test('clareza: alternativa no limite de 80 caracteres aparece ao conferir o texto', async t => {
+  const alternativa = 'a'.repeat(80);
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: frase, pronuncia: { ...duvidaDeTeste, alternativa } }
+      : avisosComAnalise)
+  });
+  montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  const citacao = tela.buscar(alternativa, 'Q');
+  assert.ok(citacao, 'alternativa de 80 caracteres visível');
+  assert.equal(tela.doc.activeElement.atributos.get('aria-describedby'), citacao.pai.id);
+});
+
+test('clareza: análise ausente ou fora do contrato preserva só o texto', async t => {
+  const trechoDe121 = trechoDe120 + 's';
+  for (const [caso, pronuncia, texto = frase] of [
+    ['abstenção', null],
+    ['tipo desconhecido', { ...duvidaDeTeste, dica: dicaDeTeste.dica, tipo: 'sotaque' }],
+    ['trecho de outro contexto', { ...dicaDeTeste, trecho: 'bus' }],
+    ['trecho vazio', { ...dicaDeTeste, trecho: ' ' }],
+    ['trecho com 121 caracteres', { ...dicaDeTeste, trecho: trechoDe121 }, trechoDe121 + '.'],
+    ['dica vazia', { ...dicaDeTeste, dica: '' }],
+    ['dica sem palavras', { ...dicaDeTeste, dica: '???' }],
+    ['dica em lista', { ...dicaDeTeste, dica: [dicaDeTeste.dica] }],
+    ['dica muito longa', { ...dicaDeTeste, dica: 'a'.repeat(241) }],
+    ['alternativa vazia', { ...duvidaDeTeste, alternativa: '' }],
+    ['alternativa muito longa', { ...duvidaDeTeste, alternativa: 'a'.repeat(81) }],
+    ['alternativa igual', { ...duvidaDeTeste, alternativa: 'Aisle?' }]
+  ]) {
+    await t.test(caso, async t => {
+      const tela = navegador(t, {
+        fetch: ({ method }) => resposta(method ? { texto, pronuncia } : avisosComAnalise)
+      });
+      const { eventos } = montar(tela);
+      await lerAvisos(tela);
+      await tela.clicar(enviarAnalise);
+      assert.equal(tela.doc.activeElement.value, texto);
+      assert.equal(tela.doc.activeElement.atributos.has('aria-describedby'), false);
+      await tela.clicar('Enviar resposta');
+      assert.deepEqual(eventos, [[texto, 'fala']]);
+    });
+  }
+});
+
+test('clareza: erro deixa a escolha explícita e usa a mesma chave se trocar de serviço', async t => {
+  for (const falha of [429, 503, 'rede']) await t.test(String(falha), async t => {
+    const tela = navegador(t, {
+      fetch({ method }, destino) {
+        if (!method) return resposta(avisosComAnalise);
+        if (destino === '/api/transcricao') return resposta({}, 409);
+        if (falha === 'rede') throw new TypeError('Erro sintético de rede');
+        return resposta({}, falha);
+      }
+    });
+    const { eventos } = montar(tela);
+    await lerAvisos(tela);
+    await tela.clicar(enviarAnalise);
+    assert.match(tela.status(), falha === 'rede' ? /confirmar o envio/ : /análise de clareza está indisponível/);
+    assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+    await tela.clicar('Ver como transcrever');
+    assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+    await tela.clicar(atalhoSoTexto);
+    await tela.clicar(enviarSoTexto);
+    const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
+    assert.equal(primeiro.destino, '/api/pronuncia');
+    assert.equal(segundo.destino, '/api/transcricao');
+    assert.equal(primeiro.body, segundo.body);
+    assert.equal(primeiro.headers['Idempotency-Key'], segundo.headers['Idempotency-Key']);
+    assert.equal(tela.decodificacoes.length, 1);
+    assert.match(tela.status(), /envio já foi recebido/);
+    assert.equal(tela.buscar('Ver como transcrever'), undefined);
+    assert.deepEqual(eventos, []);
+  });
+});
+
+test('clareza: falha definitiva aponta para regravar ou escrever sem novo envio', async t => {
+  const tela = navegador(t, {
+    fetch: ({ method }) => method ? resposta({}, 502) : resposta(avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.match(tela.status(), /Não consegui transcrever e conferir a clareza.*regravar ou escrever/);
+  assert.equal(tela.buscar('Ver como transcrever'), undefined);
+  assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+  assert.deepEqual(eventos, []);
+});
+
+test('clareza: desativação após rejeitar aviso exige nova confirmação sem análise', async t => {
+  let ativos = true;
+  const tela = navegador(t, {
+    fetch({ method }, destino) {
+      if (destino === '/api/conta') return resposta({ conta: 'conta-sintetica' });
+      if (!method) return resposta(ativos ? avisosComAnalise : aviso);
+      if (destino === '/api/pronuncia') {
+        ativos = false;
+        return resposta({}, 403);
+      }
+      return resposta({ texto: frase });
+    }
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.match(tela.status(), /aviso atualizado/);
+  assert.equal(tela.pedidos.at(-1).destino, '/api/conta');
+  await tela.clicar('Ver como transcrever');
+  assert.equal(tela.buscar(enviarAnalise), undefined);
+  assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+  await tela.clicar('Enviar áudio para transcrever');
+  const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
+  assert.equal(segundo.headers['Idempotency-Key'], primeiro.headers['Idempotency-Key']);
+  await tela.clicar('Enviar resposta');
+  assert.deepEqual(eventos, [[frase, 'fala']]);
+});
+
+test('clareza: cancelar, ocultar ou trocar de conta ignora análise tardia', async t => {
+  const sair = {
+    cancelar: tela => tela.clicar('Cancelar'),
+    ocultar: tela => tela.ocultar(),
+    'trocar conta': (tela, vida) => vida.abort()
+  };
+  for (const [caso, parar] of Object.entries(sair)) await t.test(caso, async t => {
+    const rede = pendente();
+    const tela = navegador(t, {
+      fetch: ({ method }) => method ? rede.promise : resposta(avisosComAnalise)
+    });
+    const { eventos, vida } = montar(tela);
+    await lerAvisos(tela);
+    await tela.clicar(enviarAnalise);
+    const post = tela.pedidos.at(-1);
+    assert.match(tela.status(), /Transcrevendo e conferindo a clareza/);
+    tela.botao('Prefiro escrever');
+    await parar(tela, vida);
+    assert.equal(post.signal.aborted, true);
+    rede.resolver(resposta({ texto: frase, pronuncia: duvidaDeTeste }));
+    await setImmediate();
+    assert.equal(tela.buscar('window', 'Q'), undefined);
+    assert.equal(tela.buscar('Enviar resposta'), undefined);
+    assert.equal(tela.pedidos.length, 2);
+    assert.deepEqual(eventos, []);
+  });
+});
+
+test('clareza: regravar descarta a observação e inicia outra operação', async t => {
+  let envios = 0;
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? {
+      texto: frase, pronuncia: ++envios === 1 ? duvidaDeTeste : null
+    } : avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.ok(tela.buscar('window', 'Q'));
+  const anterior = tela.botao('Enviar resposta');
+  await tela.clicar('Gravar de novo');
+  anterior.onclick();
+  assert.equal(tela.buscar('window', 'Q'), undefined);
+  await tela.clicar('Parar gravação');
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar(enviarAnalise);
+  await tela.clicar('Enviar resposta');
+  const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
+  assert.notEqual(primeiro.headers['Idempotency-Key'], segundo.headers['Idempotency-Key']);
+  assert.deepEqual(eventos, [[frase, 'fala']]);
+});
+
+test('clareza: ditado sem análise mantém as funções de transcrição simples', async t => {
+  const tela = navegador(t, {
+    fetch: ({ method }) => resposta(method ? { texto: 'Viagens' } : avisosComAnalise)
+  });
+  const { eventos } = montar(tela, { aceitarAnalise: false, copiarTexto: true });
+  await lerAvisos(tela);
+  assert.equal(tela.buscar(enviarAnalise), undefined);
+  assert.equal(tela.buscar(atalhoSoTexto), undefined);
+  await tela.clicar('Enviar áudio para transcrever');
+  await tela.clicar('Usar este texto');
+  assert.equal(tela.pedidos.at(-1).destino, '/api/transcricao');
+  assert.deepEqual(eventos, [['Viagens', 'fala']]);
+});
+
+test('clareza: gravador só de ensaio permite repetir, concluir e descartar sem envio', async t => {
+  const tela = navegador(t);
+  const { eventos, desmontar } = montar(tela, { somenteEnsaio: true });
+  await tela.clicar('Gravar minha resposta');
+  assert.equal(tela.buscar('Parar e escrever'), undefined);
+  await tela.clicar('Parar gravação');
+  assert.equal(tela.buscar('Ver como transcrever'), undefined);
+  assert.equal(tela.buscar('Prefiro escrever'), undefined);
+  await tela.clicar('Ouvir minha gravação');
+  await tela.clicar('Parar de ouvir');
+  await tela.clicar('Gravar de novo');
+  await tela.clicar('Parar gravação');
+  await tela.clicar('Descartar');
+  assert.equal(desmontar.pendente(), false);
+  await gravar(tela);
+  await tela.clicar('Concluir ensaio local');
+  assert.equal(desmontar.pendente(), false);
+  await gravar(tela);
+  tela.ocultar();
+  assert.equal(desmontar.pendente(), false);
+  assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+  assert.deepEqual(tela.pedidos, []);
+  assert.deepEqual(eventos, [['ensaio']]);
+});
+
+test('clareza: gravador só de ensaio mantém saída local quando não pode gravar', async t => {
+  for (const [caso, opcoes] of [
+    ['microfone bloqueado', { permissao: () => { throw new DOMException('', 'NotAllowedError'); } }],
+    ['gravador indisponível', { semGravador: true }],
+    ['falha ao capturar', { erroStart: true }]
+  ]) {
+    await t.test(caso, async t => {
+      const tela = navegador(t, opcoes);
+      const { eventos } = montar(tela, { somenteEnsaio: true });
+      await tela.clicar('Gravar minha resposta');
+      tela.botao('Gravar minha resposta');
+      assert.doesNotMatch(tela.status(), /escrever/);
+      assert.equal(tela.buscar('Prefiro escrever'), undefined);
+      assert.deepEqual(tela.pedidos, []);
+      assert.deepEqual(eventos, []);
+    });
+  }
+});
+
+test('clareza: erro de conversão mantém a gravação e não inicia o POST', async t => {
+  const tela = navegador(t, {
+    decoder: () => { throw new TypeError('Conversão sintética interrompida'); },
+    fetch: () => resposta(avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.match(tela.status(), /Não consegui transcrever e conferir a clareza agora/);
+  tela.botao('Ouvir minha gravação');
+  tela.botao('Prefiro escrever');
+  assert.equal(tela.pedidos.length, 1);
+  assert.deepEqual(eventos, []);
+});
+
+test('clareza: resposta de outra conta encerra a tentativa e descarta o áudio', async t => {
+  const tela = navegador(t, {
+    fetch({ method }, destino) {
+      if (method) return resposta({}, 403);
+      if (destino === '/api/conta') return resposta({ conta: 'outra-conta-sintetica' });
+      return resposta(avisosComAnalise);
+    }
+  });
+  const { eventos, desmontar } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  assert.equal(desmontar.pendente(), false);
+  assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+  assert.deepEqual(eventos, [['expirar']]);
+  assert.deepEqual(tela.pedidos.map(({ method, destino }) => [method, destino]), [
+    [undefined, '/api/transcricao'], ['POST', '/api/pronuncia'], [undefined, '/api/conta']
+  ]);
+});
+
+test('clareza: cancelar durante a leitura ignora o comentário pendente', async t => {
+  const leitura = pendente();
+  const tela = navegador(t, {
+    fetch: ({ method }) => method ? { ...resposta(null), json: () => leitura.promise } : resposta(avisosComAnalise)
+  });
+  const { eventos } = montar(tela);
+  await lerAvisos(tela);
+  await tela.clicar(enviarAnalise);
+  await tela.clicar('Cancelar');
+  leitura.resolver({ texto: frase, pronuncia: duvidaDeTeste });
+  await setImmediate();
+  assert.equal(tela.buscar('window', 'Q'), undefined);
+  assert.equal(tela.buscar('Enviar resposta'), undefined);
+  assert.deepEqual(eventos, []);
 });
