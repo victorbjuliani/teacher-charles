@@ -27,10 +27,36 @@ function enviar(request,arquivo) {
   headers.set('Content-Length',String(corpo.length));
   return new Response(request.method==='HEAD'?null:corpo,{status,headers});
 }
+async function apiPrivada(request, env, url) {
+  const id = request.headers.get('oai-authenticated-user-id') ?? '';
+  if (!/^[^\s,]+$/.test(id)) return erroApi(401, 'Entre para acessar sua conta.');
+  if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('origin') !== url.origin) {
+    return erroApi(403, 'Abra o Teacher Charles para continuar.');
+  }
+  switch (url.pathname) {
+    case '/api/conta': return apiConta(request, env, id);
+    case '/api/pratica': return professor(request, env);
+    default: return erroApi(404, 'Esta ação não está disponível.');
+  }
+}
+
+async function enviarApi(request, env, url) {
+  let resposta;
+  try {
+    resposta = await apiPrivada(request, env, url);
+  } catch {
+    resposta = erroApi(503, 'Não foi possível acessar o serviço. Tente de novo.');
+  }
+  const headers = new Headers(resposta.headers);
+  headers.set('Cache-Control', 'no-store');
+  return new Response(resposta.body, { status: resposta.status, headers });
+}
+
 export default {
   async fetch(request, env){
-    const {pathname}=new URL(request.url);
-    if(pathname==='/api/pratica') return professor(request,env);
+    const url = new URL(request.url);
+    const { pathname } = url;
+    if (pathname === '/api' || pathname.startsWith('/api/')) return enviarApi(request, env, url);
     if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405});
     const entrada=arquivos[pathname==='/'?'/index.html':pathname];
     return entrada?enviar(request,entrada):new Response('Página não encontrada.',{status:404});
