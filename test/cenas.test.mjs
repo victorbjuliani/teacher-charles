@@ -854,6 +854,8 @@ test('anuência distingue perguntas sobre a oferta de perguntas sobre outros ass
       assert.equal(avaliar(hotel, 'virada', texto).estado, esperado, texto);
     }
   }
+  const perguntaSemSinal = 'Can I come back at three. Can I leave my bag here? Okay, I mean three is fine.';
+  assert.equal(avaliar(hotel, 'virada', perguntaSemSinal).estado, 'avancar', perguntaSemSinal);
   const incerta = 'How can you be sure? Okay, I mean three is fine.';
   assert.equal(avaliar(hotel, 'virada', incerta).estado, 'esclarecer', incerta);
   const texto = 'At seven p.m. from my hotel? Actually, yes.';
@@ -861,6 +863,141 @@ test('anuência distingue perguntas sobre a oferta de perguntas sobre outros ass
   assert.equal(avaliar(cena('cafe'), 'confirmacao', 'Can I leave my bag here? Actually, yes.').estado, 'esclarecer');
   const feira = 'At eleven? Can I store my bag here? Okay, I mean two, please.';
   assert.equal(avaliar(cena('fruta-feira'), 'abertura', feira).estado, 'esclarecer', feira);
+});
+
+test('anuência conserva outra data e pedidos de mudança sem uma alternativa aceita', () => {
+  const cafe = cena('cafe');
+  for (const anterior of [
+    'I meant another day.', 'I meant another week.', 'I wanted a different day.',
+    'I was thinking of a different slot.', 'I meant another date.',
+    'Can we reschedule?', 'Can we change it?', 'Can you move it to another day?',
+    'I need to reschedule.', 'I need to move the meeting.', 'I need to postpone.',
+    'I need to change it.', 'I need to change the meeting.',
+    'Could we rearrange it?', 'Would a different day work for you?',
+    'Is this the only option?', 'Does it have to be then?', 'Must we do that.',
+    'Can we meet by the parking lot?', 'Could we do that from reception?', "I'm not sure.", 'When can we meet.'
+  ]) {
+    for (const [resposta, esperado] of [
+      ['yes.', 'esclarecer'], ['that works for me.', 'esclarecer'],
+      ['eleven works for me.', 'avancar'], ['could you repeat the time?', 'repetir']
+    ]) {
+      const frase = `${anterior} Actually, ${resposta}`;
+      assert.equal(avaliar(cafe, 'virada', frase).estado, esperado, frase);
+    }
+  }
+});
+
+test('anuência separa perguntas paralelas de pendências sobre o compromisso', () => {
+  for (const [id, anteriores, certa] of [
+    ['hotel', ["I can't come back. Can I leave my bag here?", "I can't come back, but can I leave my bag here?",
+      "I can't come back, but I can leave my bag here.", 'I cannot come, but I can leave my bag here.',
+      'That does not work for me, but can I leave my bag here?',
+      'Do I have to return to the hotel?', 'Must I come back?', 'Is it necessary to come back?',
+      'I am not available then.', 'Can I leave my bag here? I am unavailable.',
+      'Can I leave my bag here? Must I come back?', 'Can I get my key another way?',
+      "I couldn't return.", "I wouldn't be able to return.", 'No. Is parking free?'], 'three is fine.'],
+    ['cafe', ["At eleven works for me. I can't meet.", "I can't meet. Is parking free?",
+      "I can't make it. Can you repeat that?", 'I cannot come.', 'We are not able to meet.', 'That does not work for me.',
+      "No, I can't make it. Is parking free?"], 'eleven works for me.'],
+    ['visita-museu', ["I can't get there. Is the museum open?"], 'half past twelve is fine.']
+  ]) {
+    for (const anterior of anteriores) {
+      for (const [resposta, esperado] of [
+        ['yes.', 'esclarecer'], [certa, 'avancar'], ['could you repeat the time?', 'repetir']
+      ]) {
+        const frase = `${anterior} Correction: ${resposta}`;
+        assert.equal(avaliar(cena(id), 'virada', frase).estado, esperado, frase);
+      }
+    }
+  }
+  for (const anterior of [
+    'Can I leave my bag here?', 'I can return at three. Can I leave my bag here?',
+    'How much does parking cost?', 'What does the call cost?', 'Is there a charge for the locker?',
+    "I'm not sure where the lift is.",
+    'Does parking cost ten pounds?', 'Does parking cost ten dollars?', 'Does parking cost ten euros?',
+    'There are two of us. Thanks.', 'Where can I return the room key?', 'Can I call the front desk?'
+  ]) {
+    const frase = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', frase).estado, 'avancar', frase);
+  }
+});
+
+test('a retratação direta conserva o aceite e exige resolução depois de uma oração intermediária', () => {
+  const cafe = cena('cafe');
+  for (const [frase, esperado] of [
+    ['No. Actually, that works for me.', 'avancar'],
+    ['No. Okay. Actually, yes.', 'avancar'],
+    ["No, I can't make it. Actually, that works for me.", 'avancar'],
+    ["No, I can't make it. Correction: yes.", 'avancar'],
+    ["No, I can't make it. Is parking free? Actually, yes.", 'esclarecer'],
+    ["No, I can't make it. Can we reschedule? Actually, yes.", 'esclarecer'],
+    ["No, I can't make it. Actually, at ten. Correction: yes.", 'esclarecer'],
+    ["No, I can't make it. Actually, I have my bag. Correction: yes.", 'esclarecer'],
+    ['No. Is parking free? Actually, yes.', 'esclarecer'],
+    ['No. Can we reschedule? Actually, yes.', 'esclarecer'],
+    ['No. Can we reschedule? Actually, eleven works for me.', 'avancar']
+  ]) {
+    assert.equal(avaliar(cafe, 'virada', frase).estado, esperado, frase);
+  }
+});
+
+test('a interrogação depois de um meridiano pertence à oração inteira', () => {
+  for (const [id, hora, perguntaParalela, certa] of [
+    ['video-chamada', 'At seven p.m.', 'Can I call reception?', '7 p.m. works for me.'],
+    ['cafe', 'At eleven a.m.', 'Is parking free?', 'eleven works for me.']
+  ]) {
+    for (const complemento of ['sharp', 'near the cinema', 'from my hotel', 'by the cinema', 'near the lift', 'by the parking lot', 'exactly', 'with my family']) {
+      for (const [pausa, esperado] of [['.', 'avancar'], ['?', 'esclarecer'], ['？!', 'esclarecer']]) {
+        const frase = `${hora} ${complemento}${pausa} Actually, yes.`;
+        assert.equal(avaliar(cena(id), 'virada', frase).estado, esperado, frase);
+      }
+      for (const [resposta, esperado] of [[certa, 'avancar'], ['could you repeat the time?', 'repetir']]) {
+        const frase = `${hora} ${complemento}? Actually, ${resposta}`;
+        assert.equal(avaliar(cena(id), 'virada', frase).estado, esperado, frase);
+      }
+    }
+    for (const [anterior, esperado] of [
+      [`${hora} ${perguntaParalela}`, 'avancar'],
+      [`${hora} Is the parking free?`, 'avancar'],
+      [`${hora} I can leave my bag here?`, 'avancar'],
+      [`${hora} sharp? ${perguntaParalela}`, 'esclarecer'],
+      [`${perguntaParalela} ${hora} sharp?`, 'esclarecer'],
+      [`${hora} Can we reschedule?`, 'esclarecer'],
+      [`${hora} I can't make it.`, 'esclarecer']
+    ]) {
+      const frase = `${anterior} Actually, yes.`;
+      assert.equal(avaliar(cena(id), 'virada', frase).estado, esperado, frase);
+    }
+  }
+});
+
+test('cortesia e pedidos de alternativa mantêm o significado na resposta completa', () => {
+  const cafe = cena('cafe');
+  assert.equal(avaliar(cafe, 'virada', 'Okay, eleven works for me, thank you.').estado, 'avancar');
+  for (const frase of [
+    'Could we try another option?',
+    'Is there an earlier time?',
+    'What else is available?',
+    'Could we meet on Thursday instead?',
+    "I'd prefer a later time."
+  ]) {
+    assert.equal(avaliar(cafe, 'virada', frase).estado, 'alternativa', frase);
+  }
+  assert.equal(avaliar(cafe, 'virada', 'Maybe could we try another option?').estado, 'esclarecer');
+  assert.equal(avaliar(cafe, 'virada', 'Could we try another option or give up?').estado, 'esclarecer');
+});
+
+test('near preserva o horário antes de um pedido de desculpa ou autocorreção', () => {
+  for (const [anterior, esperado] of [
+    ['I can meet at eleven near the café.', 'avancar'],
+    ['I can meet at ten near the café.', 'esclarecer'],
+    ['I can meet at eleven near the café?', 'esclarecer']
+  ]) {
+    for (const marcador of ['Sorry,', 'I mean', 'Okay, I mean']) {
+      const frase = `${anterior} ${marcador} yes.`;
+      assert.equal(avaliar(cena('cafe'), 'virada', frase).estado, esperado, frase);
+    }
+  }
 });
 
 test('uma indicação de tempo sem correspondência no horário impede a anuência', () => {
