@@ -24,25 +24,35 @@ const pedeAlternativa = [
 const perguntaDireta = /^(?:no )?(?:(?:can|could|may|would) (?:i|we|you)|(?:do|would) you have|where(?:'s| is)|is there|how about) /;
 const terminaEmPergunta = /\?[.!?,;\s]*$/;
 const corrige = /\b((?:sorry[,\s]+)?i\s+mean|actually|correction|sorry)\b[:,\s]*/g;
-const horarioProposto = `(?:(?:(?:on )?${dia} )?at )?${hora}(?: (?:am|pm|o'clock))?`;
-const quantidadeProposta = `(?:no )?(?:just |only )?(?:${numeros}|[0-9]+)(?: apples| people)?`;
-const propostaCurta = new RegExp(`^(?:${horarioProposto}|${quantidadeProposta})$`);
+const horaProposta = `(?:${hora}|(?:${numeros}) thirty|half past (?:${numeros}))(?: (?:am|pm|o'clock|in the evening))?`;
+const horarioProposto = `(?:(?:on )?${dia} at ${horaProposta}|(?:at )?${horaProposta}(?: on ${dia})?)`;
+const quantidadeProposta = `(?:just |only )?(?:${numeros}|[0-9]+)(?: apples| people)?`;
+const inteiro = fonte => new RegExp(`^(?:${fonte})$`);
+const propostaCurta = inteiro(`${horarioProposto}|${quantidadeProposta}`);
+const compromisso = `(?:${horarioProposto}|(?:on )?${dia}(?: morning)?)`;
+const encontro = "(?:see you|call me|let's (?:meet|talk|make it)|(?:i|we)(?:'ll| can| will) (?:meet|do|go|speak|talk|call)|i(?:'m| am) free)";
+const propostasDaCena = new Map([
+  ['combinar', inteiro(`(?:${encontro} )?${compromisso}|${compromisso} (?:works? for me|is (?:fine|good|great|perfect))`)],
+  ['fruta-feira', inteiro(`(?:no )?(?:(?:i (?:want|asked for|said|only wanted)|i(?:'d| would) like|i'll take|i'm paying for|(?:can|could) i have) )?${quantidadeProposta}`)],
+  ['mesa-restaurante', inteiro(`(?:no )?(?:(?:i|we) have (?:a )?(?:reservation|booking) for |(?:a )?table for |(?:it's|we're) (?:for )?)?${quantidadeProposta}`)]
+]);
 
 const normalizar = texto => texto.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'");
-const semPontuacao = texto => texto.replace(/\bp\.m\b\.?/g, 'pm').replace(/[.!?,;\s]+$/, '').replace(/[;,]+|[.!](?=\s)/g, ' ').replace(/\s+/g, ' ').trim();
-
+const semPontuacao = (texto, pausas = /[;,]+|[.!](?=\s)/g) => texto.replace(/\b([ap])\.m\b\.?/g, '$1m')
+  .replace(/[.!?,;\s]+$/, '').replace(pausas, ' ').replace(/\s+/g, ' ').trim();
 const semCortesia = texto => texto.replace(inicio, '').replace(fim, '');
 
-function ultimaResposta(texto, solucao) {
+function ultimaResposta(texto, solucao, propostaDaCena) {
   let inicio = 0;
   for (const marca of texto.matchAll(corrige)) {
-    // Uma retomada só troca a resposta se a fala anterior sustentar esse uso do marcador.
+    // Pontuação interna separa enunciados. Uma vírgula pode ligar a quantidade à recusa ou à cortesia.
     const anterior = texto.slice(inicio, marca.index).trim();
-    const proposta = semCortesia(semPontuacao(anterior));
+    const proposta = semCortesia(semPontuacao(anterior, /,+/g));
+    const possivel = proposta.replace(/^(?:maybe|perhaps) /, '');
     const pausa = /^(?:actually|correction)$/.test(marca[1]) ? /[,;.!?]$/ : /[;.!?]$/;
     const explicita = marca[1] !== 'sorry' && pausa.test(anterior);
-    const novaProposta = /i\s+mean$/.test(marca[1]) && (proposta === 'wait'
-      || solucao.test(proposta) || propostaCurta.test(proposta.replace(/^(?:maybe|perhaps) /, '')));
+    const novaProposta = /i\s+mean$/.test(marca[1]) && (proposta === 'wait' || solucao.test(proposta)
+      || propostaCurta.test(possivel) || propostaDaCena?.test(possivel));
     const desculpa = marca[1] === 'sorry' && /[.!]$/.test(anterior) && !terminaEmPergunta.test(anterior)
       && propostaCurta.test(proposta);
     if (!anterior || explicita || novaProposta || desculpa) inicio = marca.index + marca[0].length;
@@ -52,14 +62,11 @@ function ultimaResposta(texto, solucao) {
 
 export function avaliar(cena, etapa, texto) {
   const regra = cena?.criterios?.[etapa];
-  const orientar = () => ({
-    estado: 'esclarecer', feedback: cena?.tarefas?.[etapa] ?? 'Diga em inglês o que você entendeu ou o que precisa.',
-    estrategia: false, copia: false
-  });
-  if (!(regra instanceof RegExp) || typeof texto !== 'string') return orientar();
-
-  const solucao = new RegExp(`^(?:${regra.source})$`);
-  const resposta = ultimaResposta(normalizar(texto).trim(), solucao);
+  const feedback = cena?.tarefas?.[etapa] ?? 'Diga em inglês o que você entendeu ou o que precisa.';
+  if (!(regra instanceof RegExp) || typeof texto !== 'string') return { estado: 'esclarecer', feedback, estrategia: false, copia: false };
+  const solucao = inteiro(regra.source);
+  const tipo = cena.habilidade === 'combinar' ? 'combinar' : cena.id;
+  const resposta = ultimaResposta(normalizar(texto).trim(), solucao, propostasDaCena.get(tipo));
   const normalizada = semPontuacao(resposta);
   const dita = semCortesia(normalizada);
   const prefixo = /^(?:just to (?:check|confirm)|let me (?:check|confirm))(?::)? /;
@@ -84,5 +91,5 @@ export function avaliar(cena, etapa, texto) {
     return { estado: 'alternativa', feedback: `Você pediu outra opção. Ouça o que está disponível e tente de novo. ${cena.tarefas[etapa]}`, estrategia: true, copia };
   }
 
-  return { ...orientar(), estrategia: conferindo && solucao.test(conteudo), copia };
+  return { estado: 'esclarecer', feedback, estrategia: conferindo && solucao.test(conteudo), copia };
 }

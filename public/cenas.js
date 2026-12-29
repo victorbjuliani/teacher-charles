@@ -17,7 +17,7 @@ const colecao = (habilidade, itens) => itens.map(item => ({
 }));
 
 export const cenas = [
-  ...colecao(habilidades[0], [
+  [
     {
       id: 'cafe', encontro: true, oferta: ['abertura', 'virada'], tipo: 'base', arte: 'cafe', titulo: 'Vamos tomar um café?',
       objetivo: 'Combine um café com Charles.', papel: 'Charles, seu amigo',
@@ -65,8 +65,7 @@ export const cenas = [
       desfecho: 'A chamada ficou para terça às sete da noite.',
       criterios: [/(?:i can (?:talk|speak|call) (?:on )?tuesday|tuesday (?:works? for me|is (?:fine|good|great)))/, /(?:(?:seven|7(?::00)?) (?:in the evening|pm) (?:works? for me|is (?:fine|good|great))|i can (?:talk|speak|call) at (?:seven|7(?::00)?) (?:pm|in the evening))/, /(?:(?:call me |let's talk )?(?:on )?tuesday at (?:seven|7(?::00)?) (?:pm|in the evening)|(?:seven|7(?::00)?) (?:pm|in the evening) on tuesday)/]
     }
-  ]),
-  ...colecao(habilidades[1], [
+  ], [
     {
       id: 'cha-padaria', oferta: ['virada'], tipo: 'base', arte: 'cafe', titulo: 'Chá para levar',
       objetivo: 'Peça um chá preto para levar e confirme o que vai pagar.', papel: 'Atendente da padaria',
@@ -112,8 +111,7 @@ export const cenas = [
       desfecho: 'Você escolheu o cachecol verde, que também custa quinze libras.',
       criterios: [/(?:(?:i'll take|i'd like|i want|(?:can|could) i have) )?(?:the |a )?blue (?:one|scarf)/, /(?:(?:i'll take|i'd like|i want|(?:can|could) i have) (?:the |a )?green (?:one|scarf)|(?:the )?green (?:one|scarf) (?:works for me|is fine)|(?:the )?green (?:one|scarf)(?: instead)?)/, /(?:(?:the |a )?green (?:one|scarf) (?:for )?(?:(?:fifteen|15) pounds|£ ?15)|(?:(?:fifteen|15) pounds|£ ?15) for (?:the |a )?green (?:one|scarf))/]
     }
-  ]),
-  ...colecao(habilidades[2], [
+  ], [
     {
       id: 'aeroporto', oferta: ['virada'], tipo: 'base', arte: 'viagem', titulo: 'Janela ou corredor?',
       objetivo: 'Peça um assento no corredor e confirme o lugar que conseguir.', papel: 'Atendente do aeroporto',
@@ -161,8 +159,7 @@ export const cenas = [
       desfecho: 'Você conseguiu o caminho. Vai virar à esquerda na King Street.',
       criterios: [/(?:(?:where(?:'s| is)|can you show me) (?:the nearest|another) (?:underground|tube|subway) station|(?:i need|i'm looking for) (?:another|the nearest) (?:underground|tube|subway) station)/, /(?:(?:it(?:'s| is) on|the station is on|i need to go to) king street|king street)/, /(?:(?:i'll |i will )?turn left (?:at|on|onto) king street|left (?:at|on|onto) king street)/]
     }
-  ]),
-  ...colecao(habilidades[3], [
+  ], [
     {
       id: 'hotel', encontro: true, oferta: ['virada'], tipo: 'base', arte: 'viagem', titulo: 'Chegada ao hotel',
       objetivo: 'Confirme sua reserva em nome de Ana Lima e combine quando pegar a chave.', papel: 'Recepcionista do hotel',
@@ -208,8 +205,7 @@ export const cenas = [
       desfecho: 'Você vai retirar o livro no balcão de informações do andar de cima.',
       criterios: [/(?:(?:it(?:'s| is)|the book is) on hold (?:under|for) |(?:under|for) )?ana lima/, /(?:(?:i can|i'll|i will) (?:go upstairs|(?:collect|pick up|get) (?:it|the book) upstairs))/, /(?:(?:i'll (?:collect it|pick it up) at |at )?(?:the )?information desk upstairs|upstairs at the information desk)/]
     }
-  ]),
-  ...colecao(habilidades[4], [
+  ], [
     {
       id: 'troca-blusa', oferta: ['virada'], tipo: 'base', arte: 'charles', titulo: 'Trocar uma blusa',
       objetivo: 'Troque uma blusa tamanho P que ficou pequena por um tamanho maior.', papel: 'Pessoa do caixa',
@@ -255,8 +251,7 @@ export const cenas = [
       desfecho: 'Você solicitou o estorno de uma cobrança no cartão.',
       criterios: [/(?:(?:i was|you) charged (?:me )?twice for (?:the |my )?coffee|(?:the |my )?coffee was charged twice|there are (?:two|2) charges for (?:the |my )?coffee)/, /(?:(?:can|could) you refund (?:it|one|one charge) to (?:my|the) card|refund (?:it|one|one charge) to (?:my|the) card|(?:a )?refund to (?:my|the) card (?:works for me|is fine))/, /(?:(?:refund )?(?:just |only )?(?:one|1) charge (?:back )?to (?:my|the) card|(?:a )?refund of (?:one|1) charge to (?:my|the) card)/]
     }
-  ]),
-  ...colecao(habilidades[5], [
+  ], [
     {
       id: 'cinema', tipo: 'base', arte: 'cinema', titulo: 'Que final foi esse?',
       objetivo: 'Comente o final do filme e diga se você assistiria de novo.', papel: 'Charles, um amigo que viu o filme',
@@ -306,5 +301,5 @@ export const cenas = [
         /(?:let's (?:make|cook) carrot soup|carrot soup (?:sounds (?:good|great)|works for me|is fine)|i'd like to make carrot soup)/,
         /(?:(?:(?:we're|we are) (?:making|cooking)|let's make) carrot soup because (?:we(?:'re| are) out of tomatoes|we (?:have no tomatoes|ran out of tomatoes)|there are no tomatoes))/]
     }
-  ])
-];
+  ]
+].flatMap((grupo, indice) => colecao(habilidades[indice], grupo));

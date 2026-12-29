@@ -116,11 +116,12 @@ test('catálogo tem quatro situações inéditas e com versão por habilidade', 
     confirmacao: 'Confirme o dia e a hora do encontro.'
   });
   const grupos = ['Dia a dia', 'Viagens', 'Outras conversas'];
-  for (const habilidade of habilidades) {
+  for (const [indice, habilidade] of habilidades.entries()) {
     assert.ok(grupos.includes(habilidade.grupo));
     assert.ok(habilidade.titulo && habilidade.descritor && habilidade.fonte);
     const itens = cenas.filter(cena => cena.habilidade === habilidade.id);
     assert.deepEqual(itens.map(cena => cena.tipo), ['base', 'mudanca', 'transferencia', 'reserva']);
+    assert.deepEqual(itens.map(cena => cena.id), Object.keys(casos).slice(indice * 4, indice * 4 + 4));
     for (const cena of itens) {
       assert.equal(cena.versao, 1);
       assert.ok(['cafe', 'viagem', 'cinema', 'charles'].includes(cena.arte));
@@ -470,6 +471,123 @@ test('avaliador exige uma proposta reconhecível para corrigir com I mean em fal
   ]) {
     assert.equal(avaliar(cena(id), etapa, frase).estado, esperado, frase);
   }
+});
+
+test('pedido de desculpa mantém recusa e proposta contraditória em aberto', () => {
+  for (const item of cenas) {
+    for (const etapa of item.oferta ?? []) {
+      for (const recusa of ['No', 'No, thanks', "No, I can't make it", 'That does not work for me']) {
+        for (const pausa of ['. ', '! ', '? ', '; ', ', ', ' ']) {
+          for (const proposta of ['ten', '12', 'just three', 'only 4 apples']) {
+            for (const aceite of ['that works for me', 'yes']) {
+              const frase = `${recusa}${pausa}${proposta}. Sorry, ${aceite}.`;
+              assert.equal(avaliar(item, etapa, frase).estado, 'esclarecer', `${item.id} ${etapa}: ${frase}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const [marcador, esperado] of [['Sorry', 'esclarecer'], ['Actually', 'avancar'], ['I mean', 'avancar']]) {
+    const frase = `No. Ten. ${marcador}, that works for me.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', frase).estado, esperado, frase);
+  }
+  for (const anterior of ['No. Three,', 'No! 3 apples,', 'No; just three,']) {
+    const frase = `${anterior} I mean no, just two.`;
+    assert.equal(avaliar(cena('fruta-feira'), 'virada', frase).estado, 'esclarecer', frase);
+  }
+});
+
+test('I mean revisa proposta inteira, inclusive com valor errado e cortesia', () => {
+  const enquadramentos = [
+    ['cafe', 'confirmacao', 'Friday at eleven',
+      ['Friday at ten', "Let's meet Friday at ten", "We'll meet on Saturday at 8", 'We will meet at twelve',
+        'See you Friday at 9:30', "I'm free on Friday at 10", 'I am free on Saturday', 'Wednesday morning',
+        "Let's make it at 10", 'Friday at ten works for me', 'Thursday at nine is perfect', 'I can do Friday at 9',
+        "I'll meet on Saturday at 10", "I can meet Friday at ten o'clock"]],
+    ['video-chamada', 'confirmacao', 'Tuesday at seven p.m',
+      ['Tuesday at six pm', 'Call me on Monday at 6 p.m.', "Let's talk Tuesday at six", 'I can call at 5 am',
+        'I will speak at six in the evening on Monday', 'We can talk at 5 pm']],
+    ['visita-museu', 'confirmacao', 'Sunday at twelve thirty',
+      ['I can go on Saturday morning', 'See you at half past ten on Saturday', 'Eleven thirty on Sunday is fine', 'Sunday at ten is good', 'Ten thirty is great']],
+    ['fruta-feira', 'abertura', 'two, please',
+      ["I'd like three apples", 'I would like only 4 apples', 'I want five apples', 'Could I have just 3 apples', 'Can I have 5 apples']],
+    ['fruta-feira', 'virada', 'no, just two',
+      ['No, just three', 'No, only 4 apples', 'I asked for six apples', 'I said only 4',
+        'No, I only wanted seven apples', "No, I'd like just 5 apples"]],
+    ['fruta-feira', 'confirmacao', 'two apples', ["I'm paying for five apples", "I'll take three apples"]],
+    ['mesa-restaurante', 'abertura', 'two, please',
+      ['Four people', 'A table for four', 'We have a reservation for five people', "We're six people", 'No, only twelve',
+        'I have a booking for 14', "It's for three", 'Table for 15']]
+  ];
+  const formas = [
+    ['', ''], ['', ', please,'], ['Okay, ', ', thanks,'], ['Sure, ', ', thank you,'], ['Maybe ', ''], ['Perhaps ', '']
+  ];
+  for (const [id, etapa, resposta, propostas] of enquadramentos) {
+    const item = cena(id);
+    for (const proposta of propostas) {
+      for (const [abertura, cortesia] of formas) {
+        const inicio = `${abertura}${proposta}${cortesia} I mean`;
+        for (const [final, esperado] of [[`${resposta}.`, 'avancar'], [`${resposta}?`, 'esclarecer'], [`maybe ${resposta}.`, 'esclarecer']]) {
+          const frase = `${inicio} ${final}`;
+          assert.equal(avaliar(item, etapa, frase).estado, esperado, `${id} ${etapa}: ${frase}`);
+        }
+      }
+      for (const inicio of ['Do you think ', 'I don’t know if ', 'Are you sure ', 'I never said ']) {
+        const frase = `${inicio}${proposta.replace(/\.$/, '')} I mean ${resposta}.`;
+        assert.equal(avaliar(item, etapa, frase).estado, 'esclarecer', `${id} ${etapa}: ${frase}`);
+      }
+    }
+  }
+
+  for (const [id, etapa, frase] of [
+    ['metro-a-pe', 'virada', 'The station is on King Street I mean I need to go to King Street.'],
+    ['trem-oxford', 'virada', 'Three, please, I mean four.']
+  ]) {
+    assert.equal(avaliar(cena(id), etapa, frase).estado, 'avancar', frase);
+  }
+  for (const [id, etapa, anterior, resposta] of [
+    ['cafe', 'confirmacao', "I'd like three apples", 'Friday at eleven'],
+    ['fruta-feira', 'abertura', "Let's meet Friday at ten", 'two apples'],
+    ['fruta-feira', 'abertura', "I'd like 3:00 apples", 'two apples'],
+    ['fruta-feira', 'abertura', 'Can I have three or four apples', 'two apples'],
+    ['mesa-restaurante', 'abertura', 'A table for four or six', 'two people'],
+    ['cafe', 'confirmacao', "Let's meet Friday at ten or twelve", 'Friday at eleven'],
+    ['cafe', 'confirmacao', 'Friday at ten on Saturday', 'Friday at eleven'],
+    ['cafe', 'confirmacao', "Let's meet Friday at ten works for me", 'Friday at eleven'],
+    ['fruta-feira', 'abertura', 'Three apples tomorrow', 'two apples'],
+    ['trem-oxford', 'virada', 'How can you be sure', 'platform four']
+  ]) {
+    const frase = `${anterior} I mean ${resposta}.`;
+    assert.equal(avaliar(cena(id), etapa, frase).estado, 'esclarecer', `${id} ${etapa}: ${frase}`);
+  }
+});
+
+test('meridianos com e sem pontos preservam a pausa antes da autocorreção', () => {
+  for (const item of [cena('cafe'), cena('video-chamada')]) {
+    const inicio = item.id === 'cafe' ? 'Friday' : 'Tuesday';
+    const resposta = item.id === 'cafe' ? 'Friday at eleven' : 'Tuesday at seven p.m';
+    for (const hora of ['ten', '10:30']) {
+      for (const meridiano of ['am', 'pm', 'a.m', 'p.m']) {
+        const anterior = `${inicio} at ${hora} ${meridiano}`;
+        for (const [pausa, marcador, esperado] of [
+          ['.', 'Sorry', 'avancar'],
+          ['!', 'Sorry', 'avancar'],
+          ['?', 'Sorry', 'esclarecer'],
+          ['?!', 'Sorry', 'esclarecer'],
+          [',', 'Sorry', 'esclarecer'],
+          ['', 'Sorry', 'esclarecer'],
+          ['.', 'Actually', 'avancar'],
+          ['', 'Actually', 'esclarecer'],
+          ['', 'I mean', 'avancar']
+        ]) {
+          const frase = `${anterior}${pausa} ${marcador}, ${resposta}.`;
+          assert.equal(avaliar(item, 'confirmacao', frase).estado, esperado, frase);
+        }
+      }
+    }
+  }
+  assert.equal(avaliar(cena('video-chamada'), 'confirmacao', 'Tuesday at seven a.m.').estado, 'esclarecer');
 });
 
 const respostasCurtas = [
