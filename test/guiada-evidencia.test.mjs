@@ -133,7 +133,9 @@ test('gabarito e exemplo fecham a escolha antes de responder, inclusive depois d
     assert.equal(marcar(viu), viu);
     const dados = salvarPendenciaGuiada({}, viu, agora);
     const retomada = abrir(dados);
-    const repetiu = fecharSom(som(retomada, 9), 9);
+    const falhou = fecharSom(som(retomada, 8), 8, 'falha');
+    assert.equal(falhou.escuta, 'praticar');
+    const repetiu = fecharSom(som(falhou, 9), 9);
     assert.equal(marcar(repetiu), repetiu);
     assert.equal(acao(repetiu, 'texto'), repetiu);
   }
@@ -149,9 +151,16 @@ test('falha permite desfecho por escrito sem alterar agendas, e nova audição r
   assert.equal(falhou.audio.situacao, 'falha');
   assert.equal(falhou.escuta, 'falha');
   assert.equal(marcar(falhou), falhou);
+  const semResposta = abrir(salvarPendenciaGuiada({}, falhou, agora));
+  assert.deepEqual([semResposta.acertou, semResposta.escuta], [undefined, 'falha']);
+  assert.equal(acao(semResposta, 'texto').podeResponderEscuta, true);
   const leu = marcar(acao(falhou, 'texto'));
   assert.equal(leu.escuta, 'falha');
   assert.equal(leu.acertou, true);
+  const jaAcertou = abrir(salvarPendenciaGuiada({}, leu, agora));
+  const falhaNaRetomada = fecharSom(som(jaAcertou, 2), 2, 'falha');
+  assert.deepEqual([falhaNaRetomada.acertou, falhaNaRetomada.escuta], [true, 'falha']);
+  assert.equal(acao(falhaNaRetomada, 'texto'), falhaNaRetomada);
   const final = finalizar(leu, ['escrita', 'escrita', 'escrita']);
   assert.equal(final.resultado.resolveu, true);
   assert.equal(final.resultado.modo, 'escrita');
@@ -176,6 +185,71 @@ test('falha permite desfecho por escrito sem alterar agendas, e nova audição r
   assert.equal(comGabarito.escuta, 'falha');
   const recarregou = abrir(salvarPendenciaGuiada({}, comGabarito, agora));
   assert.equal(acao(recarregou, 'texto'), recarregou);
+});
+
+for (const pausar of [false, true]) {
+  test('erro por texto com falha de áudio permite nova escuta' + (pausar ? ' após pausa' : ''), () => {
+    const falhou = fecharSom(som(abrir(), 1), 1, 'falha');
+    const errou = marcar(acao(falhou, 'texto'), 0);
+    assert.deepEqual([errou.acertou, errou.escuta, errou.podeResponderEscuta], [false, 'falha', false]);
+    const estado = pausar ? abrir(salvarPendenciaGuiada({}, errou, agora)) : errou;
+    assert.deepEqual([estado.acertou, estado.escuta], [false, 'falha']);
+    assert.equal(acao(estado, 'texto').podeResponderEscuta, true);
+    const falhouDeNovo = fecharSom(som(estado, 2), 2, 'falha');
+    assert.equal(acao(falhouDeNovo, 'texto').podeResponderEscuta, true);
+    const ouviu = fecharSom(som(falhouDeNovo, 3), 3);
+    assert.equal(ouviu.podeResponderEscuta, true);
+    assert.equal(marcar(ouviu).escuta, 'texto');
+  });
+}
+
+test('erro ao ouvir continua aberto quando o áudio falha na retomada', () => {
+  const errou = marcar(fecharSom(som(abrir(), 1), 1), 0);
+  assert.deepEqual([errou.acertou, errou.escuta], [false, 'praticar']);
+  const retomou = abrir(salvarPendenciaGuiada({}, errou, agora));
+  assert.deepEqual([retomou.acertou, retomou.escuta], [false, 'praticar']);
+  const falhou = fecharSom(som(retomou, 2), 2, 'falha');
+  assert.deepEqual([falhou.acertou, falhou.escuta], [false, 'falha']);
+  const retomouDeNovo = abrir(salvarPendenciaGuiada({}, falhou, amanha));
+  assert.deepEqual([retomouDeNovo.acertou, retomouDeNovo.escuta, retomouDeNovo.texto], [false, 'falha', false]);
+  const ouviu = fecharSom(som(retomouDeNovo, 3), 3);
+  assert.equal(ouviu.podeResponderEscuta, true);
+  assert.equal(marcar(ouviu).escuta, 'repetida');
+  assert.equal(finalizar(falhou).resultado.escuta, 'falha');
+});
+
+test('gabarito fecha a escolha após erro por texto, com falha de áudio ou após retomar', () => {
+  const falhou = fecharSom(som(abrir(), 1), 1, 'falha');
+  const errou = marcar(acao(falhou, 'texto'), 0);
+  const viu = acao(errou, 'gabarito');
+  assert.notEqual(viu, errou);
+  for (const estado of [viu, abrir(salvarPendenciaGuiada({}, viu, agora))]) {
+    assert.equal(estado.acertou, undefined);
+    const falhaNaRepeticao = fecharSom(som(estado, 2), 2, 'falha');
+    const ouviu = fecharSom(som(falhaNaRepeticao, 3), 3);
+    assert.equal(ouviu.podeResponderEscuta, false);
+    assert.equal(ouviu.escuta, 'falha');
+    assert.equal(marcar(ouviu), ouviu);
+    assert.equal(acao(ouviu, 'texto'), ouviu);
+  }
+});
+
+test('pendência anterior com falha e gabarito segue sem crédito ao retomar', () => {
+  const dados = { pendentes: { [cena.id]: { etapa: 'abertura', escuta: 'falha', acertou: false, quando: agora } } };
+  const retomou = abrir(dados);
+  const ouviu = fecharSom(som(retomou, 1), 1);
+  assert.equal(marcar(ouviu), ouviu);
+  assert.deepEqual([ouviu.escuta, ouviu.acertou], ['falha', undefined]);
+});
+
+test('encerrar durante a reprodução descarta o som ativo e ignora seu retorno', () => {
+  const tocando = som(abrir(), 1);
+  const encerrou = acao(tocando, 'encerrar', { quando: agora });
+  assert.equal(tocando.audio.situacao, 'tocando');
+  assert.equal(encerrou.encerrada, true);
+  assert.equal(encerrou.audio, null);
+  assert.equal(encerrou.resultado.resolveu, false);
+  assert.equal(fecharSom(encerrou, 1), encerrou);
 });
 
 test('repetir e pedir alternativa mantêm a etapa, e só a confirmação aceita resolve', () => {

@@ -12,10 +12,7 @@ function instante(quando) {
 }
 
 function escutaAberta(estado) {
-  // O gabarito encerra a escuta como prática, com ou sem áudio disponível.
-  return estado.etapa === 'abertura' && estado.acertou !== true &&
-    !(estado.escuta === 'praticar' && estado.acertou === undefined) &&
-    !(estado.escuta === 'falha' && estado.acertou === false);
+  return estado.etapa === 'abertura' && estado.acertou !== true && !estado.gabaritoVisto;
 }
 
 function comEscolhaDeEscuta(estado) {
@@ -31,10 +28,16 @@ export function iniciarGuiada(dados, cena, { cenas, inedita = verificarInedita }
   const ponto = (salva?.versao ?? 1) === cena.versao ? salva : undefined;
   const etapa = ponto?.etapa ?? 'abertura';
   const texto = ponto?.texto === true;
-  const acertou = ponto?.acertou;
+  const acertoSalvo = ponto?.acertou;
+  const escutaSalva = ponto?.escuta ?? 'pendente';
+  // O schema da conta guarda o gabarito nas combinações já usadas pela guiada.
+  const gabaritoVisto = (escutaSalva === 'praticar' && acertoSalvo === undefined) ||
+    (escutaSalva === 'falha' && acertoSalvo === false);
+  // Pendente com erro representa uma retentativa aberta depois de falha no áudio.
+  const escuta = escutaSalva === 'pendente' && acertoSalvo === false ? 'falha' : escutaSalva;
   return comEscolhaDeEscuta({
-    cena, etapa, texto, acertou,
-    escuta: ponto?.escuta ?? 'pendente',
+    cena, etapa, texto, escuta, gabaritoVisto,
+    acertou: gabaritoVisto ? undefined : acertoSalvo,
     ouviu: ponto?.ouviu ?? 0,
     modo: ponto?.modo ?? (etapa === 'abertura' ? undefined : 'ensaio'),
     inedita: ponto?.inedita ?? (!ponto && inedita(dados, cena, cenas)),
@@ -110,8 +113,13 @@ function lerFala(estado, ePista) {
 
 function mostrarGabarito(estado) {
   if (!escutaAberta(estado)) return estado;
-  if (estado.escuta === 'falha') return { ...estado, acertou: false, escutaDisponivel: false };
-  return { ...estado, acertou: undefined, escuta: 'praticar', escutaDisponivel: false };
+  return {
+    ...estado,
+    acertou: undefined,
+    escuta: estado.escuta === 'falha' ? 'falha' : 'praticar',
+    gabaritoVisto: true,
+    escutaDisponivel: false
+  };
 }
 
 function modoAcumulado(anterior, atual) {
@@ -183,7 +191,9 @@ export function transitarGuiada(estado, evento, { avaliar } = {}) {
 
 export function salvarPendenciaGuiada(dados, estado, quando) {
   if (estado.encerrada) return dados;
-  const { cena: { id, versao }, etapa, escuta, apoio, estrategia, copia, ouviu, texto, inedita, modo, acertou } = estado;
+  const {
+    cena: { id, versao }, etapa, escuta, apoio, estrategia, copia, ouviu, texto, inedita, modo, acertou, gabaritoVisto
+  } = estado;
   instante(quando);
   const anterior = dados.pendentes?.[id];
   if (!anterior && Object.keys(dados.pendentes ?? {}).length >= 48) {
@@ -191,10 +201,18 @@ export function salvarPendenciaGuiada(dados, estado, quando) {
   }
   const versaoAnterior = anterior?.versao ?? 1;
   if (anterior && (versaoAnterior > versao || (versaoAnterior === versao && anterior.quando > quando))) return dados;
-  const ponto = { versao, etapa, quando, escuta, apoio, estrategia, copia, ouviu, texto, inedita };
+  const escutaSalva = escuta === 'falha' && acertou === false ? 'pendente' : escuta;
+  const acertoSalvo = escuta === 'falha' && gabaritoVisto ? false : acertou;
+  const ponto = { versao, etapa, quando, escuta: escutaSalva, apoio, estrategia, copia, ouviu, texto, inedita };
   if (modo !== undefined) ponto.modo = modo;
-  if (acertou !== undefined) ponto.acertou = acertou;
-  return { ...dados, pendentes: { ...dados.pendentes, [id]: ponto } };
+  if (acertoSalvo !== undefined) ponto.acertou = acertoSalvo;
+  const snapshot = { ...dados, pendentes: { ...dados.pendentes, [id]: ponto } };
+  // Use a mesma reserva para o envelope PUT de public/evolucao.js.
+  const envelope = { conta: '0'.repeat(64), revisao: Number.MAX_SAFE_INTEGER, operacao: '0'.repeat(36), dados: snapshot };
+  if (new TextEncoder().encode(JSON.stringify(envelope)).byteLength > 128 * 1024) {
+    throw new RangeError('Sua conta chegou ao limite de armazenamento. A pausa ainda não foi salva.');
+  }
+  return snapshot;
 }
 
 export function registrarGuiada(dados, estado, { cenas, registrar = registrarEvolucao } = {}) {
