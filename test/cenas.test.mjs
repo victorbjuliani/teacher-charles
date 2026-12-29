@@ -771,6 +771,98 @@ test('anuência exige compatibilidade de todos os dados da proposta de horário'
   }
 });
 
+test('anuência considera o horário dentro de uma fala com outros detalhes', () => {
+  for (const [id, etapa, correta, errada] of [
+    ['cafe', 'abertura', 'I can meet at ten in the park', 'I can meet at nine in the park'],
+    ['cafe', 'virada', 'I can meet at eleven outside the café', 'I can meet at ten outside the café'],
+    ['visita-museu', 'virada', 'I can meet at half past twelve outside the museum', 'I can meet at half past two outside the museum'],
+    ['video-chamada', 'virada', 'I can call at seven p.m. from my hotel', 'I can call at seven a.m. from my hotel'],
+    ['hotel', 'virada', 'I can come back at three to pick up the key', 'I can come back at four to pick up the key'],
+    ['mesa-restaurante', 'virada', 'There are two of us', 'There are two of us and we can be there at eight']
+  ]) {
+    for (const marcador of ['Actually,', 'Correction:', ...(id === 'mesa-restaurante' ? [] : ['Sorry,', 'Okay, I mean'])]) {
+      for (const [trecho, esperado] of [[correta, 'avancar'], [errada, 'esclarecer']]) {
+        const texto = `${trecho}. ${marcador} yes.`;
+        assert.equal(avaliar(cena(id), etapa, texto).estado, esperado, texto);
+      }
+    }
+  }
+  for (const detalhe of ['I have two bags', 'We have 12 tickets', 'My room is on floor four', 'I have three questions']) {
+    const texto = `${detalhe}. Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', texto).estado, 'avancar', texto);
+  }
+  for (const complemento of [
+    'I can meet at eleven by the café with two friends',
+    'I can meet at eleven, and I have no bags', 'I can meet at eleven and maybe bring a friend'
+  ]) {
+    const texto = `${complemento}. Actually, yes.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', texto).estado, 'avancar', texto);
+  }
+  const texto = 'I can call at seven p.m. from my hotel. Monday is better. Actually, yes.';
+  assert.equal(avaliar(cena('video-chamada'), 'virada', texto).estado, 'esclarecer', texto);
+});
+
+test('anuência preserva as restrições, alternativas e referências temporais indefinidas', () => {
+  for (const detalhe of [
+    'I meant the next day', 'I meant the next   day', 'I meant the 13th', 'The following day would be better', 'Maybe on the previous day', 'The day after is better',
+    'At lunch', 'During school', 'I can only meet after work', 'I can only meet after   work', 'I can only meet when class finishes', 'I can only meet if my class ends early', "I won't be free until my class finishes",
+    'I can only come after my appointment', 'I can only meet unless my class runs late', 'I can meet right before school', 'I can only meet after I get home',
+    'I can meet at eleven or after work', 'I can meet at eleven or at ten by the station',
+    'At eleven by the Station or at twelve outside the café', 'At eleven or Friday', 'At eleven, but not at ten',
+    'At eleven. At ten to pick up the key', 'I can meet at eleven after my class', 'I can meet at eleven once my flight lands',
+    'Eleven-ish', '11ish', 'Almost eleven', 'Between ten and twelve', 'At exactly ten people can join us',
+    'I think eleven', 'I can probably meet at eleven', "I can't meet at eleven outside the café", 'I can meet from eleven'
+  ]) {
+    for (const [fim, esperado] of [
+      ['yes.', 'esclarecer'], ['eleven works for me.', 'avancar'],
+      ['could you repeat the time?', 'repetir'], ['could we meet at twelve instead?', 'alternativa']
+    ]) {
+      const texto = `${detalhe}. Actually, ${fim}`;
+      assert.equal(avaliar(cena('cafe'), 'virada', texto).estado, esperado, texto);
+    }
+  }
+});
+
+test('anuência distingue perguntas sobre a oferta de perguntas sobre outros assuntos', () => {
+  const hotel = cena('hotel');
+  for (const [conversa, esperado] of [
+    ['Can I leave my bag here?', 'avancar'],
+    ['Can I leave two bags here? Where is the lift?', 'avancar'],
+    ['Can I drop my bags off? Is the lift working?', 'avancar'],
+    ['Can I call reception?', 'avancar'],
+    ['Where can I return the key?', 'avancar'],
+    ['At three. Can I leave my bag here?', 'avancar'],
+    ['At four. Can I leave my bag here?', 'esclarecer'],
+    ['At three? Can I leave my bag here?', 'esclarecer'],
+    ['Can I leave my bag here? At three?', 'esclarecer'],
+    ['Do I need to come back?', 'esclarecer'],
+    ['Could we do that?', 'esclarecer'],
+    ['Could we come back at three.', 'esclarecer'],
+    ['Do you mean that?', 'esclarecer'],
+    ['Is that right?', 'esclarecer'],
+    ['When should I come back?', 'esclarecer'],
+    ['Can I come back at three after work?', 'esclarecer']
+  ]) {
+    const texto = `${conversa} Actually, yes.`;
+    assert.equal(avaliar(hotel, 'virada', texto).estado, esperado, texto);
+  }
+  for (const conversa of ['At three? Can I leave my bag here?', 'Can I leave my bag here? At three?']) {
+    for (const [fim, esperado] of [
+      ['yes.', 'esclarecer'], ['three is fine.', 'avancar'], ['could you repeat the time?', 'repetir']
+    ]) {
+      const texto = `${conversa} Okay, I mean ${fim}`;
+      assert.equal(avaliar(hotel, 'virada', texto).estado, esperado, texto);
+    }
+  }
+  const incerta = 'How can you be sure? Okay, I mean three is fine.';
+  assert.equal(avaliar(hotel, 'virada', incerta).estado, 'esclarecer', incerta);
+  const texto = 'At seven p.m. from my hotel? Actually, yes.';
+  assert.equal(avaliar(cena('video-chamada'), 'virada', texto).estado, 'esclarecer', texto);
+  assert.equal(avaliar(cena('cafe'), 'confirmacao', 'Can I leave my bag here? Actually, yes.').estado, 'esclarecer');
+  const feira = 'At eleven? Can I store my bag here? Okay, I mean two, please.';
+  assert.equal(avaliar(cena('fruta-feira'), 'abertura', feira).estado, 'esclarecer', feira);
+});
+
 test('uma indicação de tempo sem correspondência no horário impede a anuência', () => {
   const item = cena('cafe');
   for (const detalhe of [
@@ -800,6 +892,7 @@ test('só a correção explícita resolve um horário conflitante', () => {
     ['Maybe at eleven. Sorry, yes.', 'esclarecer'],
     ['No, at eleven. Sorry, yes.', 'esclarecer'],
     ['No, at ten. Actually, yes.', 'esclarecer'],
+    ["I can meet at eleven outside, but that doesn't work after all. Sorry, eleven works for me.", 'esclarecer'],
     ['Maybe at ten. Actually, yes.', 'esclarecer'],
     ['Okay, at ten, thanks. Actually, yes.', 'esclarecer'],
     ['I am not sure. At eleven. Sorry, yes.', 'esclarecer'],
