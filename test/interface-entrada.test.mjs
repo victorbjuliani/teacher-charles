@@ -2,17 +2,48 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { criarCiclo } from '../public/ciclo-pagina.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
+import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 
 const pasta = new URL('../public/', import.meta.url);
 const fonte = arquivo => readFileSync(new URL(arquivo, pasta), 'utf8');
-const entrada = fonte('charles.js');
 const origens = ['conversas.js', 'plano.js'];
 
-function fixture() {
+const origem = 'https://charles.example';
+const arquivos = {};
+
+function incluir(nome) {
+  if (Object.hasOwn(arquivos, '/' + nome)) return;
+  const texto = fonte(nome);
+  const tipo = { html: 'text/html', css: 'text/css', js: 'text/javascript' }[nome.split('.').at(-1)];
+  arquivos['/' + nome] = [tipo + '; charset=utf-8', Buffer.from(texto).toString('base64')];
+  const padrao = nome.endsWith('.html') ? /(?:href|src)="([^"]+\.(?:css|js))"/g : /from '\.\/([^']+\.js)'/g;
+  for (const [, arquivo] of texto.matchAll(padrao)) incluir(arquivo);
+}
+
+incluir('index.html');
+const base64 = Buffer.from(fonteWorker(arquivos)).toString('base64');
+const { default: worker } = await import('data:text/javascript;base64,' + base64);
+const empacotado = async caminho => (await worker.fetch(new Request(origem + caminho), {})).text();
+const [html, entrada, navegacaoCss] = await Promise.all(['/', '/charles.js', '/navegacao.css'].map(empacotado));
+
+function botoesDaNavegacao(trecho) {
+  return [...trecho.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].flatMap(([, atributos, texto]) => {
+    const pagina = atributos.match(/\bdata-pagina=["']([^"']+)["']/)?.[1];
+    return pagina ? [[texto.trim(), pagina]] : [];
+  });
+}
+
+const navegacaoHtml = html.match(/<div\b[^>]*\bid="navegacao"[^>]*>([\s\S]*?)<\/header>/)?.[1];
+const menuHtml = navegacaoHtml?.match(/<details\b[^>]*\bid="menu"[^>]*>([\s\S]*?)<\/details>/)?.[1];
+const botoes = botoesDaNavegacao(navegacaoHtml ?? '');
+const nomesDoMenu = botoesDaNavegacao(menuHtml ?? '').map(([texto]) => texto);
+
+function fixture(montarCiclo) {
   const registros = { ir: [], retorno: [], navegacao: [], letra: [] };
   const names = ['app', 'navegacao', 'menu', 'letter', 'estado', 'erro-sessao', 'aviso-sessao', 'repetir', 'reabrir', 'conexao'];
-  const paginas = ['inicio', 'livre', 'frases', 'ajuda', 'ajustes', 'conta', 'progresso'];
   let opcoes, seletor, titulo, observar, grande = false, permitir = true, iniciou = false, repetiu = false, recarregou = false;
   const documento = new EventTarget();
   const janela = new EventTarget();
@@ -27,15 +58,21 @@ function fixture() {
     });
   }
   const elementos = Object.fromEntries(names.map(nome => [nome, no()]));
-  const barra = Object.fromEntries(paginas.map(pagina => [pagina, no(pagina)]));
+  const barra = Object.fromEntries(botoes.map(([texto, pagina]) => [texto, no(pagina)]));
   const menu = elementos.menu;
   menu.firstElementChild = no();
-  menu.contains = filho => filho === menu.firstElementChild || paginas.slice(3).some(nome => barra[nome] === filho);
+  menu.contains = filho => filho === menu.firstElementChild || nomesDoMenu.some(nome => barra[nome] === filho);
   elementos.navegacao.querySelectorAll = () => Object.values(barra);
   elementos.navegacao.contains = filho => Object.values(barra).includes(filho) || filho === elementos.letter || menu.contains(filho);
   elementos.app.querySelector = consulta => consulta === 'h1' ? titulo : seletor;
   documento.getElementById = id => elementos[id];
-  documento.documentElement = { classList: { contains: () => grande } };
+  documento.documentElement = { classList: {
+    contains: () => grande,
+    toggle: (_, valor) => { grande = valor; }
+  } };
+  elementos.app.ownerDocument = documento;
+  elementos.app.contains = filho => Boolean(filho && filho === titulo);
+  elementos.app.replaceChildren = () => { titulo = undefined; };
   const globals = {
     document: documento, window: janela, navigator: { onLine: true }, Event, crypto,
     MutationObserver: class { constructor(fn) { observar = fn; } observe() {} },
@@ -47,6 +84,7 @@ function fixture() {
     location: { reload() { recarregou = true; } },
     criarCiclo(injecao) {
       opcoes = injecao;
+      if (montarCiclo) return montarCiclo(injecao);
       return {
         ir(nome, argumento, gravar = true) {
           registros.ir.push({ nome, argumento, gravar });
@@ -108,17 +146,6 @@ function fixture() {
 }
 
 test('entrada empacotada resolve estilos, scripts clássicos e todos os imports locais', async () => {
-  const arquivos = {};
-  function incluir(nome) {
-    if (Object.hasOwn(arquivos, '/' + nome)) return;
-    const texto = fonte(nome);
-    const tipo = { html: 'text/html', css: 'text/css', js: 'text/javascript' }[nome.split('.').at(-1)];
-    arquivos['/' + nome] = [tipo + '; charset=utf-8', Buffer.from(texto).toString('base64')];
-    const padrao = nome.endsWith('.html') ? /(?:href|src)="([^"]+\.(?:css|js))"/g : /from '\.\/([^']+\.js)'/g;
-    for (const [, arquivo] of texto.matchAll(padrao)) incluir(arquivo);
-  }
-  incluir('index.html');
-  const html = fonte('index.html');
   assert.match(html, /href="pratica\.css"[\s\S]+href="guiada\.css"/);
   assert.match(html, /<script src="conversas\.js" defer><\/script>\s*<script src="plano\.js" defer><\/script>\s*<script type="module" src="charles\.js">/);
   assert.doesNotMatch(html, /src="(?:app|livre|gravador)\.js"/);
@@ -127,10 +154,8 @@ test('entrada empacotada resolve estilos, scripts clássicos e todos os imports 
     'avaliar.js', 'cenas.js', 'evolucao.js', 'guiada-evidencia.js', 'tema-livre.js', 'sessao.js']) {
     assert.ok(arquivos['/' + nome], nome);
   }
-  const base64 = Buffer.from(fonteWorker(arquivos)).toString('base64');
-  const { default: worker } = await import('data:text/javascript;base64,' + base64);
   for (const [caminho, [tipo]] of Object.entries(arquivos)) {
-    const resposta = await worker.fetch(new Request('https://charles.example' + caminho), {});
+    const resposta = await worker.fetch(new Request(origem + caminho), {});
     assert.equal(resposta.status, 200, caminho);
     assert.match(resposta.headers.get('content-type'), new RegExp(tipo));
     assert.equal(await resposta.text(), fonte(caminho.slice(1)));
@@ -155,6 +180,75 @@ test('a montagem fornece módulos, catálogo legado e rotas reais de Conta e cen
   assert.equal(f.registros.conta.sessao, sessao);
   telas.cena(ctx, f.cena.id);
   assert.equal(f.registros.guiada.selecionada, f.cena);
+});
+
+test('cada atalho do HTML empacotado abre a rota indicada pelo seu rótulo', () => {
+  const f = fixture();
+  const destinos = {
+    'Meu plano': 'inicio', 'Prática livre': 'livre', Frases: 'frases',
+    Ajuda: 'ajuda', Ajustes: 'ajustes', 'Conta e privacidade': 'conta', 'Meu progresso': 'progresso'
+  };
+  for (const [rotulo, destino] of Object.entries(destinos)) {
+    assert.ok(f.barra[rotulo], 'Atalho ausente: ' + rotulo);
+    f.barra[rotulo].onclick();
+    assert.equal(f.registros.ir.at(-1).nome, destino, rotulo + ' deve abrir a sua própria tela');
+    assert.equal(typeof f.opcoes.telas[destino], 'function');
+  }
+});
+
+test('o aviso emitido pela página aparece no cabeçalho até confirmar a mesma gravação', async t => {
+  const { DB, sqlite } = abrirBancoLocal(fileURLToPath(new URL('../drizzle/', import.meta.url)));
+  t.after(() => sqlite.close());
+  const dona = 'dona-sintetica';
+  const gravacoes = [];
+  const emReenvio = Promise.withResolvers();
+  const confirmar = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async (url, opcoes) => {
+    assert.equal(url, '/api/conta');
+    const headers = new Headers(opcoes.headers);
+    headers.set('origin', origem);
+    headers.set('oai-authenticated-user-id', dona);
+    if (opcoes.method === 'PUT') {
+      gravacoes.push(opcoes.body);
+      if (gravacoes.length === 1) return new Response(null, { status: 503 });
+      emReenvio.resolve();
+      await confirmar.promise;
+    }
+    return worker.fetch(new Request(origem + url, { ...opcoes, headers }), { DB, CHARLES_OWNER_ID: dona });
+  });
+
+  let inicio, ctx;
+  const f = fixture(injecao => {
+    injecao.telas.inicio = (contexto, _, sessao) => {
+      ctx = contexto;
+      t.after(() => sessao.fechar());
+    };
+    const ciclo = criarCiclo(injecao);
+    return { ...ciclo, iniciar() { inicio = ciclo.iniciar(); return inicio; } };
+  });
+  await inicio;
+  assert.equal(await ctx.guardar({ en: 'Thank you.', pt: 'Obrigada.', origem: 'cena' }), false);
+  const mensagem = 'A frase ainda não foi guardada.';
+  ctx.avisar(mensagem);
+  const aviso = f.elementos['aviso-sessao'];
+  assert.equal(aviso.textContent, mensagem, 'O cabeçalho deve publicar o aviso da página');
+  assert.equal(f.elementos.repetir.hidden, false);
+  assert.equal(ctx.confirmados.frases, undefined);
+
+  const reenvio = f.elementos.repetir.onclick();
+  try {
+    await Promise.race([emReenvio.promise, reenvio]);
+    assert.equal(gravacoes.length, 2);
+    assert.equal(gravacoes[1], gravacoes[0]);
+    assert.equal(aviso.textContent, mensagem, 'O aviso deve permanecer enquanto a confirmação estiver pendente');
+    assert.equal(ctx.confirmados.frases, undefined);
+  } finally {
+    confirmar.resolve();
+    await reenvio;
+  }
+  assert.equal(ctx.confirmados.frases[0].en, 'Thank you.');
+  assert.equal(aviso.textContent, '');
+  assert.equal(f.elementos.repetir.hidden, true);
 });
 
 test('Voltar passa pela guarda e restaura a posição quando a pessoa cancela', () => {
@@ -198,11 +292,11 @@ test('Aa usa o seletor de ajustes quando aberto e a preferência da conta nas de
 test('Escape fecha o menu aberto e devolve o foco ao acionador', () => {
   const f = fixture();
   const tecla = key => f.menu.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key }));
-  f.barra.ajuda.focus();
+  f.barra.Ajuda.focus();
   f.menu.open = true;
   assert.equal(tecla('Enter'), true);
   assert.equal(f.menu.open, true);
-  assert.equal(f.documento.activeElement, f.barra.ajuda);
+  assert.equal(f.documento.activeElement, f.barra.Ajuda);
   assert.equal(tecla('Escape'), false);
   assert.equal(f.menu.open, false);
   assert.equal(f.documento.activeElement, f.menu.firstElementChild);
@@ -214,8 +308,8 @@ test('o menu fecha ao avançar ou voltar o foco para fora, preservando o destino
   const destinos = [f.tituloFocalizavel(), f.elementos.letter];
   for (const destino of destinos) {
     f.menu.open = true;
-    f.barra.ajuda.focus();
-    f.documento.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: f.barra.ajuda }));
+    f.barra.Ajuda.focus();
+    f.documento.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: f.barra.Ajuda }));
     assert.equal(f.menu.open, true);
     destino.focus();
     f.documento.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: destino }));
@@ -228,17 +322,17 @@ test('o clique externo fecha o menu sem mover o foco e o clique interno respeita
   const f = fixture();
   const clique = alvo => f.documento.dispatchEvent(Object.defineProperty(new Event('click', { cancelable: true }), 'target', { value: alvo }));
   f.menu.open = true;
-  f.barra.ajuda.focus();
+  f.barra.Ajuda.focus();
   f.permitir(false);
-  f.barra.ajuda.onclick();
-  assert.equal(clique(f.barra.ajuda), true);
+  f.barra.Ajuda.onclick();
+  assert.equal(clique(f.barra.Ajuda), true);
   assert.equal(f.menu.open, true);
   assert.equal(clique(f.elementos.app), true);
   assert.equal(f.menu.open, false);
-  assert.equal(f.documento.activeElement, f.barra.ajuda);
+  assert.equal(f.documento.activeElement, f.barra.Ajuda);
   f.menu.open = true;
   f.permitir(true);
-  f.barra.ajuda.onclick();
+  f.barra.Ajuda.onclick();
   assert.equal(f.menu.open, false);
   assert.equal(f.registros.ir.at(-1).nome, 'ajuda');
 });
@@ -246,22 +340,24 @@ test('o clique externo fecha o menu sem mover o foco e o clique interno respeita
 test('alertas globais ficam visíveis sem main e o menu fecha em navegação aceita ou expiração', async () => {
   const f = fixture();
   f.exibir({ rota: { nome: 'cena' } });
-  assert.equal(f.barra.inicio.atributos.get('aria-current'), 'page');
+  assert.equal(f.elementos.reabrir.hidden, true, 'A sessão ativa deve ocultar a abertura de conta');
+  assert.equal(f.barra['Meu plano'].atributos.get('aria-current'), 'page');
   f.exibir({ rota: { nome: 'catalogo' } });
-  assert.equal(f.barra.inicio.atributos.get('aria-current'), 'page');
+  assert.equal(f.barra['Meu plano'].atributos.get('aria-current'), 'page');
   f.exibir({ rota: { nome: 'frases' } });
-  assert.equal(f.barra.inicio.atributos.has('aria-current'), false);
-  assert.equal(f.barra.frases.atributos.get('aria-current'), 'page');
+  assert.equal(f.barra['Meu plano'].atributos.has('aria-current'), false);
+  assert.equal(f.barra.Frases.atributos.get('aria-current'), 'page');
   f.menu.open = true;
   f.permitir(false);
-  f.barra.ajuda.onclick();
+  f.barra.Ajuda.onclick();
   assert.equal(f.menu.open, true);
   f.permitir(true);
-  f.barra.ajuda.onclick();
+  f.barra.Ajuda.onclick();
   assert.equal(f.menu.open, false);
-  f.barra.ajuda.focus();
+  f.barra.Ajuda.focus();
   f.menu.open = true;
   f.exibir({ liberada: false });
+  assert.equal(f.elementos.reabrir.hidden, true, 'A revalidação deve ocultar a abertura de conta');
   assert.equal(f.elementos.estado.textContent, 'Aguarde um instante…');
   assert.equal(f.menu.open, false);
   f.exibir({ liberada: false, erro: { mensagem: 'Ainda não foi salvo.', repetivel: true }, recuperando: true });
@@ -280,6 +376,7 @@ test('alertas globais ficam visíveis sem main e o menu fecha em navegação ace
   assert.equal(f.elementos.estado.textContent, '');
   f.exibir({ liberada: false, expirada: true });
   assert.equal(f.elementos.estado.textContent, 'Sua sessão terminou.');
+  assert.equal(f.elementos.reabrir.hidden, false, 'A sessão expirada deve oferecer a abertura de conta');
   assert.equal(f.elementos['erro-sessao'].textContent, '');
   assert.equal(f.elementos.repetir.hidden, true);
   assert.equal(f.documento.activeElement, f.elementos.reabrir);
@@ -325,7 +422,7 @@ test('avisos de ação saem quando a conversa apresenta outro título', () => {
 
 
 test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legíveis ao rolar', () => {
-  const css = fonte('navegacao.css');
+  const css = navegacaoCss;
   assert.match(css, /\.charles-app \.bar\s*{[^}]*position:\s*relative/);
   assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
   assert.match(css, /\.mast:has\(#menu\[open\]\)\s*{\s*z-index: 3;/);
@@ -337,6 +434,30 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.match(css, /textarea\s*{[^}]*margin-bottom:\s*\.65rem/);
 });
 
+
+test('o pacote aplica destaque visual ao atalho que recebe aria-current ao navegar', () => {
+  const f = fixture();
+  const plano = f.barra['Meu plano'];
+  const frases = f.barra.Frases;
+  const destaque = navegacaoCss.match(/\.navegacao\s+\[aria-current(?:=["']?page["']?)?\]\s*{([^}]*)}/)?.[1];
+  assert.ok(destaque, 'A regra de destaque deve selecionar o atalho com aria-current');
+  assert.match(destaque, /(?:^|;)\s*(?:background(?:-color)?|color|font-weight|text-decoration(?:-line)?|box-shadow|outline)\s*:/);
+  f.exibir({ rota: { nome: 'inicio' } });
+  assert.equal(plano.atributos.get('aria-current'), 'page');
+  assert.equal(frases.atributos.has('aria-current'), false);
+  f.exibir({ rota: { nome: 'frases' } });
+  assert.equal(plano.atributos.has('aria-current'), false);
+  assert.equal(frases.atributos.get('aria-current'), 'page');
+});
+
+test('a área de avisos do pacote rola dentro de uma fração da altura disponível', () => {
+  const avisos = navegacaoCss.match(/\.avisos\s*{([^}]*)}/)?.[1];
+  assert.ok(avisos, 'O pacote deve estilizar a área de avisos');
+  assert.match(avisos, /(?:^|;)\s*overflow(?:-y)?\s*:\s*(?:auto|scroll)\s*[;}]/);
+  const limite = avisos.match(/(?:^|;)\s*max-(?:height|block-size)\s*:\s*(\d+(?:\.\d+)?)\s*(?:[sld]?vh)\b/);
+  assert.ok(limite && Number(limite[1]) > 0 && Number(limite[1]) < 100,
+    'A área rolável de avisos deve deixar parte da altura disponível para a página');
+});
 
 test('repetir mantém foco no controle, no título atual ou no destino escolhido pelo componente', async () => {
   const f = fixture();
