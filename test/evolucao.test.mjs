@@ -412,7 +412,7 @@ test('registra 512 evidências sem descarte e sinaliza a próxima antes de remov
 });
 
 test('mede o envelope PUT em bytes UTF-8, aceita 128 KiB e recusa um byte a mais', () => {
-  const tentativa = evidencia(dia(1));
+  const tentativa = evidencia(dia(1), { modo: 'ensaio', ensaiou: false, resolveu: false });
   const registro = registrar({}, base, tentativa).progresso[0];
   const grande = '漢'.repeat(400);
   const frases = Array.from({ length: 53 }, (_, n) => Object.freeze({
@@ -493,6 +493,41 @@ test('respostas assistidas, ensaio e calendário recebem orientações diferente
   assert.match(resumo(pratica, 3).orientacao, /antes de abrir o exemplo/);
   assert.doesNotMatch(recomendar(pratica, catalogo, dia(3)).motivo, /repetir ou ler/);
   assert.match(recomendar(partida, catalogo, dia(4)).motivo, /repetir ou ler/);
+});
+
+test('distingue conversa sem confirmação de ensaio explícito e legado, com o mesmo calendário', () => {
+  const campos = { modo: 'ensaio', resolveu: false };
+  const semConfirmacao = salvar({}, base, 1, { ...campos, ensaiou: false });
+  const ensaio = salvar({}, base, 1, { ...campos, ensaiou: true });
+  const legado = salvar({}, base, 1, campos);
+  assert.equal(semConfirmacao.progresso[0].ensaiou, false);
+  assert.equal(ensaio.progresso[0].ensaiou, true);
+  assert.equal(Object.hasOwn(legado.progresso[0], 'ensaiou'), false);
+  assert.deepEqual(resumo(semConfirmacao, 1), {
+    escuta: dia(4), interacao: dia(2), autonomia: false, total: 1,
+    orientacao: 'A conversa ficou sem confirmação. Tente confirmar uma resposta em outra conversa.'
+  });
+  assert.match(resumo(ensaio, 1).orientacao, /^Você praticou em voz alta\./);
+  assert.deepEqual(resumo(legado, 1), resumo(ensaio, 1));
+  assert.deepEqual(recomendar(semConfirmacao, catalogo, dia(2)), recomendar(legado, catalogo, dia(2)));
+
+  for (const ensaiou of [null, 1, 'true', {}]) {
+    assert.throws(() => salvar({}, base, 1, { ...campos, ensaiou }), TypeError);
+  }
+});
+
+test('orienta a próxima revisão quando escuta e conversa foram confirmadas de forma independente', () => {
+  const dados = salvar({}, base, 1);
+  const estado = resumo(dados, 1);
+  assert.deepEqual(estado, {
+    escuta: dia(4), interacao: dia(4), autonomia: false, total: 1,
+    orientacao: 'Na próxima revisão, tente entender de primeira e confirmar o combinado outra vez.'
+  });
+  const escutaRepetida = salvar({}, base, 1, { escuta: 'repetida' });
+  const falaApoiada = salvar({}, base, 1, { apoio: true });
+  assert.match(resumo(escutaRepetida, 1).orientacao, /entender a informação/);
+  assert.match(resumo(falaApoiada, 1).orientacao, /antes de abrir o exemplo/);
+  assert.equal(recomendar(dados, catalogo, dia(4)).cena, transferencia);
 });
 
 test('nova versão de outra família pode comprovar transferência, modelo da mesma versão impede', () => {

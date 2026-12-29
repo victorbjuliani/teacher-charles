@@ -308,14 +308,17 @@ test('valida versões, etapas e categorias nos dados da conta', async t => {
   const inicial = await ler(env, dona);
   const entrada = { conta: inicial.conta, revisao: inicial.revisao, operacao: uuid(26) };
   const versoesInvalidas = ['v1', -1, 0, 0.5, Number.MAX_SAFE_INTEGER + 1, true, null];
+  const naoBooleanos = ['true', 0, 1, null, {}, []];
   const invalidos = [
     ['progresso.versao', versoesInvalidas, versao => ({ progresso: [{ versao }] })],
     ['progresso.escuta', ['outra'], escuta => ({ progresso: [{ escuta }] })],
     ['progresso.modo', ['texto'], modo => ({ progresso: [{ modo }] })],
+    ['progresso.ensaiou', naoBooleanos, ensaiou => ({ progresso: [{ ensaiou }] })],
     ['pendentes.versao', versoesInvalidas, versao => ({ pendentes: { cena: { versao } } })],
     ['pendentes.etapa', ['imprevisto'], etapa => ({ pendentes: { cena: { etapa } } })],
     ['pendentes.escuta', ['outra'], escuta => ({ pendentes: { cena: { escuta } } })],
     ['pendentes.modo', ['escuta'], modo => ({ pendentes: { cena: { modo } } })],
+    ['pendentes.ensaiou', naoBooleanos, ensaiou => ({ pendentes: { cena: { ensaiou } } })],
     ['preferencias.ajuda', ['dica'], ajuda => ({ preferencias: { ajuda } })],
     ['preferencias.interesse', ['Viagem'], interesse => ({ preferencias: { interesse } })]
   ];
@@ -336,8 +339,8 @@ test('valida versões, etapas e categorias nos dados da conta', async t => {
     const modo = modos[i % modos.length];
     const versao = i === 0 ? Number.MAX_SAFE_INTEGER : 2;
     const dados = {
-      progresso: [{ escuta, modo, versao }, {}],
-      pendentes: { cena: { etapa: etapas[i % etapas.length], escuta, modo, versao }, legada: {} },
+      progresso: [{ escuta, modo, versao, ensaiou: i % 2 === 0 }, {}],
+      pendentes: { cena: { etapa: etapas[i % etapas.length], escuta, modo, versao, ensaiou: i % 2 !== 0 }, legada: {} },
       preferencias: { interesse: interesses[i], ajuda: ajudas[i % ajudas.length] }
     };
     const resposta = await escrever(env, dona, { ...entrada, revisao: i, operacao: uuid(30 + i), dados });

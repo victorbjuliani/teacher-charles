@@ -98,8 +98,8 @@ test('pausa cabe no envelope PUT de 128 KiB e recusa um byte a mais antes do env
   const { conta, inicial: { revisao }, envelope, gravar } = await abrirConta(t);
   const quando = 1798484400000;
   const cena = { id: 'caso-sintetico', versao: 1 };
-  const inicio = iniciarGuiada({}, cena);
-  const { pendentes } = salvarPendenciaGuiada({}, inicio, quando);
+  const ensaio = transitarGuiada(iniciarGuiada({}, cena), { tipo: 'ensaio' });
+  const { pendentes } = salvarPendenciaGuiada({}, ensaio, quando);
   const trecho = 'á'.repeat(400);
   const frases = Array.from({ length: 79 }, (_, n) => ({
     id: String(n), en: trecho, pt: trecho, origem: 'cena-sintetica'
@@ -113,12 +113,12 @@ test('pausa cabe no envelope PUT de 128 KiB e recusa um byte a mais antes do env
 
   const base = await gravar({ frases, tema: tema + 'a' }, revisao);
   assert.equal(tamanho({ ...base.dados, pendentes }), limite + 1);
-  assert.throws(() => salvarPendenciaGuiada(base.dados, inicio, quando), {
+  assert.throws(() => salvarPendenciaGuiada(base.dados, ensaio, quando), {
     name: 'RangeError', message: /limite de armazenamento/
   });
   assert.deepEqual(await (await conta()).json(), base);
 
-  const snapshot = salvarPendenciaGuiada({ ...base.dados, tema }, inicio, quando);
+  const snapshot = salvarPendenciaGuiada({ ...base.dados, tema }, ensaio, quando);
   assert.equal(tamanho(snapshot), limite);
   const confirmada = await gravar(snapshot, base.revisao);
   assert.deepEqual(confirmada.dados, snapshot);
