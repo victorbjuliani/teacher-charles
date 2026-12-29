@@ -1,4 +1,5 @@
 import { avisoClareza } from './retorno-oral.js';
+import { exemploDaEtapa } from './exemplos.js';
 
 function elemento(pai, tipo, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tipo);
@@ -34,6 +35,10 @@ const etapas = ['abertura', 'virada', 'confirmacao', 'exemplo'];
 function catalogoDeAudio(cenas, legadas = []) {
   const arquivos = new Map(legadas.map(([en], indice) => [en, '/audio/' + indice + '.mp3']));
   for (const cena of cenas) {
+    for (const etapa of ['virada', 'confirmacao']) {
+      const { frase, arquivo } = exemploDaEtapa(cena, etapa);
+      if (frase) arquivos.set(frase.en, arquivo);
+    }
     for (const etapa of etapas) {
       const en = cena[etapa]?.en;
       if (en) arquivos.set(en, '/audio/cenas/' + cena.id + '-' + etapa + '.mp3');

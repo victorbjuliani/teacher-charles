@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { fonteWorker } from '../scripts/empacotar.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 import { resumir } from '../public/evolucao.js';
+import { cenas as catalogo } from '../public/cenas.js';
 import { iniciarGuiada, registrarGuiada, salvarPendenciaGuiada, transitarGuiada } from '../public/guiada-evidencia.js';
 import { abrirSessao } from '../public/sessao.js';
 import { ajuda, frases, progresso } from '../public/perfil-ui.js';
@@ -249,6 +250,24 @@ test('prioriza o catálogo novo e encontra áudio legado pelo texto, sem deduzir
     pagina.encontrar('button', 'Ouvir', item).click();
     assert.deepEqual(pagina.chamadas.audio.at(-1), [frase, false, arquivo]);
     await setImmediate();
+  }
+});
+
+test('o caderno toca os exemplos guardados da mudança e da confirmação', async () => {
+  const registros = [
+    { id: '1', en: 'Eleven works for me.', pt: 'Às onze dá para mim.', origem: 'Vamos tomar um café?' },
+    { id: '2', en: "I'll pick up my key at three.", pt: 'Vou pegar minha chave às três.', origem: 'Chegada ao hotel' }
+  ];
+  const pagina = ambiente({ frases: registros }, { cenas: catalogo });
+  pagina.montar(frases);
+  for (const [i, parte] of ['cafe-exemplo-virada', 'hotel-exemplo-confirmacao'].entries()) {
+    const frase = registros[i];
+    const cartao = pagina.encontrar('h2', frase.en).pai;
+    for (const [rotulo, lento] of [['Ouvir', false], ['Devagar', true]]) {
+      pagina.encontrar('button', rotulo, cartao).click();
+      assert.deepEqual(pagina.chamadas.audio.at(-1), [frase, lento, `/audio/cenas/${parte}.mp3`]);
+      await setImmediate();
+    }
   }
 });
 
