@@ -1707,3 +1707,46 @@ test('o contexto temporal e a nova oração mantêm o dia ligado à ocupação',
     assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, 'esclarecer', fala);
   }
 });
+
+test('o dia de uma ocupação continua valendo quando a pessoa diz que está ocupada agora também', () => {
+  for (const [anterior, esperado] of [
+    ["I'm busy helping my mom Friday as well as right now.", 'esclarecer'],
+    ["I'm busy working my shift Friday and right now.", 'esclarecer'],
+    ["I'm busy Friday too.", 'esclarecer'],
+    ["I'm busy right now.", 'avancar'],
+    ["I'm busy planning my Friday party right now.", 'avancar'],
+    ["I'm busy planning my Friday parties right now.", 'avancar'],
+    ["I'm busy planning our Friday dinners right now.", 'avancar'],
+    ["I'm busy preparing my Friday lessons right now.", 'avancar'],
+    ["I'm busy planning my big Friday meeting right now.", 'avancar'],
+    ["I'm busy planning our Friday meetings right now.", 'avancar'],
+    ["I'm busy scheduling my Friday appointment right now.", 'avancar'],
+    ["I'm busy scheduling our Friday appointments right now.", 'avancar'],
+    ["I'm busy preparing my Friday class right now.", 'avancar'],
+    ["I'm busy preparing my Friday classes right now.", 'avancar'],
+    ["I'm busy helping my Friday classmates right now.", 'esclarecer']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('cafe'), 'virada', fala).estado, esperado, fala);
+  }
+});
+
+test('o quarto conta como destino mesmo quando a pergunta ou a recusa continua', () => {
+  for (const [anterior, esperado] of [
+    ['Can I get a key for the locker and a spare key for the same locker and my room too?', 'esclarecer'],
+    ["I can't pick up the key for the locker or the spare key for the same locker or my room yet.", 'esclarecer'],
+    ['Can I get a key for the locker and my room as well?', 'esclarecer'],
+    ['Can I get a key for the locker and my room downstairs?', 'esclarecer'],
+    ['Can I get a key for the locker and room service?', 'avancar'],
+    ['Can I get a key for the locker and the room locker?', 'avancar'],
+    ['Can I get a key for the locker and the room lockers?', 'avancar'],
+    ['Can I get a key for the locker and the room attendant?', 'avancar'],
+    ['Can I get a key for the locker and the room attendants?', 'avancar'],
+    ['Can I get a key for the locker and my room is ready?', 'avancar'],
+    ['Can I get a key for the locker and my roommate needs help?', 'avancar'],
+    ['Can I get a key for the locker?', 'avancar']
+  ]) {
+    const fala = `${anterior} Actually, yes.`;
+    assert.equal(avaliar(cena('hotel'), 'virada', fala).estado, esperado, fala);
+  }
+});
