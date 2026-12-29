@@ -91,7 +91,7 @@ const anotacaoSemFala = /^(?:background noise|noise|inaudible|unintelligible|sil
 
 function descartarAnotacoesPronuncia(texto) {
   return texto.replace(/\[([^[\]]*)\]|\(([^()]*)\)/g, (anotacao, colchetes, parenteses) =>
-    anotacaoSemFala.test(normalizarEspacosPronuncia(colchetes ?? parenteses)) ? ' ' : anotacao);
+    anotacaoSemFala.test(normalizarEspacosPronuncia(colchetes ?? parenteses).normalize('NFC')) ? ' ' : anotacao);
 }
 
 function respostaPronuncia(dados) {

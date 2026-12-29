@@ -335,6 +335,11 @@ test('abstenção conserva a transcrição e descarta observação inválida ou 
   }
 });
 
+const marcadoresDecompostos = [
+  '[rui\u0301do  de\tfundo]', '(inaudi\u0301vel)', '[ininteligi\u0301vel]',
+  '(sile\u0302ncio)', '[mu\u0301sica]'
+];
+
 test('silêncio, ruído e transcrição fora do contrato devolvem 422 sem aproveitar a dica', async t => {
   const { env } = await fixture(t);
   ativar(env);
@@ -346,7 +351,8 @@ test('silêncio, ruído e transcrição fora do contrato devolvem 422 sem aprove
     '[background\u00a0noise]', '[ruído\u0001de fundo]', '(sem\u200bfala)',
     '… [ Background Noise ] (SEM FALA) [unintelligible]! (ruído de fundo)',
     '[silence] (no speech) [música] (ininteligível) [music]',
-    '[ruido] [inaudivel] (silencio) (ininteligivel) [musica]'
+    '[ruido] [inaudivel] (silencio) (ininteligivel) [musica]',
+    ...marcadoresDecompostos
   ]) {
     chamadas.mock.mockImplementationOnce(async () => resultado({
       ...dadosClaros, tipo: 'dica', texto: semTexto, trecho: '[inaudível]', dica: 'Pratique o som final.'
@@ -359,14 +365,17 @@ test('anotações de ruído são descartadas e a fala útil permanece', async t 
   const { env } = await fixture(t);
   ativar(env);
   const chamadas = simularProvedor(t);
+  const falaDecomposta = 'Ouvi mu\u0301sica e pedi [a canc\u0327a\u0303o].';
   for (const [transcrito, esperado] of [
+    ...marcadoresDecompostos.map(marcador => [marcador + ' ' + falaDecomposta, falaDecomposta]),
     ['[inaudível] Quarto treze. (silêncio)', 'Quarto treze.'],
     ['Pedi room[NoIsE]thirteen.', 'Pedi room thirteen.'],
     ['[background  noise] Pedi [room\u200bthirteen]. (sem\tfala)', 'Pedi [room thirteen].'],
     ['[ruído] 13 [inaudible]', '13'],
     ['Silêncio, por favor.', 'Silêncio, por favor.'],
     ['They said (noise complaint) [room thirteen].', 'They said (noise complaint) [room thirteen].'],
-    ['They called it (traffic noise).', 'They called it (traffic noise).']
+    ['They called it (traffic noise).', 'They called it (traffic noise).'],
+    ['They spelled [ｎｏｉｓｅ].', 'They spelled [ｎｏｉｓｅ].']
   ]) {
     chamadas.mock.mockImplementationOnce(async () => resultado({
       ...dadosClaros, tipo: 'dica', texto: transcrito, trecho: '[NoIsE]', dica: 'Pratique o som final.'
