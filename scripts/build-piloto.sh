@@ -13,6 +13,11 @@ tar --exclude='.env*' --exclude='.dev.vars*' --exclude='.git' --exclude='node_mo
   -cf - "${entradas[@]}" | tar -xf - -C "$copia"
 
 cp test/piloto/verificar.html test/piloto/verificar.js "$copia/public/"
+mkdir "$copia/public/piloto"
+mkdir "$copia/public/piloto/amostras"
+cp test/piloto/ensaio.js "$copia/public/piloto/"
+cp test/piloto/amostras/{aceito,confirmo,hotel,bilingue}.mp3 "$copia/public/piloto/amostras/"
+node test/piloto/montar-ensaio.mjs "$copia/public"
 bash "$copia/scripts/build.sh"
 migracoes=dist/.openai/drizzle
 for destino in dist dist/.openai "$migracoes" dist/.openai/hosting.json dist/server dist/server/index.js; do
