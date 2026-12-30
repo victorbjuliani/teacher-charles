@@ -31,6 +31,8 @@ class Elemento {
       this.filhos.push(filho);
     }
   }
+  prepend(filho) { this.append(filho); this.filhos.unshift(this.filhos.pop()); }
+  querySelector(tag) { return this.todos().find(el => el.tagName === tag.toUpperCase()); }
   contains(alvo) { return this === alvo || this.filhos.some(el => el.contains(alvo)); }
   replaceChildren(...filhos) {
     for (const filho of this.filhos) filho.pai = null;
@@ -90,6 +92,7 @@ function pendente() {
 function navegador(t, opcoes = {}) {
   const doc = Object.assign(new EventTarget(), { hidden: false, defaultView: new EventTarget() });
   doc.createElement = tag => new Elemento(tag, doc);
+  doc.createElementNS = (_, tag) => Object.assign(new Elemento(tag, doc), { textContent: '' });
   const raiz = doc.createElement('main');
   const fora = doc.createElement('button');
   doc.activeElement = fora;
@@ -468,6 +471,7 @@ test('montagem mantém foco e a escuta anterior; ensaio nunca envia', async t =>
   assert.equal(await resultado(fala), false);
   assert.equal(tela.status(), 'Gravando no aparelho');
   assert.ok(tela.doc.activeElement === tela.botao('Parar gravação'), 'foco esperado');
+  assert.equal(tela.botao('Parar gravação').className, 'principal voz-parar');
   assert.equal(tela.gravadores[0].mimeType, 'audio/webm;codecs=opus');
   assert.equal(tela.trilhas[0].paradas, 0);
   await tela.clicar('Parar gravação');
@@ -504,6 +508,7 @@ test('ensaio é opcional, o áudio local para sem perder foco e pode ser repetid
   botao.click();
   const parou = tela.botao('Parar de ouvir');
   assert.equal(parou, botao);
+  assert.equal(botao.filhos[0].tagName, 'SVG', 'o ícone fica ao trocar o rótulo');
   parou.click();
   assert.equal(tela.audios.length, 1);
   assert.equal(tela.audios[0].pausas, 1);
@@ -566,6 +571,7 @@ test('pedido de microfone negado orienta e permite escrever; API ausente não pe
         assert.match(tela.status(), /navegador não permite gravar/);
         assert.equal(tela.permissoes, 0);
       }
+      assert.match(tela.botao('Prefiro escrever').className, /\bvoz-escrever\b/);
       await tela.clicar('Prefiro escrever');
       assert.deepEqual(eventos, [['escrever']]);
       assert.deepEqual(tela.pedidos, []);

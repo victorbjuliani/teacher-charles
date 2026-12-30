@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { guiada } from '../public/guiada.js';
+import { montarRetornoOral } from '../public/retorno-oral.js';
 import { resumir } from '../public/evolucao.js';
 import { cenas } from '../public/cenas.js';
 import { avaliar as avaliarCatalogo } from '../public/avaliar.js';
@@ -47,6 +48,10 @@ class No extends EventTarget {
     this.parent.children.splice(this.parent.children.indexOf(this), 1);
     this.ownerDocument.notificar(this.parent);
     this.parent = null;
+  }
+  prepend(filho) {
+    this.append(filho);
+    this.children.unshift(this.children.pop());
   }
   replaceChildren(...filhos) {
     for (const filho of [...this.children]) filho.remove();
@@ -123,6 +128,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     disconnect() { observadores.delete(this); }
   };
   doc.createElement = tag => new No(tag, doc);
+  doc.createElementNS = (_, tag) => new No(tag, doc);
   const raiz = doc.raiz = doc.createElement('main');
   const controle = new AbortController();
   const vozes = [], escritas = [], audios = [], avisos = [], rotas = [], confirmacoes = [], avaliacoes = [], agendas = [];
@@ -252,7 +258,7 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   await tela.tocar('Ouvir o Charles');
   assert.ok(tela.no('button', 'Janela no fundo'));
   assert.match(tela.no('button', 'Ouvir novamente').className, /\bapoio\b/);
-  assert.ok(tela.no('p', cena.objetivo));
+  assert.equal(tela.no('p', cena.objetivo), undefined);
   tela.clique('Janela no fundo');
   assert.equal(tela.marcado.textContent, 'Sua vez');
   assert.deepEqual(tela.marcado.rolagem, { block: 'center' });
@@ -293,6 +299,7 @@ test('aeroporto por escrita, três turnos e calendários calculados do resultado
   assert.deepEqual(tela.agendas[0], [tela.ctx.confirmados, [cena], cena.habilidade, agora]);
   assert.ok(agora > resultado.quando);
   assert.match(tela.visivel, /confirmou o combinado por escrito/);
+  assert.doesNotMatch(tela.visivel, /Rever escuta e conversa em|Você pediu esclarecimento/);
   assert.match(tela.visivel, /Falta experimentar em outra situação\. Continue praticando em uma conversa conhecida\./);
   const calendario = resumir(tela.ctx.confirmados, [cena], cena.habilidade);
   const formato = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
@@ -1372,6 +1379,18 @@ test('o ACK recuperado antes de o envio antigo retornar impede aviso de falha co
   assert.doesNotMatch(tela.visivel, /Ainda não foi salvo/);
 });
 
+test('uma rejeição depois da confirmação da conta não contradiz o resultado', async () => {
+  const final = Promise.withResolvers();
+  const tela = fixture({ salvar: dados => dados.progresso ? final.promise : true });
+  await virar(tela);
+  await tela.texto(frases.confirmacao);
+  tela.publicar();
+  final.reject(new Error('Conexão encerrada'));
+  await setImmediate();
+  assert.equal(tela.no('h1').textContent, cena.desfecho);
+  assert.doesNotMatch(tela.visivel, /Não consegui salvar/);
+});
+
 test('resolver ou rejeitar salvamento antigo não altera o aviso e não libera novo envio', async () => {
   const antigo = Promise.withResolvers();
   const atual = Promise.withResolvers();
@@ -1785,14 +1804,18 @@ test('retorno oral guiado reserva uma dica concreta para o resultado confirmado'
   aceite.resolve(true);
   await setImmediate();
   assert.equal(tela.marcado.textContent, cena.desfecho);
-  const titulo = tela.no('h2', 'Clareza da fala');
+  assert.doesNotMatch(tela.visivel, /Dê mais força/);
+  tela.clique('Ver dica para sua fala');
+  const titulo = tela.no('p', 'Clareza da fala');
   const regiao = titulo.parent;
   assert.equal(regiao.tagName, 'section');
   assert.ok(titulo.id);
   assert.equal(regiao.getAttribute('aria-labelledby'), titulo.id);
-  assert.equal(tela.no('p', dicaFrente.trecho).lang, 'en');
+  const trecho = tela.no('h1', dicaFrente.trecho);
+  assert.equal(trecho.lang, 'en');
+  assert.equal(tela.marcado, trecho);
   assert.ok(regiao.contains(tela.no('p', dicaFrente.dica)));
-  assert.ok(!regiao.contains(tela.no('button', 'Voltar ao meu plano')));
+  assert.ok(!regiao.contains(tela.no('button', 'Voltar ao resultado')));
   assert.doesNotMatch(tela.visivel, /Deu para entender|Em aisle, o s é mudo/);
   assert.equal(tela.ctx.confirmados.progresso[0].modo, 'fala');
   assert.equal(tela.ctx.confirmados.progresso[0].escuta, 'primeira');
@@ -1848,24 +1871,27 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   const tela = fixture();
   await virar(tela);
   await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  tela.alternar('Ver exemplo de resposta');
+  const exemplo = tela.clique('Ouvir exemplo');
+  const audioExemplo = tela.audios.at(-1);
+  const chamadas = tela.escritas.length;
+  const paradas = tela.parado;
+  tela.clique('Ver dica para sua fala');
+  assert.equal(tela.parado, paradas + 1);
+  assert.equal(tela.no('button', 'Parar'), undefined);
   const normalBotao = tela.no('button', 'Ouvir trecho');
-  const lentoBotao = tela.no('button', 'Ouvir devagar');
+  const lentoBotao = tela.no('button', 'Devagar');
   const grupo = normalBotao.parent;
   assert.equal(grupo.getAttribute('role'), 'group');
   assert.equal(grupo.getAttribute('aria-label'), 'Escuta do trecho');
   assert.deepEqual(grupo.children, [normalBotao, lentoBotao]);
-  assert.ok(!tela.no('p', 'A gravação fica neste aparelho e não é enviada.'));
-  assert.ok(!tela.no('button', 'Gravar meu ensaio'));
-  tela.alternar('Ver exemplo de resposta');
-  const exemplo = tela.clique('Ouvir exemplo');
-  const audioExemplo = tela.audios.at(-1);
   const normal = tela.clique('Ouvir trecho');
   assert.deepEqual(tela.audios.at(-1).args, [{ en: 'aisle seat' }, false]);
   audioExemplo.resolve(false);
   await exemplo;
   assert.deepEqual(tela.avisos, []);
   const audioNormal = tela.audios.at(-1);
-  const devagar = tela.clique('Ouvir devagar');
+  const devagar = tela.clique('Devagar');
   assert.deepEqual(tela.audios.at(-1).args, [{ en: 'aisle seat' }, true]);
   audioNormal.resolve(false);
   await normal;
@@ -1874,25 +1900,30 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   await assert.doesNotReject(devagar);
   assert.match(tela.visivel, /O áudio do trecho não tocou/);
   assert.match(tela.visivel, /Em aisle, o s é mudo/);
-  tela.alternar('Ensaiar no aparelho');
-  assert.ok(tela.no('p', 'A gravação fica neste aparelho e não é enviada.'));
+  assert.ok(tela.no('p', 'Seu ensaio fica só neste aparelho.'));
   const ensaio = tela.vozes.at(-1);
   assert.equal(ensaio.opcoes.somenteEnsaio, true);
   assert.equal(ensaio.opcoes.aoConfirmar, undefined);
   assert.equal(ensaio.opcoes.aoEscrever, undefined);
-  assert.equal(tela.marcado.textContent, 'Ensaiar no aparelho');
   tela.clique('Gravar meu ensaio');
   const audios = tela.audios.length;
-  tela.clique('Ouvir exemplo');
-  tela.clique('Ouvir exemplo devagar');
   tela.clique('Ouvir trecho');
+  tela.clique('Devagar');
   assert.equal(tela.audios.length, audios);
-  assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o trecho/);
+  assert.match(tela.visivel, /Descarte a gravação do ensaio para ouvir o trecho/);
   tela.doc.hidden = true;
   tela.doc.dispatchEvent(new Event('visibilitychange'));
   assert.equal(ensaio.desmontada, true);
-  assert.ok(!tela.no('button', 'Gravar meu ensaio'));
+  assert.notEqual(tela.vozes.at(-1), ensaio);
+  assert.equal(tela.vozes.at(-1).aberta, false);
+  assert.ok(tela.no('button', 'Gravar meu ensaio'));
+  assert.doesNotMatch(tela.visivel, /Descarte a gravação/);
   assert.match(tela.visivel, /Em aisle, o s é mudo/);
+  assert.equal(tela.escritas.length, chamadas);
+  tela.clique('Voltar ao resultado');
+  assert.equal(tela.marcado.textContent, 'Ver dica para sua fala');
+  assert.equal(tela.vozes.at(-1).desmontada, true);
+  assert.ok(tela.no('h1', cena.desfecho));
   tela.clique('Voltar ao meu plano');
   assert.deepEqual(tela.rotas, [['inicio']]);
 });
@@ -1902,8 +1933,10 @@ test('retorno oral guiado mostra apenas uma observação breve para uma resposta
   await virar(tela);
   await confirmarFalaGuiada(tela, 'confirmacao', { tipo: 'clara' });
   assert.match(tela.visivel, /Deu para entender sua resposta/);
-  assert.ok(!tela.no('button', 'Ouvir trecho'));
-  assert.ok(!tela.no('summary', 'Ensaiar no aparelho'));
+  const titulo = tela.no('h2', 'Clareza da fala');
+  assert.equal(titulo.parent.getAttribute('aria-labelledby'), titulo.id);
+  assert.ok(!tela.no('button', 'Ver dica para sua fala'));
+  assert.match(tela.no('button', 'Voltar ao meu plano').className, /\bprincipal\b/);
   assert.match(tela.visivel, /Rever em/);
 });
 
@@ -1916,6 +1949,9 @@ test('retorno oral guiado mantém a dica concreta se houver cópia, sem elogio p
   await tela.tocar('Ouvir');
   await confirmarFalaGuiada(tela, 'confirmacao', { tipo: 'clara' });
   assert.equal(tela.ctx.confirmados.progresso[0].copia, true);
+  assert.doesNotMatch(tela.visivel, /Deu para entender/);
+  assert.match(tela.no('button', 'Voltar ao meu plano').className, /\bapoio\b/);
+  tela.clique('Ver dica para sua fala');
   assert.match(tela.visivel, /Em aisle, o s é mudo/);
   assert.doesNotMatch(tela.visivel, /Deu para entender/);
 });
@@ -1940,10 +1976,11 @@ test('retorno oral guiado para no mesmo botão, na ocultação e na saída, sem 
   const tela = fixture();
   await virar(tela);
   await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  tela.clique('Ver dica para sua fala');
   const controle = tela.no('button', 'Ouvir trecho');
   const normal = controle.click();
   const audioNormal = tela.audios.at(-1);
-  assert.equal(controle.textContent, 'Parar trecho');
+  assert.equal(controle.textContent, 'Parar');
   controle.click();
   assert.equal(tela.audios.at(-1), audioNormal);
   assert.equal(controle.textContent, 'Ouvir trecho');
@@ -1951,17 +1988,17 @@ test('retorno oral guiado para no mesmo botão, na ocultação e na saída, sem 
   await normal;
   assert.doesNotMatch(tela.visivel, /não tocou/);
 
-  const lento = tela.clique('Ouvir devagar');
+  const lento = tela.clique('Devagar');
   tela.doc.hidden = false;
   tela.doc.dispatchEvent(new Event('visibilitychange'));
-  assert.ok(tela.no('button', 'Parar trecho'));
+  assert.ok(tela.no('button', 'Parar'));
   tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
-  assert.ok(tela.no('button', 'Ouvir devagar'));
+  assert.ok(tela.no('button', 'Devagar'));
   tela.audios.at(-1).resolve(false);
   await lento;
   assert.doesNotMatch(tela.visivel, /não tocou/);
 
-  const pendente = tela.clique('Ouvir devagar');
+  const pendente = tela.clique('Devagar');
   const paradas = tela.parado;
   tela.desmontar();
   assert.equal(tela.parado, paradas + 1);
@@ -1975,31 +2012,38 @@ test('retorno oral guiado para no mesmo botão, na ocultação e na saída, sem 
   assert.equal(tela.visivel, '');
 });
 
-test('retorno oral guiado fecha o ensaio pelo mesmo controle e deixa a conversa navegável', async () => {
-  const tela = fixture();
+async function abrirDica(tela) {
   await virar(tela);
   await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
-  tela.alternar('Ensaiar no aparelho');
-  assert.ok(tela.no('button', 'Gravar meu ensaio'));
+  tela.clique('Ver dica para sua fala');
+}
+
+test('retorno oral guiado descarta o ensaio ao voltar ao resultado', async () => {
+  const tela = fixture();
+  await abrirDica(tela);
   const ensaio = tela.vozes.at(-1);
   tela.clique('Gravar meu ensaio');
-  tela.alternar('Ensaiar no aparelho');
-  assert.equal(tela.marcado.textContent, 'Ensaiar no aparelho');
+  assert.equal(ensaio.aberta, true);
+  tela.clique('Voltar ao resultado');
   assert.equal(ensaio.desmontada, true);
   assert.ok(!tela.no('button', 'Gravar meu ensaio'));
   assert.ok(tela.no('button', 'Voltar ao meu plano'));
+  assert.equal(tela.agendas.length, 1);
+  tela.clique('Ver dica para sua fala');
+  assert.notEqual(tela.vozes.at(-1), ensaio);
+  assert.equal(tela.vozes.at(-1).aberta, false);
 });
 
-test('retorno oral guiado corta a reprodução ao começar a gravar com o ensaio aberto', async () => {
+test('retorno oral guiado corta a reprodução ao começar a gravar o ensaio', async () => {
   const tela = fixture();
-  await virar(tela);
-  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
-  tela.alternar('Ensaiar no aparelho');
+  await abrirDica(tela);
   const ensaio = tela.vozes.at(-1);
   const escuta = tela.clique('Ouvir trecho');
   const anterior = tela.parado;
   ensaio.container.dispatchEvent(new Event('click'));
   tela.clique('Gravar meu ensaio');
+  assert.equal(tela.parado, anterior + 1);
+  ensaio.container.dispatchEvent(new Event('click'));
   assert.equal(tela.parado, anterior + 1);
   tela.audios.at(-1).resolve(false);
   await escuta;
@@ -2007,62 +2051,182 @@ test('retorno oral guiado corta a reprodução ao começar a gravar com o ensaio
   assert.ok(tela.no('button', 'Ouvir trecho'));
 });
 
-test('retorno oral guiado não avisa falha quando o trecho conclui ou é interrompido pelo exemplo', async () => {
+test('retorno oral guiado não avisa falha quando o trecho conclui', async () => {
   const tela = fixture();
-  await virar(tela);
-  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  await abrirDica(tela);
   await tela.tocar('Ouvir trecho');
-  assert.doesNotMatch(tela.visivel, /O áudio do trecho não tocou/);
-  const trecho = tela.clique('Ouvir trecho');
-  const audioTrecho = tela.audios.at(-1);
-  tela.alternar('Ver exemplo de resposta');
-  await tela.tocar('Ouvir exemplo');
-  audioTrecho.resolve(false);
-  await trecho;
   assert.doesNotMatch(tela.visivel, /O áudio do trecho não tocou/);
   assert.ok(tela.no('button', 'Ouvir trecho'));
 });
 
-test('retorno oral guiado para o som ao abrir ensaio e não reabre um ensaio removido', async () => {
+test('retorno oral guiado limpa o aviso de ensaio ao voltar ao início e conserva o erro do áudio', async () => {
   const tela = fixture();
-  await virar(tela);
-  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
-  const resumo = tela.no('summary', 'Ensaiar no aparelho');
-  const escuta = tela.clique('Ouvir trecho');
-  const paradas = tela.parado;
-  assert.doesNotThrow(() => resumo.click());
-  assert.equal(tela.parado, paradas + 1);
-  tela.audios.at(-1).resolve(false);
-  await escuta;
-  assert.doesNotMatch(tela.visivel, /O áudio do trecho não tocou/);
-  tela.desmontar();
-  const montagens = tela.vozes.length;
-  resumo.onclick(new Event('click', { cancelable: true }));
-  assert.equal(tela.vozes.length, montagens);
-});
-
-test('retorno oral guiado limpa o aviso de ensaio ao voltar ao início ou fechar a gravação', async () => {
-  const tela = fixture();
-  await virar(tela);
-  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
-  tela.alternar('Ver exemplo de resposta');
-  tela.alternar('Ensaiar no aparelho');
+  await abrirDica(tela);
   const ensaio = tela.vozes.at(-1);
   tela.clique('Gravar meu ensaio');
   tela.clique('Ouvir trecho');
-  assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o trecho/);
-  ensaio.container.dispatchEvent(new Event('click'));
-  assert.match(tela.visivel, /Descarte a gravação/);
-  await setImmediate();
+  assert.match(tela.visivel, /Descarte a gravação do ensaio para ouvir o trecho/);
   ensaio.aberta = false;
   ensaio.opcoes.aoVoltarAoInicio?.();
   assert.doesNotMatch(tela.visivel, /Descarte a gravação/);
   await tela.tocar('Ouvir trecho', false);
   ensaio.opcoes.aoVoltarAoInicio?.();
   assert.match(tela.visivel, /O áudio do trecho não tocou/);
-  ensaio.aberta = true;
-  tela.clique('Ouvir exemplo');
-  assert.match(tela.visivel, /Descarte a gravação ou feche o ensaio para ouvir o Charles/);
-  tela.alternar('Ensaiar no aparelho');
-  assert.doesNotMatch(tela.visivel, /Descarte a gravação/);
+});
+
+test('a dica retira a escuta e o ensaio também quando os dois dividem o mesmo destino', () => {
+  const tela = fixture();
+  const destino = tela.doc.createElement('section');
+  tela.raiz.append(destino);
+  const retorno = montarRetornoOral(tela.ctx, destino, dicaCorredor, () => {});
+  const ensaio = tela.vozes.at(-1);
+  assert.ok(destino.contains(tela.no('h2', dicaCorredor.trecho)));
+  assert.ok(destino.contains(tela.no('h2', 'Quer ensaiar?')));
+  retorno.remover();
+  assert.deepEqual(destino.children.map(no => no.className), []);
+  assert.equal(ensaio.desmontada, true);
+  const gravadores = tela.vozes.length;
+  tela.desmontar();
+  tela.doc.hidden = true;
+  tela.doc.dispatchEvent(new Event('visibilitychange'));
+  tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
+  assert.equal(tela.vozes.length, gravadores);
+});
+
+const controles = tela => [...tela.raiz.nos()].filter(no => ['button', 'summary', 'textarea'].includes(no.tagName) && no.visivel)
+  .map(no => no.textContent || no.tagName);
+
+test('a leitura segue do balão para a resposta e termina em pausar ou voltar', async () => {
+  const tela = fixture();
+  const balao = ['Devagar', 'Ver texto', 'Traduzir', 'Guardar frase', 'Ajuda para ouvir'];
+  assert.deepEqual(controles(tela), ['Ouvir o Charles', ...balao, 'Ver a resposta e seguir', 'Pausar']);
+  const ritmos = tela.no('button', 'Devagar').parent;
+  assert.equal(ritmos.getAttribute('role'), 'group');
+  assert.equal(ritmos.getAttribute('aria-label'), 'Ritmos de escuta');
+  await tela.tocar();
+  assert.deepEqual(controles(tela), ['Ouvir novamente', ...balao, ...cena.escuta.opcoes, 'Ver a resposta e seguir', 'Pausar']);
+  tela.clique('Janela no fundo');
+  assert.deepEqual(controles(tela), ['Ouvir novamente', ...balao, 'Gravar minha resposta', 'Escrever', 'Ajuda para responder',
+    'Ver pista', 'Ver exemplo de resposta', 'Continuar sem avaliação', 'Encerrar conversa', 'Pausar']);
+  await confirmarFalaGuiada(tela, 'abertura');
+  await tela.tocar('Ouvir');
+  await confirmarFalaGuiada(tela, 'virada');
+  await tela.tocar('Ouvir');
+  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  const resultado = ['Ver dica para sua fala', 'Voltar ao meu plano', 'Ver exemplo de resposta', 'Minhas frases'];
+  assert.deepEqual(controles(tela), resultado);
+  tela.clique('Ver dica para sua fala');
+  assert.deepEqual(controles(tela), ['Ouvir trecho', 'Devagar', 'Gravar meu ensaio', 'Voltar ao resultado']);
+  tela.clique('Voltar ao resultado');
+  assert.deepEqual(controles(tela), resultado);
+});
+
+const ondaDaMesa = tela => [...tela.raiz.nos()].find(no => /\bonda\b/.test(no.getAttribute('class') ?? ''));
+const classeDaOnda = tela => ondaDaMesa(tela).getAttribute('class');
+
+test('a onda só se move enquanto o Charles fala e fica fora da leitura', async () => {
+  const tela = fixture();
+  assert.equal(ondaDaMesa(tela).getAttribute('aria-hidden'), 'true');
+  const balao = tela.no('h1').parent.children;
+  assert.ok(balao.indexOf(tela.no('h1')) < balao.indexOf(ondaDaMesa(tela)));
+  assert.equal(classeDaOnda(tela), 'icone onda');
+  const escuta = tela.clique('Ouvir o Charles');
+  assert.equal(classeDaOnda(tela), 'icone onda onda-ativa');
+  tela.audios.at(-1).resolve(true);
+  await escuta;
+  assert.equal(classeDaOnda(tela), 'icone onda');
+
+  tela.clique('Janela no fundo');
+  await tela.texto(frases.abertura);
+  await tela.tocar('Ouvir');
+  await tela.texto(frases.virada);
+  await tela.tocar('Ouvir');
+  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  tela.clique('Ver dica para sua fala');
+  assert.equal(classeDaOnda(tela), 'icone onda');
+  const trecho = tela.clique('Ouvir trecho');
+  assert.equal(classeDaOnda(tela), 'icone onda onda-ativa');
+  tela.clique('Parar');
+  assert.equal(classeDaOnda(tela), 'icone onda');
+  tela.audios.at(-1).resolve(true);
+  await trecho;
+  const lento = tela.clique('Devagar');
+  tela.audios.at(-1).resolve(true);
+  await lento;
+  assert.equal(classeDaOnda(tela), 'icone onda');
+});
+
+test('cada etapa acontece na mesa, com quem fala no balão e a resposta depois do xadrez', async () => {
+  const tela = fixture();
+  const mesa = () => tela.raiz.querySelector('.mesa');
+  const turno = () => tela.raiz.querySelector('.faixa-xadrez');
+  function conferir(...noBalao) {
+    const [cenario, balao] = mesa().children;
+    assert.equal(cenario.className, 'cena viagem');
+    assert.equal([...tela.raiz.nos()].filter(no => no.className === 'mesa').length, 1);
+    assert.equal([...tela.raiz.nos()].filter(no => no.tagName === 'h1').length, 1);
+    for (const texto of noBalao) assert.ok(balao.textContent.includes(texto), texto);
+    return balao;
+  }
+  let balao = conferir(cena.papel, cena.escuta.pergunta, 'Ouvir o Charles', 'Devagar', 'Ver texto', 'Traduzir');
+  assert.ok(turno().contains(tela.no('h2', 'Na sua vez')));
+  assert.ok(turno().contains(tela.no('button', 'Pausar')));
+  assert.ok(tela.no('p', cena.objetivo));
+  assert.equal(tela.no('p', cena.tarefas.abertura), undefined);
+  assert.equal(tela.no('h2', 'Sua vez'), undefined);
+  await tela.tocar();
+  const alternativas = tela.no('button', 'Janela no fundo').parent;
+  assert.ok(turno().contains(alternativas));
+  assert.equal(alternativas.className, 'guiada-escolhas');
+  assert.equal(alternativas.getAttribute('role'), 'group');
+  assert.equal(alternativas.getAttribute('aria-label'), cena.escuta.pergunta);
+  assert.equal(tela.no('h2', 'Na sua vez'), undefined);
+  tela.clique('Janela no fundo');
+  assert.ok(balao.contains(tela.no('p', 'Isso mesmo.')));
+  assert.ok(turno().contains(tela.no('button', 'Gravar minha resposta')));
+  assert.ok(!balao.contains(tela.no('button', 'Escrever')));
+  assert.equal(tela.no('h2', 'Na sua vez'), undefined);
+  await confirmarFalaGuiada(tela, 'abertura');
+  conferir(cena.papel, 'Mudança de planos', 'Ouvir');
+  assert.ok(turno().contains(tela.no('h2', 'Na sua vez')));
+  assert.ok(tela.no('p', cena.tarefas.virada));
+  assert.equal(tela.no('h2', 'Sua vez'), undefined);
+  await tela.tocar('Ouvir');
+  assert.equal(tela.no('h2', 'Na sua vez'), undefined);
+  await confirmarFalaGuiada(tela, 'virada');
+  conferir(cena.papel, 'Confirme o combinado');
+  await tela.tocar('Ouvir');
+  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  balao = conferir(cena.papel, cena.desfecho, 'Ver dica para sua fala', 'Voltar ao meu plano');
+  assert.ok(turno().contains(tela.no('h2', 'Escuta')));
+  assert.ok(!balao.contains(tela.no('h2', 'Conversa')));
+  tela.clique('Ver dica para sua fala');
+  conferir('aisle seat', 'Em aisle, o s é mudo.', 'Ouvir trecho');
+  assert.ok(turno().contains(tela.no('h2', 'Quer ensaiar?')));
+  assert.ok(turno().contains(tela.no('button', 'Gravar meu ensaio')));
+});
+
+test('o resultado sem confirmação fica na mesa com a nova tentativa e o aviso no balão', async () => {
+  const tela = fixture({ salvar: dados => !dados.progresso });
+  await virar(tela);
+  await tela.texto(frases.confirmacao);
+  const [, balao] = tela.raiz.querySelector('.mesa').children;
+  assert.ok(balao.contains(tela.no('h1')));
+  assert.ok(balao.contains(tela.no('button', 'Tentar salvar')));
+  assert.match(balao.textContent, /aguarda confirmação da sua conta.*Ainda não foi salvo/);
+  assert.equal(tela.raiz.querySelector('.faixa-xadrez'), undefined);
+});
+
+test('trocar o rótulo de um controle de áudio conserva o ícone', async () => {
+  const tela = fixture();
+  const controle = tela.no('button', 'Ouvir o Charles');
+  const icone = controle.children[0];
+  assert.equal(icone.tagName, 'svg');
+  const escuta = controle.click();
+  assert.equal(controle.textContent, 'Parar');
+  assert.equal(controle.children[0], icone);
+  tela.audios.at(-1).resolve(true);
+  await escuta;
+  assert.equal(controle.textContent, 'Ouvir novamente');
+  assert.equal(controle.children[0], icone);
 });

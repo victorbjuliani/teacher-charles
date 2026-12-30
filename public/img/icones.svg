@@ -10,5 +10,7 @@
   <symbol id="pausa" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
   <symbol id="marcador" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5z"/></symbol>
   <symbol id="traducao" viewBox="0 0 24 24"><path d="M2 5h12M8 2v3M12 5c-1 5-5 10-10 13M5 9q2 4 6 6M12 21l5-12 5 12M14 17h6"/></symbol>
+  <symbol id="parar" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+  <symbol id="onda" viewBox="0 0 360 40"><path stroke-width="4" d="M4 19v2M11.5 18.5v3M19 17.5v5M26.5 15.5v9M34 13.5v13M41.5 15.5v9M49 17v6M56.5 18v4M64 16v8M71.5 13v14M79 10v20M86.5 7v26M94 5v30M101.5 8v24M109 11v18M116.5 14v12M124 16v8M131.5 17.5v5M139 18.5v3M146.5 19v2M154 19v2M161.5 18.5v3M169 19v2M176.5 18.5v3M184 17v6M191.5 15v10M199 12v16M206.5 9v22M214 6v28M221.5 4v32M229 7v26M236.5 5v30M244 9v22M251.5 12v16M259 10v20M266.5 13v14M274 15v10M281.5 16.5v7M289 14.5v11M296.5 12.5v15M304 15v10M311.5 16.5v7M319 17.5v5M326.5 18v4M334 18.5v3M341.5 19v2M349 18.5v3M356.5 19v2"/></symbol>
   <symbol id="ponta" viewBox="0 0 60 65"><path fill="currentColor" stroke="none" d="M0 0Q13 32 54 39Q64 42 54 47Q30 61 0 62Z"/></symbol>
 </svg>

@@ -1,3 +1,5 @@
+import { inserirOnda, rotular } from './mesa-ui.js';
+
 export const avisoClareza =
   'Se a opção estiver disponível, você pode enviar o áudio de uma resposta para transcrever e conferir a clareza da fala.';
 
@@ -27,32 +29,32 @@ export function reservarRotuloDaEscuta(controle, ouvir, parar) {
   return legenda;
 }
 
-export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tagTitulo = 'h2') {
+// A escuta entra em `destino` e o ensaio em `destinoEnsaio`, para a tela separar os dois pelo xadrez.
+export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tagTitulo = 'h2', destinoEnsaio = destino) {
   const doc = destino.ownerDocument;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
-  const painel = criar('section', '', 'retorno-oral');
-  const titulo = criar(tagTitulo, 'Clareza da fala', 'retorno-oral__titulo');
-  titulo.id = 'clareza-da-fala';
-  painel.setAttribute('aria-labelledby', titulo.id);
-  painel.append(titulo);
+  const painel = criar('section', '', 'dica');
+  const clara = observacao.tipo === 'clara';
+  const contexto = clara ? criar(tagTitulo, 'Clareza da fala') : criar('p', 'Clareza da fala', 'fala-contexto');
+  contexto.id = 'clareza-da-fala';
+  painel.setAttribute('aria-labelledby', contexto.id);
+  painel.append(contexto);
   destino.append(painel);
 
-  if (observacao.tipo === 'clara') {
-    painel.append(criar('p', 'Deu para entender sua resposta.', 'retorno-oral__dica'));
+  if (clara) {
+    painel.append(criar('p', 'Deu para entender sua resposta.'));
     return { remover: () => painel.remove() };
   }
 
   const vida = new AbortController();
   const { trecho, dica } = observacao;
-  const mensagem = criar('p', '', 'erro retorno-oral__aviso');
+  const mensagem = criar('p', '', 'erro');
   mensagem.setAttribute('role', 'status');
-  const rotuloParar = 'Parar trecho';
-  const acoes = criar('div', '', 'retorno-oral__ritmos');
-  acoes.setAttribute('role', 'group');
-  acoes.setAttribute('aria-label', 'Escuta do trecho');
-  const detalhes = criar('details', '', 'retorno-oral__ensaio');
-  const resumo = criar('summary', 'Ensaiar no aparelho');
+  const ritmos = criar('div', '', 'fala-ritmos');
+  ritmos.setAttribute('role', 'group');
+  ritmos.setAttribute('aria-label', 'Escuta do trecho');
+  const ensaio = criar('section', '', 'dica-ensaio');
   const local = criar('div');
   let gravador, reproducao, avisoEnsaio;
   local.addEventListener('click', () => {
@@ -61,10 +63,14 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
     pararOutroAudio();
   }, { capture: true, signal: vida.signal });
 
+  function animar(ativa) {
+    onda.setAttribute('class', ativa ? 'icone onda onda-ativa' : 'icone onda');
+  }
   function parar() {
     if (!reproducao) return;
     reproducao.legenda.textContent = reproducao.rotulo;
     reproducao = null;
+    animar(false);
     ctx.pararAudio();
   }
   function ensaiando() {
@@ -72,32 +78,40 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
   }
   function bloquearEscuta(alvo) {
     if (!ensaiando()) return false;
-    avisoEnsaio = `Descarte a gravação ou feche o ensaio para ouvir ${alvo}.`;
+    avisoEnsaio = `Descarte a gravação do ensaio para ouvir ${alvo}.`;
     mensagem.textContent = avisoEnsaio;
     return true;
   }
   function limparAvisoEnsaio() {
     if (mensagem.textContent === avisoEnsaio) mensagem.textContent = '';
   }
-  function fecharEnsaio() {
-    detalhes.open = false;
+  function descartarEnsaio() {
     gravador?.();
     gravador = null;
     limparAvisoEnsaio();
   }
+  function prepararEnsaio() {
+    gravador = ctx.montarVoz(local, {
+      conta: ctx.conta, signal: vida.signal, somenteEnsaio: true, rotulo: 'Gravar meu ensaio',
+      aoVoltarAoInicio: limparAvisoEnsaio
+    });
+  }
   function ocultar() {
     parar();
-    fecharEnsaio();
+    descartarEnsaio();
+    prepararEnsaio();
   }
   function remover() {
     vida.abort();
-    ocultar();
+    parar();
+    descartarEnsaio();
     painel.remove();
+    ensaio.remove();
   }
 
-  function botaoOuvir(rotulo, lento) {
+  function botaoOuvir(rotulo, icone, lento) {
     const controle = criar('button', '', 'apoio');
-    const legenda = reservarRotuloDaEscuta(controle, rotulo, rotuloParar);
+    const legenda = rotular(controle, rotulo, icone);
     controle.type = 'button';
     controle.onclick = async () => {
       if (vida.signal.aborted) return;
@@ -107,37 +121,25 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
       pararOutroAudio();
       mensagem.textContent = '';
       const atual = reproducao = { controle, legenda, rotulo };
-      legenda.textContent = rotuloParar;
+      legenda.textContent = 'Parar';
+      animar(true);
       const concluiu = await ctx.falar({ en: trecho }, lento).catch(() => false);
       if (reproducao !== atual) return;
       reproducao = null;
       legenda.textContent = rotulo;
+      animar(false);
       if (!concluiu) mensagem.textContent = 'O áudio do trecho não tocou. Você pode ler a dica.';
     };
     return controle;
   }
-  resumo.onclick = evento => {
-    evento.preventDefault();
-    if (vida.signal.aborted) return;
-    if (detalhes.open) return fecharEnsaio();
-    parar();
-    pararOutroAudio();
-    detalhes.open = true;
-    gravador = ctx.montarVoz(local, {
-      conta: ctx.conta, signal: vida.signal, somenteEnsaio: true, rotulo: 'Gravar meu ensaio',
-      aoVoltarAoInicio: limparAvisoEnsaio
-    });
-  };
 
-  const expressao = Object.assign(criar('p', trecho, 'retorno-oral__trecho'), { lang: 'en' });
-  const orientacao = criar('div', '', 'retorno-oral__orientacao');
-  orientacao.append(expressao, criar('p', dica, 'retorno-oral__dica'));
-  acoes.append(botaoOuvir('Ouvir trecho', false), botaoOuvir('Ouvir devagar', true));
-  const escuta = criar('div', '', 'retorno-oral__escuta');
-  escuta.append(orientacao, acoes);
-  const avisoLocal = criar('p', 'A gravação fica neste aparelho e não é enviada.', 'retorno-oral__privacidade');
-  detalhes.append(resumo, avisoLocal, local);
-  painel.append(escuta, mensagem, detalhes);
+  painel.append(Object.assign(criar(tagTitulo, trecho, 'dica-trecho'), { lang: 'en' }), criar('p', dica));
+  const onda = inserirOnda(painel);
+  ritmos.append(botaoOuvir('Ouvir trecho', 'ondas', false), botaoOuvir('Devagar', 'tartaruga', true));
+  painel.append(ritmos, mensagem);
+  ensaio.append(criar('h2', 'Quer ensaiar?'), criar('p', 'Seu ensaio fica só neste aparelho.'), local);
+  destinoEnsaio.append(ensaio);
+  prepararEnsaio();
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
   doc.defaultView.addEventListener('pagehide', ocultar, { signal: vida.signal });
   return { parar, bloquearEscuta, ocultar, remover };

@@ -1,3 +1,4 @@
+import { rotular } from './mesa-ui.js';
 import { converterWav, maxMs } from './wav.js';
 
 const lenta = 0.78;
@@ -131,8 +132,9 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   painel.append(status, corpo);
   container.append(painel);
 
-  function botao(texto, acao, classe = 'simples') {
-    const controle = criar('button', texto);
+  function botao(texto, acao, classe = 'simples', icone) {
+    const controle = criar('button', icone ? '' : texto);
+    if (icone) rotular(controle, texto, icone);
     controle.type = 'button';
     controle.className = classe;
     controle.onclick = () => {
@@ -156,7 +158,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   function inicio(mensagem = '', focar = true, extras = []) {
     const estavaPendente = Boolean(vez);
     limpar();
-    const gravar = botao(rotulo, iniciar, 'principal');
+    const gravar = botao(rotulo, iniciar, 'principal', 'microfone');
     const alternativas = mensagem ? [gravar, ...extras, ...escrever()] : [gravar];
     mostrar(mensagem, alternativas, focar ? gravar : null);
     if (estavaPendente) aoVoltarAoInicio?.();
@@ -166,8 +168,8 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   const escrever = (rotulo = 'Prefiro escrever') => somenteEnsaio ? [] : [botao(rotulo, () => {
     inicio();
     aoEscrever();
-  }, 'apoio')];
-  const regravar = () => botao('Gravar de novo', iniciar, 'apoio');
+  }, 'apoio voz-escrever', 'lapis')];
+  const regravar = () => botao('Gravar de novo', iniciar, 'apoio', 'microfone');
 
   async function iniciar() {
     limpar();
@@ -247,7 +249,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     gravador.start();
     limite = setTimeout(parar, maxMs);
     mostrar('Gravando no aparelho', [
-      botao('Parar gravação', parar, 'principal voz-parar'),
+      botao('Parar gravação', parar, 'principal voz-parar', 'parar'),
       descartar('Descartar gravação'),
       criar('p', 'Você pode se ouvir depois de parar. Ao sair desta tela ou ocultar a página, a gravação será descartada.'),
       ...escrever('Parar e escrever')
@@ -260,13 +262,14 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       if (escuta) return pararAudio();
       escuta = novoSom();
       const url = URL.createObjectURL(gravacao);
-      controle.textContent = 'Parar de ouvir';
+      const legenda = controle.querySelector('span');
+      legenda.textContent = 'Parar de ouvir';
       const terminou = await reproduzir(url, 1, escuta);
       URL.revokeObjectURL(url);
       if (!escuta.aborted && !terminou) status.textContent = 'Não consegui tocar a gravação. Você pode tentar de novo.';
       escuta = null;
-      controle.textContent = 'Ouvir minha gravação';
-    }, 'principal');
+      legenda.textContent = 'Ouvir minha gravação';
+    }, 'principal', 'ondas');
     const ensaio = aoEnsaio ? [botao('Concluir ensaio local', () => {
       inicio();
       aoEnsaio();
