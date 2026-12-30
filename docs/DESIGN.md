@@ -4,6 +4,8 @@ O Charles recebe a pessoa num café londrino em miniatura. Os óculos redondos, 
 
 Use o conjunto `.mesa`, `.cena` e `.balao` para as falas que abrem a conversa. No computador, o balão marfim aponta para Charles à direita. No celular, a cena ocupa a largura acima do balão e mostra o rosto inteiro. A faixa xadrez marca a passagem para as escolhas ou a resposta. Use a xícara, a mala e a pipoca para levar às áreas do catálogo.
 
+Em janela de até 30rem de altura, como o celular deitado, a cena empilhada vira uma faixa na altura dos olhos, sem a ponta do balão, para o título e a primeira ação subirem. Com as duas colunas, o balão sobe e a cena continua inteira.
+
 Fraunces dá forma aos títulos curtos. Nunito fica com a leitura e as ações. Sobre o papel creme, use tinta escura, verde profundo para a ação principal e menta para as alternativas. Reserve o botão vermelho para parar a gravação. Nas boas-vindas, o teste de som também aparece em verde, porque é o primeiro passo. Nos Ajustes ele fica em menta e o verde vai para salvar. Acompanhe os ícones com rótulos e dê nome aos controles com ícone sozinho.
 
 No catálogo, a área aberta pelo objeto do plano recebe o foco e um fundo menta. O contorno ferrugem fica para quem chega pelo teclado. A tela de cada habilidade repete o objeto da área ao lado do título.

@@ -584,6 +584,21 @@ test('plano e recepção montam cena e balão juntos, com ícones sem repetir os
     assert.match(controle.children[0].children[0].getAttribute('href'), /icones\.svg#ondas$/);
     assert.equal(balao.children[0].getAttribute('class'), 'balao-ponta');
     if (!boasVindas) assert.match(balao.textContent, /Sou o Charles\./);
+    else {
+      const [icone] = tela.buscar('button', 'Meu progresso').children;
+      assert.equal(icone.getAttribute('aria-hidden'), 'true');
+      assert.match(icone.children[0].getAttribute('href'), /icones\.svg#caderno$/);
+    }
+  }
+});
+
+test('o aviso do teste de som aparece depois do botão', () => {
+  for (const boasVindas of [false, true]) {
+    const tela = fixture({ preferencias: { boasVindas } });
+    (boasVindas ? ajustes : inicio)(tela.ctx);
+    const som = tela.buscar('button', 'Testar o som');
+    const irmaos = som.parent.children;
+    assert.ok(irmaos.indexOf(som) < irmaos.findIndex(no => no.className === 'plano-estado'));
   }
 });
 
@@ -624,6 +639,9 @@ test('primeiro plano do acervo convida para o café', () => {
   assert.ok(tela.buscar('p', 'Descobri um café perto do parque. Vamos combinar um horário?'));
 });
 
+const empilhadaBaixa = '@media (max-height: 30rem) @container charles (width < 54rem)';
+const largaBaixa = '@media (max-height: 30rem) @container charles (min-width: 54rem)';
+
 // [consulta, seletor, declarações que a tela precisa]
 const regrasDaMesa = [
   ['', '.mesa > .cena', 'height: min(60vw, 23rem)', 'min-height: 0'],
@@ -649,13 +667,43 @@ const regrasDaMesa = [
   ['@container charles (min-width: 54rem)', '.balao > h1', 'font-size: clamp(2.5rem, 4.05vw, 4rem)'],
   ['@container charles (min-width: 54rem)', '.balao > h1 + p', 'margin: 1rem 0 0'],
   ['@container charles (min-width: 54rem)', '.balao > button', 'width: auto'],
-  ['@container charles (min-width: 54rem)', '.plano-atalhos', 'grid-template-columns: minmax(0, 1fr) auto'],
+  ['@container charles (min-width: 54rem)', '.plano-atalhos', 'grid-template-columns: minmax(0, 1fr) auto',
+    'reading-flow: grid-rows'],
   ['@container charles (min-width: 54rem)', '.plano-atalhos::before', 'inset-inline: calc((100% - 100cqw) / 2)'],
   ['@container charles (min-width: 54rem)', '.plano-progresso', 'grid-area: 1 / 2'],
   ['@container charles (min-width: 54rem)', '.plano-areas', 'grid-column: 1 / -1'],
   ['@container charles (min-width: 54rem)', '.plano-area', 'flex-direction: row'],
-  ['@container charles (min-width: 54rem)', '.plano-area + .plano-area::before', 'border-inline-start: 1px solid var(--line)']
+  ['@container charles (min-width: 54rem)', '.plano-area + .plano-area::before', 'border-inline-start: 1px solid var(--line)'],
+  [empilhadaBaixa, '.mesa > .cena', 'height: 6rem'],
+  [empilhadaBaixa, '.mesa > .cena.cafe::before', 'background-position-y: min(0px, 3rem - 16cqw)'],
+  [empilhadaBaixa, '.mesa > .cena.viagem::before', 'background-position-y: calc(100% + max(0px, 21.5cqw - 3rem))'],
+  [empilhadaBaixa, '.mesa > .cena.cinema', 'background-position-y: min(0px, 3rem - 16cqw)'],
+  [empilhadaBaixa, '.mesa > .cena.charles', 'background-position-y: min(0px, 3rem - 22.5cqw)'],
+  [empilhadaBaixa, '.balao', 'padding-block: .5rem 1rem'],
+  [empilhadaBaixa, '.balao-ponta', 'display: none'],
+  [empilhadaBaixa, '.balao > h1 + p', 'max-inline-size: none', 'margin-top: .5rem'],
+  [empilhadaBaixa, '.balao > button', 'margin-top: .75rem'],
+  [largaBaixa, '.mesa', 'align-items: start', 'padding-block: .75rem'],
+  [largaBaixa, '.balao', 'padding-block: 1rem'],
+  [largaBaixa, '.balao > h1 + p', 'margin-top: .5rem'],
+  [largaBaixa, '.balao > button', 'margin-top: .75rem']
 ];
+
+test('em janela baixa a cena encolhe na guiada e na mesa, sem perder para as regras gerais', () => {
+  assert.deepEqual(lerRegras('navegacao.css')('.guiada-cena > .cena', '@media (max-width: 51rem) and (max-height: 30rem)'),
+    ['min-height: 6rem']);
+
+  // As regras de janela baixa têm o mesmo peso das que substituem e só valem se vierem depois.
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  const empilhada = css.indexOf('@container charles (width < 54rem)');
+  for (const geral of ['.charles-app .mesa > .cena {', '.charles-app .balao {', '.charles-app .balao > h1 + p {',
+    '.charles-app .balao > button {', '.charles-app .balao-ponta {']) {
+    assert.ok(css.includes(geral) && css.indexOf(geral) < empilhada, geral);
+  }
+  const duasColunas = css.indexOf('\n@container charles (min-width: 54rem)');
+  const larga = css.indexOf('  @container charles (min-width: 54rem)');
+  assert.ok(duasColunas >= 0 && duasColunas < larga);
+});
 
 test('a mesa muda de composição pela largura e pela letra, sem reduzir a fonte', () => {
   const regra = lerRegras('interface.css');
