@@ -116,7 +116,9 @@ new MutationObserver(() => {
 }).observe(raiz, { childList: true, subtree: true });
 retry.onclick = async () => {
   await ciclo.repetir();
-  if (document.activeElement === document.body) (retry.hidden ? raiz.querySelector('h1') : retry)?.focus({ preventScroll: true });
+  if (document.activeElement !== document.body) return;
+  // O botão fica na faixa presa no alto, que rola sozinha para mostrá-lo. O título pode estar fora da vista.
+  (retry.hidden ? raiz.querySelector('h1') : retry)?.focus({ preventScroll: retry.hidden });
 };
 reabrir.onclick = () => location.reload();
 const visibilidade = () => ciclo.visibilidade(document.hidden);
