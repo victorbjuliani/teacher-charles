@@ -61,7 +61,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Microfone negado, gravação vazia, demora, conta expirada e envio repetido | `voz`, `pratica`, Telas | PASS | |
 | Áudio, transcrição e diálogo fora da conta e da exportação | Pacote, Telas, Chrome | PASS | |
 | Conteúdo e chaves fora dos registros técnicos do aplicativo | `servicos`, `pronuncia` | PASS | Registros do Worker |
-| Recado do descarte ao voltar, depois de ocultar a página durante a gravação | Chrome | FAIL | Na conversa guiada o recado some, porque a tela recria o gravador. O áudio é descartado e o microfone desligado. Na dica o recado aparece. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
+| Recado do descarte visto ao voltar para o aplicativo, depois de ocultar a página durante a gravação | Chrome | FAIL | Na conversa guiada o recado some, porque a tela recria o gravador. O áudio é descartado e o microfone desligado. Na dica ele é escrito, mas o aplicativo reaparece no topo e o recado pode ficar abaixo da borda. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
 | Captura, alto-falante e voz inglesa do aparelho | Aparelho físico | NOT_RUN | |
 
 ## Conta e continuidade
@@ -106,7 +106,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Sem internet: aviso, “Ainda não foi salvo.” e nova tentativa | Chrome, `interface-entrada`, `interface-ciclo` | PASS | Rede cortada no navegador |
 | Sem rolagem lateral, texto cortado, sobreposição ou alvo menor que 44 px | Chrome | PASS | 42 telas em 12 combinações |
 | Palavras inteiras nos títulos das 24 conversas | Chrome | FAIL | “Caminhada” e “plataforma” se partem em 320 px com letra a 200%. As outras 11 combinações passaram |
-| “Parar gravação” inteiro sem rolar com o celular deitado | Chrome | FAIL | Na conversa guiada em 740 × 360, fica 30 px abaixo da borda. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
+| “Parar gravação” inteiro sem rolar com o celular deitado | Chrome | FAIL | Na conversa guiada, fica 30 px abaixo da borda em 740 × 360 e 228 px em 915 × 412. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
 | Contraste de 4,5 para 1 no texto e 3 para 1 no texto grande | Chrome | PASS | 42 telas em 390 px |
 | Contraste de 3 para 1 no foco e na borda dos campos | Chrome | PASS | Seis telas |
 | Uso por teclado, com foco visível, Esc no menu e foco no título da etapa | Chrome | PASS | Plano, guiada e prática livre em 390 e 1280 px |
