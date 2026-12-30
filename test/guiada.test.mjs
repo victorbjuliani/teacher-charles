@@ -2477,3 +2477,11 @@ test('Pausar que não salva descarta a gravação em curso e deixa o gravador pr
   assert.ok(tela.no('button', 'Gravar minha resposta'));
   assert.deepEqual(tela.rotas, []);
 });
+
+test('Pausar que não salva interrompe a escuta em curso', async () => {
+  const tela = fixture({ salvar: () => false });
+  tela.clique('Ouvir o Charles');
+  await tela.clique('Pausar');
+  assert.equal(tela.parado, 1);
+  assert.ok(tela.no('button', 'Ouvir o Charles'));
+});
