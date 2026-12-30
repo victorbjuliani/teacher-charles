@@ -39,8 +39,9 @@
 .charles-app .pratica-convite .balao > .pratica-alternativas { margin-block-end: 1rem; }
 .pratica-convite .plano-area { justify-content: flex-start; }
 .pratica-convite .plano-area small { display: block; color: var(--text); font-size: 1em; font-weight: 600; }
-.pratica-convite:has(.voz-ativa) .plano-atalhos,
-.pratica-editor:has(> .pratica-meios .voz-ativa) > :not(.pratica-meios, h2, h2 + p) { display: none; }
+/* Ao gravar, ficam o gravador, a tarefa e as ações marcadas em pratica.js. */
+.pratica-convite:has(.voz-ativa) .plano-atalhos > :not([data-ao-gravar]),
+.pratica-editor:has(> .pratica-meios .voz-ativa) > :not(.pratica-meios, h2, h2 + p, [data-ao-gravar]) { display: none; }
 @container charles (width < 54rem) {
   .pratica-convite:not(:has(.voz-ativa)) .mesa > .cena { height: min(60vw, 23rem, 45svh); }
   .pratica-convite:not(:has(.voz-ativa)) .balao { text-align: center; }

@@ -43,7 +43,10 @@ class Elemento extends EventTarget {
   get lastChild() { return this.filhos.at(-1); }
   get childElementCount() { return this.filhos.length; }
   contains(no) { return no === this || this.filhos.some(filho => filho.contains(no)); }
-  focus() { this.ownerDocument.activeElement = this; }
+  // Como no navegador, só um controle ou quem tem tabindex recebe o foco.
+  focus() {
+    if (['button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex !== undefined) this.ownerDocument.activeElement = this;
+  }
   setAttribute(chave, valor) { this[chave] = valor; }
 }
 
@@ -184,7 +187,7 @@ test('a revisão do resumo exibe mais linhas que o campo de resposta', async t =
   for (let i = 0; i < 6; i++) {
     f.editar('Yes, Friday works for me.');
     f.clicar('Conferir antes de enviar');
-  await f.clicar('Enviar resposta');
+    await f.clicar('Enviar resposta');
   }
   assert.ok(f.campo().rows > iniciais);
   assert.equal(f.campo().value, 'Confira a data e o que foi combinado.');
@@ -355,7 +358,8 @@ test('falar e escrever dividem a linha quando cabem e a gravação ocupa a etapa
     ['.pratica-meios:has(.voz-ativa, .voz-escrever) > .apoio', '', 'display: none'],
     [`${parada} .pratica-meios > *`, '', 'flex: 0 1 auto'],
     ['.conversa .pratica-meios:not(:has(.voz-ativa, .voz-escrever)) > *', larga, 'flex: 0 1 auto'],
-    ['.pratica-convite:has(.voz-ativa) .plano-atalhos,\n.pratica-editor:has(> .pratica-meios .voz-ativa) > :not(.pratica-meios, h2, h2 + p)',
+    ['.pratica-convite:has(.voz-ativa) .plano-atalhos > :not([data-ao-gravar]),\n' +
+      '.pratica-editor:has(> .pratica-meios .voz-ativa) > :not(.pratica-meios, h2, h2 + p, [data-ao-gravar])',
       '', 'display: none']
   ]);
 });

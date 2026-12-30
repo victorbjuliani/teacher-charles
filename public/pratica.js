@@ -76,6 +76,9 @@ export function livre(ctx, temaInicial = '') {
   const alternativas = criar('div', '', 'pratica-alternativas acoes');
   const audios = botao('Praticar com os áudios', guiada);
   const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar());
+  // O gravador ocupa a etapa, menos o que traz esta marca.
+  const manterAoGravar = no => { no.setAttribute('data-ao-gravar', ''); return no; };
+  manterAoGravar(privacidade);
   const mensagem = texto => { estado.textContent = texto; };
   const temaSalvo = 'Tema guardado na sua conta.';
 
@@ -119,7 +122,7 @@ export function livre(ctx, temaInicial = '') {
     captura = new AbortController();
     const sinal = captura.signal;
     gravador = ctx.montarVoz(voz, {
-      conta, signal: sinal, copiarTexto: true, avisoTexto: 'Confira e coloque a transcrição no campo. Você decide quando enviá-la ao Charles.',
+      conta, signal: sinal, copiarTexto: true, avisoTexto: 'Confira a transcrição. Na próxima etapa, você decide se quer enviá-la ao Charles.',
       rotulo: fase === 'tema' ? 'Dizer meu tema' : 'Gravar minha resposta',
       aceitarAnalise: fase === 'resposta',
       aoConfirmar(texto, modo, pronuncia) {
@@ -147,6 +150,7 @@ export function livre(ctx, temaInicial = '') {
   }
   function bloquear() {
     transcricao = null;
+    retornoOral?.ocultar?.();
     cancelarPedido();
     aviso = null;
     pararVoz();
@@ -383,7 +387,10 @@ export function livre(ctx, temaInicial = '') {
     linha.append(voz, botao('Escrever', () => ir('escrever'), 'apoio', 'lapis'));
     return linha;
   }
-  const pausar = () => botao('Pausar', () => ir('pausa'), 'simples', 'pausa');
+  const pausar = () => manterAoGravar(botao('Pausar', () => {
+    if (gravador?.pendente?.() && !janela.confirm('A gravação será descartada. Quer pausar?')) return;
+    ir('pausa');
+  }, 'simples', 'pausa'));
   const voltar = () => botao('Voltar', () => ir('inicio'));
 
   function falaDoCharles(balao, contexto) {
@@ -450,7 +457,9 @@ export function livre(ctx, temaInicial = '') {
     },
     resposta(balao, turno) {
       turno.append(estado, criar('h2', 'Sua vez'), criar('p', fala.dica), criar('p', 'Responda em português ou inglês.'),
-        meios(), pausar(), verExemplo(), alternativas, privacidade);
+        meios());
+      if (campo.value.trim()) turno.append(botao('Retomar minha resposta', revisar));
+      turno.append(pausar(), verExemplo(), alternativas, privacidade);
       return falaDoCharles(balao, ideias.find(({ tema }) => tema === entrada)?.lugar ?? 'Charles');
     },
     resumo(balao, turno) {
@@ -461,7 +470,7 @@ export function livre(ctx, temaInicial = '') {
           papel === 'charles' ? ingles(`Charles: ${texto}`) : criar('p', `Você: ${texto}`))));
       if (observacaoOral?.tipo === 'dica') balao.append(botao('Ver dica para sua fala', () => ir('dica'), 'apoio', 'ondas'));
       else if (observacaoOral) retornoOral = montarRetornoOral(ctx, turno, observacaoOral);
-      turno.append(pausar(), alternativas, privacidade);
+      turno.append(pausar(), verExemplo(), alternativas, privacidade);
       return cartao;
     },
     escrever(balao, turno) {
@@ -469,7 +478,7 @@ export function livre(ctx, temaInicial = '') {
       balao.append(nomear(tema ? 'O que vamos praticar?' : 'Como você respon\u00ADderia?'),
         tema ? criar('p', 'Escreva em português ou inglês.') : ingles(fala.ingles));
       turno.append(estado, legenda, limite, botao('Conferir antes de enviar', revisar, 'principal'), voltar(),
-        tema ? outrasIdeias() : verExemplo());
+        tema ? outrasIdeias() : verExemplo(), privacidade);
       return campo;
     },
     conferir(balao, turno) {
@@ -485,12 +494,12 @@ export function livre(ctx, temaInicial = '') {
           const sugestao = botao('Abrir uma conversa guiada', guiada, 'apoio');
           no.replaceWith(criar('p', 'Você pode retomar a dúvida em uma conversa do seu plano.'), sugestao);
           sugestao.focus();
-        }), botao('Encerrar', () => ctx.ir('inicio')));
+        }), botao('Encerrar', () => ctx.ir('inicio')), privacidade);
       return titulo;
     },
     dica(balao, turno) {
       retornoOral = montarRetornoOral(ctx, balao, observacaoOral, pararEscuta, 'h1', turno);
-      turno.append(botao('Voltar à conversa', () => ir('inicio')));
+      turno.append(estado, botao('Voltar à conversa', () => ir('inicio')), privacidade);
       const trecho = balao.querySelector('h1');
       trecho.tabIndex = -1;
       return trecho;

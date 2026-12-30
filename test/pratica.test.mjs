@@ -67,7 +67,10 @@ class Elemento extends EventTarget {
     return null;
   }
   contains(no) { return no === this || this.filhos.some(filho => filho.contains(no)); }
-  focus() { this.ownerDocument.activeElement = this; }
+  // Como no navegador, só um controle ou quem tem tabindex recebe o foco.
+  focus() {
+    if (['button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex !== undefined) this.ownerDocument.activeElement = this;
+  }
   setAttribute(chave, valor) { this.atributos.set(chave, valor); }
   getAttribute(chave) { return this.atributos.get(chave); }
   clicar() {
@@ -288,6 +291,7 @@ test('uma transcrição confirmada espera a conferência até o envio e a recusa
   assert.equal(gravador.conta, opaca);
   assert.equal(gravador.rotulo, 'Dizer meu tema');
   assert.equal(gravador.copiarTexto, true);
+  assert.equal(gravador.avisoTexto, 'Confira a transcrição. Na próxima etapa, você decide se quer enviá-la ao Charles.');
   gravador.aoEscrever();
   assert.equal(tela.doc.activeElement, tela.campo());
   gravador.aoConfirmar('Quero reservar a room', 'editada');
@@ -957,10 +961,14 @@ test('o recado de uma frase guardada acompanha a troca de etapa, mas não quem j
   await concluir();
   assert.deepEqual(avisos, ['Ainda não foi salvo. Você pode tentar de novo.']);
   tela.clicar('Voltar');
-  concluir = guardarDepois(true);
-  tela.clicar('Pausar');
-  await concluir();
-  assert.equal(tela.status(), 'Frase guardada.');
+  for (const etapa of ['Escrever', 'Pausar']) {
+    concluir = guardarDepois(true);
+    tela.clicar(etapa);
+    assert.equal(tela.status(), '');
+    await concluir();
+    assert.equal(tela.status(), 'Frase guardada.', etapa);
+    if (etapa === 'Escrever') tela.clicar('Voltar');
+  }
   tela.clicar('Retomar a conversa');
   concluir = guardarDepois(false);
   tela.ctrl.abort();
@@ -1208,6 +1216,10 @@ test('a saída funciona com gravador desmontável que ainda não expõe rascunho
   tela.ctx.ir('inicio');
   assert.deepEqual(tela.navegar, [['inicio']]);
   assert.deepEqual(tela.confirmacoes, []);
+  const conversa = await comecar({ gravadorSemPendencia: true });
+  conversa.clicar('Pausar');
+  assert.equal(conversa.doc.activeElement.textContent, 'Conversa em pausa');
+  assert.deepEqual(conversa.confirmacoes, []);
 });
 
 test('usar uma frase do caderno descarta o atalho explícito anterior', async () => {
@@ -1511,6 +1523,7 @@ test('o convite fala com a pessoa sem campo de texto, sem provedor e com três i
     ['object object-2', 'true', 'No hotelTrocar de quarto'],
     ['object object-0', 'true', 'No cinemaFalar do filme']
   ]);
+  assert.equal(tela.procurar(no => no.className === 'plano-areas').pai.className, 'faixa-xadrez plano-atalhos');
   assert.equal(tela.botao('Retomar meu tema'), undefined);
   assert.deepEqual(tela.botao('Escrever').filhos.map(no => [no.tag, no.textContent]), [['svg', ''], ['span', 'Escrever']]);
   assert.equal(tela.botao('Praticar com os áudios').className, 'apoio');
@@ -1764,4 +1777,176 @@ test('uma rodada compreendida mostra o retorno depois do resumo, sem oferecer di
   tela.clicar('Pausar');
   tela.clicar('Retomar a conversa');
   assert.equal(tela.raiz.textContent.match(/Deu para entender/g).length, 1);
+});
+
+test('toda etapa termina com a ação de bloquear novos envios, que descarta a gravação e avisa', async () => {
+  const doResumo = async () => {
+    const tela = await comecar();
+    await completarRespostas(tela);
+    await responderComAudio(tela, falaSexta, dicaCaf);
+    return tela;
+  };
+  const etapas = {
+    convite: [pronta], 'escrever o tema': [pronta, 'Escrever'], 'conferir o tema': [pronta, 'No hotelTrocar de quarto'],
+    resposta: [comecar], 'escrever a resposta': [comecar, 'Escrever'], pausa: [comecar, 'Pausar'],
+    resumo: [doResumo], dica: [doResumo, 'Ver dica para sua fala']
+  };
+  for (const [etapa, [abrir, passo]] of Object.entries(etapas)) {
+    const tela = await abrir();
+    if (passo) tela.clicar(passo);
+    const envios = tela.requisicoes.length;
+    const gravador = tela.estados.voz.at(-1);
+    // No resumo não há gravador. Na dica, ele é o do ensaio.
+    tela.estados.vozPendente = etapa !== 'resumo';
+    const bloquear = tela.botao('Bloquear novos envios');
+    assert.equal(bloquear?.className, 'simples', etapa);
+    assert.equal(bloquear.pai.lastChild, bloquear, etapa);
+    assert.match(bloquear.pai.className, /\bfaixa-xadrez\b/, etapa);
+    bloquear.clicar();
+    assert.equal(tela.estados.vozPendente, false, etapa);
+    if (!gravador.somenteEnsaio) assert.equal(gravador.signal.aborted, true, etapa);
+    assert.equal(tela.status(), 'Novos envios bloqueados. Você pode reler o aviso quando quiser.', etapa);
+    assert.equal(bloquear.textContent, 'Ler aviso e tentar reconectar', etapa);
+    assert.equal(tela.requisicoes.length, envios, etapa);
+    await tela.clicar('Ler aviso e tentar reconectar');
+    assert.equal(tela.requisicoes.at(-1).metodo, 'GET', etapa);
+    assert.equal(tela.botao('Bloquear novos envios'), bloquear, etapa);
+  }
+});
+
+test('durante a gravação ficam à vista só o gravador, a tarefa, pausar e bloquear', async () => {
+  const marcados = tela => {
+    const nos = [];
+    tela.visivel(no => { if (no.getAttribute('data-ao-gravar') === '') nos.push(no.textContent); });
+    return nos;
+  };
+  const tela = await pronta();
+  assert.deepEqual(marcados(tela), ['Bloquear novos envios']);
+  tela.escrever(hotel);
+  await tela.enviarTexto();
+  assert.deepEqual(marcados(tela), ['Pausar', 'Bloquear novos envios']);
+});
+
+test('bloquear durante a escuta para o Charles e não acusa falha', async () => {
+  const som = Promise.withResolvers();
+  const tela = await comecar({ falar: () => som.promise });
+  const escuta = tela.clicar('Ouvir');
+  const paradas = tela.estados.parou;
+  tela.clicar('Bloquear novos envios');
+  assert.equal(tela.estados.parou, paradas + 1);
+  assert.equal(tela.botao('Parar'), undefined);
+  som.resolve(false);
+  await escuta;
+  assert.match(tela.status(), /envios bloqueados/);
+});
+
+test('bloquear na dica descarta o ensaio, para o trecho e mantém a etapa', async () => {
+  const som = Promise.withResolvers();
+  const tela = await comecar({ falar: () => som.promise });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  tela.clicar('Ver dica para sua fala');
+  assert.equal(tela.doc.activeElement.textContent, 'breakfast');
+  const trecho = tela.clicar('Ouvir trecho');
+  const local = tela.estados.locaisVoz.at(-1);
+  const ensaios = tela.estados.voz.length;
+  tela.clicar('Bloquear novos envios');
+  assert.equal(tela.botao('Parar'), undefined);
+  assert.equal(tela.estados.voz.length, ensaios + 1);
+  assert.equal(tela.estados.voz.at(-1).somenteEnsaio, true);
+  assert.equal(tela.estados.locaisVoz.at(-1), local);
+  assert.ok(tela.botao('Ouvir trecho'));
+  som.resolve(false);
+  await trecho;
+  assert.doesNotMatch(tela.raiz.textContent, /não tocou/);
+  tela.clicar('Voltar à conversa');
+  assert.match(tela.status(), /envios bloqueados/);
+});
+
+test('bloquear no resumo de uma rodada compreendida mantém o retorno', async () => {
+  const tela = await comecar();
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, { tipo: 'clara' });
+  tela.clicar('Bloquear novos envios');
+  assert.match(tela.status(), /envios bloqueados/);
+  assert.match(tela.raiz.textContent, /Deu para entender sua resposta\./);
+});
+
+test('escolher uma ideia enquanto o aviso carrega leva à conferência sem interromper a consulta', async () => {
+  const consulta = Promise.withResolvers();
+  const tela = await pronta({ avisos: [consulta.promise] });
+  tela.clicar('No cinemaFalar do filme');
+  const tema = tela.texto();
+  assert.match(tema, /filme/);
+  assert.equal(tela.doc.activeElement.textContent, 'É esse o tema?');
+  assert.equal(tela.requisicoes[0].signal.aborted, false);
+  assert.equal(tela.status(), 'Consultando o aviso…');
+  await tela.clicar('Começar a conversa');
+  assert.equal(tela.post().length, 0);
+  consulta.resolve(json(aviso));
+  await setImmediate();
+  assert.equal(tela.requisicoes.length, 1);
+  await tela.clicar('Começar a conversa');
+  assert.deepEqual(JSON.parse(tela.post()[0].body), { tema, historico: [] });
+});
+
+test('uma resposta em rascunho aparece na conversa e abre na conferência', async () => {
+  const tela = await comecar();
+  assert.equal(tela.botao('Retomar minha resposta'), undefined);
+  tela.escrever(' ');
+  tela.clicar('Voltar');
+  assert.equal(tela.botao('Retomar minha resposta'), undefined);
+  tela.escrever('Friday');
+  tela.clicar('Voltar');
+  tela.clicar('Retomar minha resposta');
+  assert.equal(tela.doc.activeElement.textContent, 'Vamos conferir?');
+  assert.equal(tela.texto(), 'Friday');
+  assert.equal(tela.post().length, 1);
+  await tela.clicar('Enviar resposta');
+  assert.equal(tela.botao('Retomar minha resposta'), undefined);
+});
+
+test('pausar com gravação pendente pede confirmação e a recusa mantém o áudio', async () => {
+  const tela = await comecar();
+  const gravador = tela.estados.voz.at(-1);
+  tela.clicar('Pausar');
+  assert.deepEqual(tela.confirmacoes, []);
+  tela.clicar('Retomar a conversa');
+  tela.estados.vozPendente = true;
+  tela.confirm.push(false);
+  tela.clicar('Pausar');
+  assert.deepEqual(tela.confirmacoes, ['A gravação será descartada. Quer pausar?']);
+  assert.equal(gravador.signal.aborted, false);
+  assert.equal(tela.estados.vozPendente, true);
+  assert.ok(tela.botao('Gravar minha resposta') ?? tela.botao('Escrever'));
+  tela.clicar('Pausar');
+  assert.equal(gravador.signal.aborted, true);
+  assert.equal(tela.doc.activeElement.textContent, 'Conversa em pausa');
+});
+
+test('o resumo mantém o exemplo da última fala para consultar e guardar', async () => {
+  const tela = await comecar();
+  await completarRespostas(tela, 6);
+  assert.ok(tela.botao('Confirmar resumo e continuar'));
+  await tela.clicar('Guardar exemplo');
+  assert.deepEqual(tela.estados.guardar, [{ en: professor.exemplo, pt: professor.sentido, origem: 'livre' }]);
+  assert.equal(tela.status(), 'Frase guardada.');
+});
+
+test('ouvir o Charles retira o recado anterior', async () => {
+  const tela = await comecar();
+  await tela.clicar('Guardar frase');
+  assert.equal(tela.status(), 'Frase guardada.');
+  await tela.clicar('Ouvir');
+  assert.equal(tela.status(), '');
+});
+
+test('começar o ensaio para qualquer áudio do Charles', async () => {
+  const tela = await comecar();
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  tela.clicar('Ver dica para sua fala');
+  const paradas = tela.estados.parou;
+  tela.estados.locaisVoz.at(-1).dispatchEvent(new Event('click'));
+  assert.equal(tela.estados.parou, paradas + 1);
 });
