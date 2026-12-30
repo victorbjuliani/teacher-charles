@@ -532,6 +532,56 @@ test('a troca de conta elimina contexto, preferências, alerta e recuperação d
   assert.equal(notificacoes, 0);
 });
 
+test('com a tela aberta, o alerta da conferência sai quando a conta volta a responder', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const { ctx } = f.atual;
+  const falhar = async () => {
+    f.respostas.push(semServico);
+    assert.equal(await f.sessao.conferir(), false);
+    assert.match(f.estado.erro.mensagem, /conferir a conta/);
+    assert.equal(f.estado.liberada, true);
+  };
+
+  await falhar();
+  assert.equal(await f.sessao.conferir(), true);
+  assert.equal(f.estado.erro, undefined);
+
+  await falhar();
+  f.ciclo.ir('ajuda');
+  assert.match(f.estado.erro.mensagem, /conferir a conta/);
+  f.respostas.push(semServico);
+  assert.equal(await f.atual.ctx.salvar({ tema: 'Por confirmar' }), false);
+  assert.match(f.estado.erro.mensagem, /conferir a conta/);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.estado.erro, undefined);
+
+  await falhar();
+  assert.equal(await f.atual.ctx.salvar({ tema: 'Confirmado' }), true);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(ctx.signal.aborted, true);
+});
+
+test('com a página oculta, nenhuma resposta tira o alerta da conferência', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  const espera = suspender(f);
+  const salvamento = f.atual.ctx.salvar({ tema: 'Em trânsito' });
+  await espera.pronto;
+  f.respostas.push(semServico);
+  assert.equal(await f.sessao.conferir(), false);
+  f.ciclo.visibilidade(true);
+  espera.liberar();
+  await salvamento;
+  assert.match(f.estado.erro.mensagem, /conferir a conta/);
+  assert.equal(await f.sessao.conferir(), true);
+  assert.match(f.estado.erro.mensagem, /conferir a conta/);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.estado.erro, undefined);
+});
+
 test('trocar de conta após uma falha de consulta limpa o alerta anterior', async t => {
   const f = fixture(t);
   await f.ciclo.iniciar();

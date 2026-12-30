@@ -485,6 +485,26 @@ test('ACK com revisão incorreta não descarta o corpo e a resposta 5xx também 
   assert.deepEqual(sessao.dados, { tema: 'Tema' });
 });
 
+test('cada conferência respondida é avisada, e a que falha ou troca de conta não é', async t => {
+  const { respostas, eventos, trocar } = fixture(t);
+  let conferidas = 0;
+  const sessao = await abrirSessao({
+    aoMudar() {}, aoErro: mensagem => eventos.push(mensagem), aoExpirar: () => eventos.push('expirou'),
+    aoConferir() { conferidas++; }
+  });
+  t.after(() => sessao.fechar());
+  assert.equal(conferidas, 1);
+  respostas.push(() => new Response(null, { status: 503 }));
+  assert.equal(await sessao.conferir(), false);
+  assert.equal(conferidas, 1);
+  assert.equal(await sessao.conferir(), true);
+  assert.equal(conferidas, 2);
+  trocar(aluna);
+  assert.equal(await sessao.conferir(), false);
+  assert.equal(conferidas, 2);
+  assert.equal(eventos.at(-1), 'expirou');
+});
+
 test('fechamento torna exclusão inelegível e PUT ainda sem envio não atravessa DELETE', async t => {
   const { abrir, chamadas } = fixture(t);
   const sessao = await abrir();
@@ -517,6 +537,7 @@ class No {
     // Fora da impressão: uma comparação que falha percorreria a árvore sem fim.
     Object.defineProperties(this, {
       foco: { value: foco },
+      ownerDocument: { get: () => globalThis.document },
       pai: { value: undefined, writable: true }
     });
     this.filhos = [];
@@ -526,6 +547,7 @@ class No {
   get isConnected() { return Boolean(this.raiz || this.pai?.isConnected); }
   set innerHTML(_) { assert.fail('A tela deve montar textos e elementos sem HTML interpolado'); }
   append(no) { this.filhos.push(no); if (typeof no === 'object') no.pai = this; }
+  prepend(no) { this.append(no); this.filhos.unshift(this.filhos.pop()); }
   remove() {
     if (!this.pai) return;
     if (this.contains(this.foco.atual)) this.foco.atual = this.foco.corpo;

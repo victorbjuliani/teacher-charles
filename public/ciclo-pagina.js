@@ -149,6 +149,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     if (motivo === 'apagada') avisoSessao = 'Dados apagados da conta.';
     mudou = true;
     if (motivo !== 'recarregada') erro = undefined;
+    if (verificada) erroConsulta = undefined;
     if (sessao) atualizar();
   }
 
@@ -156,6 +157,12 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     const numero = consulta;
     sessao = await abrirSessao({
       aoMudar, aoInvalidar: invalidar, aoExpirar: expirar,
+      // Com a tela aberta, a conta respondeu e o recado da conferência anterior deixa de valer.
+      aoConferir() {
+        if (!verificada) return;
+        erroConsulta = undefined;
+        publicar();
+      },
       aoErro(mensagem, repetivel) {
         const falha = { mensagem, repetivel };
         if (mensagem === falhaConsulta) erroConsulta = falha;

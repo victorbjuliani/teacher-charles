@@ -1,5 +1,6 @@
 import { avisoClareza } from './retorno-oral.js';
 import { lerLegado, aplicarLegado } from './legado.js';
+import { ilustrar } from './mesa-ui.js';
 
 const objeto = valor => valor !== null && typeof valor === 'object' && !Array.isArray(valor);
 const semAcesso = status => status === 401 || status === 403;
@@ -13,7 +14,7 @@ async function envelope(resposta) {
   return valor;
 }
 
-export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = () => {} }) {
+export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = () => {}, aoConferir = () => {} }) {
   let estado, envio, geracao = 0, consulta = 0;
   let fechada = false, recuperando = true, pausada = false, apagando = false;
   let legadoBloqueado = false;
@@ -89,6 +90,7 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
       aoMudar('recarregada');
       aoErro('Os dados mudaram em outra aba. Confira o que ficou salvo.', false);
     }
+    aoConferir();
     return true;
   }
 
@@ -230,7 +232,7 @@ function botao(pai, texto, classe, acao) {
 export function montarConta(container, sessao, avisar) {
   const tela = elemento(container, 'section', '', 'perfil-pagina conta-pagina');
   const topo = elemento(tela, 'header', '', 'perfil-topo');
-  elemento(topo, 'span', '', 'object object-3').setAttribute('aria-hidden', 'true');
+  ilustrar(topo, 'caderno');
   const titulo = elemento(topo, 'h1', 'Conta e priva\u00adcidade');
   // O hífen opcional só parte o título na tela. O nome lido fica inteiro.
   titulo.setAttribute('aria-label', 'Conta e privacidade');
