@@ -61,7 +61,8 @@
   .conversa .balao > .acoes { justify-content: space-between; }
   .conversa .balao > .acoes > .simples { flex-direction: column; gap: .15rem; padding-inline: .25rem; }
   .conversa .balao > .acoes > :is(.principal, .apoio) { width: 100%; }
-  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) :is(.balao-ponta, .onda, .mesa > .cena::before) { display: none; }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) :is(.balao-ponta, .onda) { display: none; }
+  .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .mesa > .cena::before { display: none; }
   .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .mesa > .cena {
     position: absolute;
     z-index: 1;
@@ -88,7 +89,8 @@
 /* Com o celular deitado, o balão fica ao lado do Charles para a escuta caber na tela. */
 @media (max-height: 30rem) {
   @container charles (30rem <= width < 54rem) {
-    .charles-app .conversa .mesa > .cena { position: absolute; inset: 0 0 0 58%; height: auto; }
+    .charles-app .conversa .mesa > .cena { position: absolute; inset: 0 0 0 58%; height: auto; background-position: 50% 0; }
+    .conversa .mesa > .cena.cinema { background-position-x: 80%; }
     .charles-app .conversa .mesa > .cena::before { background-position: 77% 0; }
     .charles-app .conversa .mesa > .cena.viagem::before { background-position-y: 100%; }
     .conversa .balao { margin: 0 40% 0 0; padding-block: 1rem; border-radius: 0 1.5rem 1.5rem 0; }

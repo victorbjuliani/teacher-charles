@@ -1269,6 +1269,28 @@ test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar',
   assert.doesNotMatch(tela.raiz.textContent, /O áudio do trecho não tocou/);
 });
 
+test('retorno oral livre para a fala do Charles ao ouvir o trecho, sem acusar falha', async () => {
+  const sons = [];
+  const tela = await comecar({ falar: () => {
+    const som = Promise.withResolvers();
+    sons.push(som);
+    return som.promise;
+  } });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  const falaCharles = tela.clicar('Ouvir');
+  assert.ok(tela.botao('Parar áudio'));
+  const trecho = tela.clicar('Ouvir trecho');
+  assert.equal(tela.botao('Parar áudio'), undefined);
+  sons[0].resolve(false);
+  await falaCharles;
+  assert.doesNotMatch(tela.raiz.textContent, /O áudio não tocou/);
+  assert.ok(tela.botao('Parar'));
+  sons[1].resolve(true);
+  await trecho;
+  assert.doesNotMatch(tela.raiz.textContent, /não tocou/);
+});
+
 test('retorno oral livre para o ensaio ao bloquear envios ou tentar continuar a conversa', async () => {
   const tela = await comecar({
     respostas: [...Array(7).fill(professor), json({ erro: 'Tente novamente' }, 502)]

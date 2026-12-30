@@ -2177,6 +2177,7 @@ test('cada etapa acontece na mesa, com quem fala no balão e a resposta depois d
   await tela.tocar();
   const alternativas = tela.no('button', 'Janela no fundo').parent;
   assert.ok(turno().contains(alternativas));
+  assert.equal(alternativas.className, 'guiada-escolhas');
   assert.equal(alternativas.getAttribute('role'), 'group');
   assert.equal(alternativas.getAttribute('aria-label'), cena.escuta.pergunta);
   assert.equal(tela.no('h2', 'Na sua vez'), undefined);

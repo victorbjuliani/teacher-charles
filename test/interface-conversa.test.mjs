@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { lerRegras } from './support/regras-css.mjs';
 
@@ -32,7 +32,8 @@ test('a cena deixa a escuta à vista no celular e a ponta acompanha a largura', 
 test('com o celular deitado, o balão fica ao lado do Charles', () => {
   const css = readFileSync(new URL('../public/voz.css', import.meta.url), 'utf8');
   conferir(fala, [
-    ['.conversa .mesa > .cena', deitada, 'position: absolute', 'inset: 0 0 0 58%', 'height: auto'],
+    ['.conversa .mesa > .cena', deitada, 'position: absolute', 'inset: 0 0 0 58%', 'height: auto', 'background-position: 50% 0'],
+    ['.conversa .mesa > .cena.cinema', deitada, 'background-position-x: 80%'],
     ['.conversa .mesa > .cena::before', deitada, 'background-position: 77% 0'],
     ['.conversa .mesa > .cena.viagem::before', deitada, 'background-position-y: 100%'],
     ['.conversa .balao', deitada, 'margin: 0 40% 0 0', 'padding-block: 1rem'],
@@ -56,6 +57,41 @@ test('mensagem vazia não abre espaço e o ensaio da prática livre fica fora do
   ]);
 });
 
+// O navegador descarta esse trecho sem avisar, e a regra passa a valer só para os outros seletores da lista.
+function pseudoElementosPresos(css) {
+  const presos = [];
+  for (const [, seletor] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{/g)) {
+    const pilha = [];
+    for (const [parte] of seletor.matchAll(/:(?:is|where|has|not)\(|\(|\)|::[\w-]+|:(?:before|after|first-line|first-letter)\b/g)) {
+      if (parte === ')') pilha.pop();
+      else if (parte.endsWith('(')) pilha.push(parte.length > 1);
+      else if (pilha.includes(true)) presos.push(seletor.trim());
+    }
+  }
+  return presos;
+}
+
+test('nenhuma folha prende um pseudo-elemento em lista que o navegador descarta', () => {
+  for (const ruim of ['.a :is(.b, .c::before)', '.a:has(.b:not([hidden]), .c:after)', ':where(.a::marker)', '.a:not(:nth-child(2)::before)']) {
+    assert.deepEqual(pseudoElementosPresos(`@media (width < 1rem) { ${ruim} { color: red; } }`), [ruim]);
+  }
+  assert.deepEqual(pseudoElementosPresos('/* :is(.a::before) */ :is(.a, .b:not(.c))::before, .d:after { color: red; }'), []);
+  const folhas = readdirSync(new URL('../public/', import.meta.url)).filter(nome => nome.endsWith('.css'));
+  assert.ok(folhas.includes('voz.css'));
+  for (const folha of folhas) {
+    assert.deepEqual(pseudoElementosPresos(readFileSync(new URL('../public/' + folha, import.meta.url), 'utf8')), [], folha);
+  }
+});
+
+test('alternativas, escrita e ritmos têm altura para o toque', () => {
+  conferir(guiada, [
+    ['.guiada-escolhas', '', 'display: grid', 'gap: .75rem'],
+    ['.guiada .guiada-escolhas > button', '', 'width: min(100%, 26rem)', 'min-height: 3.5rem'],
+    ['.guiada .guiada-escrever', '', 'width: 100%', 'min-height: 3.5rem']
+  ]);
+  conferir(fala, [['.fala-ritmos > button', '', 'min-height: 3.5rem']]);
+});
+
 test('ao gravar, os controles de escuta saem do balão e a parada fica em vermelho', () => {
   conferir(fala, [
     ['.conversa:has(.voz-ativa) .balao :is(.onda, .fala-ritmos, .acoes, details, [role="status"])', '', 'display: none'],
@@ -65,7 +101,8 @@ test('ao gravar, os controles de escuta saem do balão e a parada fica em vermel
 
 test('ao gravar ou escrever no celular, o retrato substitui a cena sem cobrir o texto', () => {
   conferir(fala, [
-    [`${recolhida} :is(.balao-ponta, .onda, .mesa > .cena::before)`, celular, 'display: none'],
+    [`${recolhida} :is(.balao-ponta, .onda)`, celular, 'display: none'],
+    [`${recolhida} .mesa > .cena::before`, celular, 'display: none'],
     [`${recolhida} .mesa > .cena`, celular, 'position: absolute', 'width: 4rem', 'height: 4rem', 'border-radius: 50%'],
     [`${recolhida} .balao`, celular, 'min-height: 6rem', 'margin: 0'],
     [`${recolhida} .balao :is(.fala-contexto, h1)`, celular, 'margin-inline-start: 4.75rem'],
