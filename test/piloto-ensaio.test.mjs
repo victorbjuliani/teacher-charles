@@ -539,14 +539,14 @@ test('o gravador do app usa o marcador do piloto e só envia WAV ao confirmar a 
   const doc = Object.assign(new EventTarget(), {
     defaultView: Object.assign(f.janela, { location: { pathname: '/ensaio.html' } }),
     getElementById: id => id === 'piloto-estado' ? f.estado : null,
-    createElement: tag => ({
-      tagName: tag.toUpperCase(), ownerDocument: doc, filhos: [],
+    createElement: tag => Object.defineProperty({
+      tagName: tag.toUpperCase(), filhos: [],
       append(...filhos) { this.filhos.push(...filhos); },
       replaceChildren(...filhos) { this.filhos = filhos; },
       todos() { return [this, ...this.filhos.flatMap(filho => filho.todos())]; },
       contains(no) { return this.todos().includes(no); },
       setAttribute() {}, focus() {}, remove() {}
-    })
+    }, 'ownerDocument', { value: doc })
   });
   const raiz = doc.createElement('main');
   const confirmadas = [];

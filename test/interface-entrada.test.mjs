@@ -70,7 +70,7 @@ function fixture(montarCiclo) {
     contains: () => grande,
     toggle: (_, valor) => { grande = valor; }
   } };
-  elementos.app.ownerDocument = documento;
+  Object.defineProperty(elementos.app, 'ownerDocument', { value: documento });
   elementos.app.contains = filho => Boolean(filho && filho === titulo);
   elementos.app.replaceChildren = () => { titulo = undefined; };
   const globals = {

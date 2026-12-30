@@ -514,7 +514,11 @@ test('erro ao preparar snapshot avisa e não envia nem dados cíclicos nem array
 class No {
   constructor(tipo, foco) {
     this.tipo = tipo;
-    this.foco = foco;
+    // Fora da impressão: uma comparação que falha percorreria a árvore sem fim.
+    Object.defineProperties(this, {
+      foco: { value: foco },
+      pai: { value: undefined, writable: true }
+    });
     this.filhos = [];
     this.ouvintes = {};
     this.textContent = '';

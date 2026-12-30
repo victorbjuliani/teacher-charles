@@ -9,8 +9,11 @@ class No extends EventTarget {
   constructor(tag, documento, parent = null) {
     super();
     this.tagName = tag;
-    this.ownerDocument = documento;
-    this.parent = parent;
+    // Fora da impressão: uma comparação que falha percorreria a árvore sem fim.
+    Object.defineProperties(this, {
+      ownerDocument: { value: documento },
+      parent: { value: parent, writable: true }
+    });
     this.children = [];
     this.attributes = new Map();
     this.className = '';

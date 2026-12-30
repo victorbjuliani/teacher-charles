@@ -15,7 +15,11 @@ const aviso = {
 class Elemento {
   constructor(tag, doc) {
     this.tagName = tag.toUpperCase();
-    this.ownerDocument = doc;
+    // Fora da impressão: uma comparação que falha percorreria a árvore sem fim.
+    Object.defineProperties(this, {
+      ownerDocument: { value: doc },
+      pai: { value: null, writable: true }
+    });
     this.filhos = [];
     this.atributos = new Map();
   }
