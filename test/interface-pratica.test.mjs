@@ -355,6 +355,8 @@ test('nenhum pseudo-elemento fica dentro de uma pseudo-classe que o navegador de
 test('falar e escrever dividem a linha quando cabem e a gravação ocupa a etapa', () => {
   conferir([
     ['.pratica-meios > *', '', 'flex: 1 1 100%'],
+    // Com uma classe só, a altura perderia para os 44 px de interface.css.
+    ['.pratica .pratica-meios > *', '', 'min-block-size: 3.5rem'],
     ['.pratica-meios:has(.voz-ativa, .voz-escrever) > .apoio', '', 'display: none'],
     [`${parada} .pratica-meios > *`, '', 'flex: 0 1 auto'],
     ['.conversa .pratica-meios:not(:has(.voz-ativa, .voz-escrever)) > *', larga, 'flex: 0 1 auto'],
