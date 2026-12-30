@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
+import { cenas as acervo, habilidades as areasReais } from '../public/cenas.js';
 import { recomendar } from '../public/evolucao.js';
 import { ajustes, catalogo, inicio } from '../public/plano-ui.js';
+import { lerRegras } from './support/regras-css.mjs';
 
 class No extends EventTarget {
   constructor(tag, documento, parent = null) {
@@ -33,6 +35,11 @@ class No extends EventTarget {
     for (const filho of filhos) filho.parent = this;
     this.children.push(...filhos);
   }
+  prepend(filho) {
+    filho.remove();
+    filho.parent = this;
+    this.children.unshift(filho);
+  }
   insertBefore(filho, referencia) {
     filho.remove();
     filho.parent = this;
@@ -50,7 +57,10 @@ class No extends EventTarget {
   setAttribute(nome, valor) { this.attributes.set(nome, valor); }
   removeAttribute(nome) { this.attributes.delete(nome); }
   getAttribute(nome) { return this.attributes.get(nome); }
-  focus() { this.ownerDocument.activeElement = this; }
+  focus(opcoes) {
+    this.ownerDocument.activeElement = this;
+    this.ownerDocument.opcoesDoFoco = opcoes;
+  }
   click() {
     if (!this.disabled) this.dispatchEvent(new Event('click'));
   }
@@ -75,7 +85,10 @@ const cenas = [
 }));
 
 function fixture(dadosIniciais = {}, opcoes = {}) {
-  const documento = { createElement: tag => new No(tag, documento) };
+  const documento = {
+    createElement: tag => new No(tag, documento),
+    createElementNS: (_, tag) => new No(tag, documento)
+  };
   const raiz = documento.createElement('main');
   const classes = new Set(dadosIniciais.preferencias?.grande ? ['large'] : []);
   documento.documentElement = documento.createElement('html');
@@ -160,9 +173,8 @@ test('início usa a recomendação injetada com dados da sessão e abre sua cena
   assert.ok(tela.todos('div').some(no => no.className === 'cena viagem'));
   assert.equal(tela.buscar('button', 'Começar a conversa').type, 'button');
   tela.buscar('button', 'Começar a conversa').click();
-  tela.buscar('button', 'Ajustar som e letra').click();
-  tela.buscar('strong', 'Meu progresso').parent.parent.click();
-  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'trem'], ['ajustes'], ['progresso']]);
+  tela.buscar('button', 'Meu progresso').click();
+  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'trem'], ['progresso']]);
   sair();
   assert.equal(tela.ctx.raiz.children.length, 0);
 });
@@ -177,14 +189,14 @@ test('retoma só o que o recomendador confirmou e preserva pendências ao trocar
   conferirTitulo(tela, 'Vamos tomar um café?');
   assert.match(tela.texto, /Volte à mudança que apareceu na conversa/);
   tela.buscar('button', 'Retomar a conversa').click();
-  tela.buscar('button', 'Escolher outra conversa').click();
+  tela.buscar('button', 'Viagens').click();
   sair();
   const sairCatalogo = catalogo(tela.ctx, 'transporte');
   tela.buscar('button', 'Uma passagem de trem').click();
   sairCatalogo();
   inicio(tela.ctx);
   assert.ok(tela.buscar('button', 'Retomar a conversa'));
-  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'cafe'], ['catalogo'], ['cena', 'trem']]);
+  assert.deepEqual(tela.chamadas.navegacao, [['cena', 'cafe'], ['catalogo', 'Viagens'], ['cena', 'trem']]);
   assert.deepEqual(tela.ctx.dados, dados);
   assert.deepEqual(tela.chamadas.gravacoes, []);
 });
@@ -198,8 +210,8 @@ test('início aceita recomendação sem cena e mantém as alternativas', () => {
   assert.match(tela.texto, /Nenhuma conversa disponível agora/);
   assert.equal(tela.todos('button').some(no => no.className === 'principal'), false);
   assert.ok(tela.todos('div').some(no => no.className === 'cena charles'));
-  tela.buscar('button', 'Escolher outra conversa').click();
-  assert.deepEqual(tela.chamadas.navegacao, [['catalogo']]);
+  tela.buscar('button', 'Viagens').click();
+  assert.deepEqual(tela.chamadas.navegacao, [['catalogo', 'Viagens']]);
 });
 
 test('início coloca um título e um motivo longos inteiros no papel', () => {
@@ -210,7 +222,7 @@ test('início coloca um título e um motivo longos inteiros no papel', () => {
   });
   inicio(tela.ctx);
   conferirTitulo(tela, titulo);
-  assert.equal(tela.buscar('p', motivo)?.parent.className, 'papel');
+  assert.equal(tela.buscar('p', motivo)?.parent.className, 'balao');
 });
 
 test('catálogo agrupa seis habilidades por área e mostra somente títulos da habilidade escolhida', () => {
@@ -237,7 +249,7 @@ test('catálogo agrupa seis habilidades por área e mostra somente títulos da h
   tela.buscar('button', 'Caminhada no parque').click();
   tela.buscar('button', 'Voltar').click();
   assert.deepEqual(tela.chamadas.navegacao,
-    [['catalogo', 'combinar'], ['inicio'], ['cena', 'parque'], ['catalogo']]);
+    [['catalogo', 'combinar'], ['inicio'], ['cena', 'parque'], ['catalogo', 'Dia a dia']]);
 });
 
 test('primeira visita permite seguir sem som nem interesse e monta o plano só após confirmação', async () => {
@@ -517,16 +529,15 @@ test('a entrada aplica o tema e os alvos continuam restritos à classe da interf
 test('tema realça o catálogo e o progresso somente em dispositivos com hover', () => {
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   assert.equal([...css.matchAll(/\.charles-app [^{}]+:hover\s*{/g)].length, 1);
-  assert.match(css, /@media\s*\(hover:\s*hover\)\s*{\s*\.charles-app :is\(\.plano-escolha, \.plano-progresso\):hover\s*{/);
+  assert.match(css, /@media\s*\(hover:\s*hover\)\s*{\s*\.charles-app :is\(\.plano-escolha, \.plano-progresso, \.plano-area\):hover\s*{/);
 });
 
 test('tema deixa a opção quebrar linhas sobre a área clicável e mostra o foco do seletor', () => {
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   assert.match(css, /\.plano-campos label\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
   assert.match(css, /\.plano-campos :is\(select, \.plano-valor\)\s*{[^}]*grid-area:\s*2 \/ 1;/);
-  const cartao = css.match(/\.plano-config > \.papel\s*{([^}]*)}/g).join(' ');
-  assert.match(cartao, /margin-inline:\s*min\(4vw, 2rem\);/);
-  assert.match(cartao, /padding-inline:\s*min\(4vw, 2rem\);/);
+  assert.match(css, /\.plano-preferencias\s*{[^}]*padding-inline:\s*max\(1rem, 4vw\);/);
+  assert.match(css, /\.plano-preferencias > \*\s*{[^}]*max-inline-size:\s*36rem;/);
   const seletor = css.match(/\.plano-campos select\s*{([^}]*)}/)?.[1] ?? '';
   for (const regra of ['width: 100%;', 'height: 100%;', 'opacity: 0;', 'font: inherit;']) {
     assert.ok(seletor.includes(regra), regra);
@@ -536,4 +547,214 @@ test('tema deixa a opção quebrar linhas sobre a área clicável e mostra o foc
   assert.match(rotulo, /pointer-events:\s*none;/);
   assert.match(css, /\.charles-app select:focus-visible \+ \.plano-valor\s*{[^}]*outline:/);
   assert.match(css, /select:disabled \+ \.plano-valor\)\s*{[^}]*opacity:/);
+});
+
+test('os objetos do plano levam às áreas correspondentes e o catálogo recebe o foco na área escolhida', () => {
+  for (const [nome, sprite] of [['Dia a dia', 1], ['Viagens', 2], ['Outras conversas', 0]]) {
+    const tela = fixture({ preferencias: { boasVindas: true } });
+    inicio(tela.ctx);
+    assert.deepEqual(tela.todos('button').filter(no => no.className === 'plano-area').map(no => no.textContent),
+      ['Dia a dia', 'Viagens', 'Outras conversas']);
+    const atalho = tela.buscar('button', nome);
+    assert.equal(atalho.children[0].className, 'object object-' + sprite);
+    assert.equal(atalho.children[0].getAttribute('aria-hidden'), 'true');
+    atalho.click();
+    assert.deepEqual(tela.chamadas.navegacao, [['catalogo', nome]]);
+    assert.deepEqual(tela.documento.opcoesDoFoco, { preventScroll: true }, 'o plano abre no topo');
+    catalogo(tela.ctx, nome);
+    assert.equal(tela.documento.activeElement, tela.buscar('h2', nome));
+    assert.equal(tela.documento.activeElement.tabIndex, -1);
+    assert.deepEqual(tela.documento.opcoesDoFoco, { preventScroll: false }, 'a página rola até a área');
+    assert.equal(tela.documento.activeElement.children[0].className, 'object object-' + sprite);
+    assert.equal(tela.todos('h2').length, 3);
+    assert.equal(tela.todos('li').length, 6);
+  }
+});
+
+test('plano e recepção montam cena e balão juntos, com ícones sem repetir os rótulos', () => {
+  for (const [boasVindas, texto] of [[true, 'Começar a conversa'], [false, 'Testar o som']]) {
+    const tela = fixture({ preferencias: { boasVindas } });
+    inicio(tela.ctx);
+    const controle = tela.buscar('button', texto);
+    const [cena, balao] = controle.parent.parent.children;
+    assert.equal(cena.className, 'cena cafe');
+    assert.equal(balao.className, 'balao');
+    assert.equal(controle.className, 'principal');
+    assert.equal(controle.children[0].getAttribute('aria-hidden'), 'true');
+    assert.match(controle.children[0].children[0].getAttribute('href'), /icones\.svg#ondas$/);
+    assert.equal(balao.children[0].getAttribute('class'), 'balao-ponta');
+    if (!boasVindas) assert.match(balao.textContent, /Sou o Charles\./);
+    else {
+      const [icone] = tela.buscar('button', 'Meu progresso').children;
+      assert.equal(icone.getAttribute('aria-hidden'), 'true');
+      assert.match(icone.children[0].getAttribute('href'), /icones\.svg#caderno$/);
+    }
+  }
+});
+
+test('o aviso do teste de som aparece depois do botão', () => {
+  for (const boasVindas of [false, true]) {
+    const tela = fixture({ preferencias: { boasVindas } });
+    (boasVindas ? ajustes : inicio)(tela.ctx);
+    const som = tela.buscar('button', 'Testar o som');
+    const irmaos = som.parent.children;
+    assert.ok(irmaos.indexOf(som) < irmaos.findIndex(no => no.className === 'plano-estado'));
+  }
+});
+
+test('ajustes usam o som como apoio e deixam o destaque para salvar', () => {
+  const tela = fixture({ preferencias: { boasVindas: true } });
+  ajustes(tela.ctx);
+  const som = tela.buscar('button', 'Testar o som');
+  assert.equal(som.className, 'apoio');
+  assert.equal(som.parent.className, 'balao');
+  assert.deepEqual(tela.todos('button').filter(no => no.className === 'principal').map(no => no.textContent),
+    ['Salvar e voltar ao plano']);
+  assert.doesNotMatch(tela.texto, /Sou o Charles/);
+});
+
+test('cada habilidade do acervo mostra ao lado do título o objeto de sua área', () => {
+  const objetos = { 'Dia a dia': 'object-1', 'Viagens': 'object-2', 'Outras conversas': 'object-0' };
+  assert.deepEqual([...new Set(areasReais.map(item => item.grupo))], Object.keys(objetos));
+  for (const { id, titulo, grupo } of areasReais) {
+    const tela = fixture();
+    tela.ctx.habilidades = areasReais;
+    catalogo(tela.ctx, id);
+    conferirTitulo(tela, titulo);
+    const [h1] = tela.todos('h1');
+    assert.equal(h1.className, 'plano-ilustrado');
+    assert.equal(h1.children[0].className, 'object ' + objetos[grupo]);
+    assert.equal(h1.children[0].getAttribute('aria-hidden'), 'true');
+  }
+  const tela = fixture();
+  catalogo(tela.ctx);
+  assert.deepEqual(tela.todos('h1')[0].children, []);
+});
+
+test('primeiro plano do acervo convida para o café', () => {
+  const tela = fixture({ preferencias: { boasVindas: true } });
+  tela.ctx.cenas = acervo;
+  inicio(tela.ctx);
+  conferirTitulo(tela, 'Vamos tomar um café?');
+  assert.ok(tela.buscar('p', 'Descobri um café perto do parque. Vamos combinar um horário?'));
+});
+
+const empilhadaBaixa = '@media (max-height: 30rem) @container charles (width < 54rem)';
+const largaBaixa = '@media (max-height: 30rem) @container charles (min-width: 54rem)';
+
+// [consulta, seletor, declarações que a tela precisa]
+const regrasDaMesa = [
+  ['', '.mesa > .cena', 'height: min(60vw, 23rem)', 'min-height: 0'],
+  ['', '.balao', 'margin-top: -1rem', 'background: var(--milk)', 'text-align: center'],
+  ['', '.balao > button', 'flex-wrap: wrap', 'width: min(100%, 22rem)', 'min-height: 3.75rem'],
+  ['', '.plano-areas', 'grid-template-columns: repeat(3, minmax(0, 1fr))'],
+  ['', '.plano-area', 'flex-direction: column', 'overflow-wrap: normal'],
+  ['', '.plano-ilustrado', 'display: flex', 'align-items: center'],
+  ['', '.plano-ilustrado .object', 'width: 3rem'],
+  ['', '.plano-grupo h2:focus', 'background: var(--mint)'],
+  ['@container charles (max-width: 18rem)', '.plano-areas', 'grid-template-columns: minmax(0, 1fr)'],
+  ['@container charles (max-width: 18rem)', '.plano-area', 'flex-direction: row', 'justify-content: flex-start'],
+  ['@container charles (max-width: 14rem)', ':is(.balao, .plano-catalogo)', 'padding-inline: .25rem'],
+  ['@container charles (max-width: 14rem)', '.plano-ilustrado', 'flex-wrap: wrap'],
+  ['@container charles (max-width: 14rem)', '.plano-escolha', 'padding-inline: .25rem'],
+  ['@container charles (min-width: 54rem)', '.mesa', 'grid-template-columns: minmax(0, 45.5%) minmax(0, 1fr)',
+    'min-height: min(37.88vw, 42rem)'],
+  ['@container charles (min-width: 54rem)', '.mesa > .cena', 'position: absolute', 'inset: 0', 'z-index: -1'],
+  ['@container charles (min-width: 54rem)', '.mesa > .cena::before', 'background-position-x: 64%'],
+  ['@container charles (min-width: 54rem)', '.mesa > .cena.charles', 'left: 46%'],
+  ['@container charles (min-width: 54rem)', '.balao', 'margin: 0', 'border-radius: 2.5rem', 'text-align: start'],
+  ['@container charles (min-width: 54rem)', '.balao-ponta', 'left: calc(100% - 2px)', 'transform: none'],
+  ['@container charles (min-width: 54rem)', '.balao > h1', 'font-size: clamp(2.5rem, 4.05vw, 4rem)'],
+  ['@container charles (min-width: 54rem)', '.balao > h1 + p', 'margin: 1rem 0 0'],
+  ['@container charles (min-width: 54rem)', '.balao > button', 'width: auto'],
+  ['@container charles (min-width: 54rem)', '.plano-atalhos', 'grid-template-columns: minmax(0, 1fr) auto',
+    'reading-flow: grid-rows'],
+  ['@container charles (min-width: 54rem)', '.plano-atalhos::before', 'inset-inline: calc((100% - 100cqw) / 2)'],
+  ['@container charles (min-width: 54rem)', '.plano-progresso', 'grid-area: 1 / 2'],
+  ['@container charles (min-width: 54rem)', '.plano-areas', 'grid-column: 1 / -1'],
+  ['@container charles (min-width: 54rem)', '.plano-area', 'flex-direction: row'],
+  ['@container charles (min-width: 54rem)', '.plano-area + .plano-area::before', 'border-inline-start: 1px solid var(--line)'],
+  [empilhadaBaixa, '.mesa > .cena', 'height: 6rem'],
+  [empilhadaBaixa, '.mesa > .cena.cafe::before', 'background-position-y: min(0px, 3rem - 16cqw)'],
+  [empilhadaBaixa, '.mesa > .cena.viagem::before', 'background-position-y: calc(100% + max(0px, 21.5cqw - 3rem))'],
+  [empilhadaBaixa, '.mesa > .cena.cinema', 'background-position-y: min(0px, 3rem - 16cqw)'],
+  [empilhadaBaixa, '.mesa > .cena.charles', 'background-position-y: min(0px, 3rem - 22.5cqw)'],
+  [empilhadaBaixa, '.balao', 'padding-block: .5rem 1rem'],
+  [empilhadaBaixa, '.balao-ponta', 'display: none'],
+  [empilhadaBaixa, '.balao > h1 + p', 'max-inline-size: none', 'margin-top: .5rem'],
+  [empilhadaBaixa, '.balao > button', 'margin-top: .75rem'],
+  [largaBaixa, '.mesa', 'align-items: start', 'padding-block: .75rem'],
+  [largaBaixa, '.balao', 'padding-block: 1rem'],
+  [largaBaixa, '.balao > h1 + p', 'margin-top: .5rem'],
+  [largaBaixa, '.balao > button', 'margin-top: .75rem']
+];
+
+test('em janela baixa a cena encolhe na guiada e na mesa, sem perder para as regras gerais', () => {
+  assert.deepEqual(lerRegras('navegacao.css')('.guiada-cena > .cena', '@media (max-width: 51rem) and (max-height: 30rem)'),
+    ['min-height: 6rem']);
+
+  // As regras de janela baixa têm o mesmo peso das que substituem e só valem se vierem depois.
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  const empilhada = css.indexOf('@container charles (width < 54rem)');
+  for (const geral of ['.charles-app .mesa > .cena {', '.charles-app .balao {', '.charles-app .balao > h1 + p {',
+    '.charles-app .balao > button {', '.charles-app .balao-ponta {']) {
+    assert.ok(css.includes(geral) && css.indexOf(geral) < empilhada, geral);
+  }
+  const duasColunas = css.indexOf('\n@container charles (min-width: 54rem)');
+  const larga = css.indexOf('  @container charles (min-width: 54rem)');
+  assert.ok(duasColunas >= 0 && duasColunas < larga);
+});
+
+test('a mesa muda de composição pela largura e pela letra, sem reduzir a fonte', () => {
+  const regra = lerRegras('interface.css');
+  for (const [consulta, seletor, ...esperadas] of regrasDaMesa) {
+    const declaracoes = regra(seletor, consulta);
+    for (const esperada of esperadas) assert.ok(declaracoes.includes(esperada), `${consulta} ${seletor} { ${esperada} }`);
+  }
+  for (const consulta of ['@container charles (max-width: 18rem)', '@container charles (max-width: 14rem)']) {
+    for (const seletor of ['.plano-areas', '.plano-area', '.plano-ilustrado', '.plano-escolha', ':is(.balao, .plano-catalogo)']) {
+      assert.ok(regra(seletor, consulta).every(item => !item.startsWith('font')), seletor);
+    }
+  }
+});
+
+function medidasWebp(nome) {
+  const bytes = readFileSync(new URL('../public/img/' + nome, import.meta.url));
+  assert.equal(bytes.toString('ascii', 12, 16), 'VP8 ', nome);
+  return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
+}
+
+test('até 480 px cada cena usa um arquivo próprio, com o mesmo enquadramento', () => {
+  const regra = lerRegras('interface.css');
+  const celular = '@media (max-width: 480px)';
+  assert.deepEqual(regra('.cena.cafe::before', celular), ['inset: 0', 'background-image: url(img/cafe-celular.webp)']);
+  assert.deepEqual(regra('.cena.viagem::before', celular), ['inset: 0', 'background-image: url(img/aeroporto-celular.webp)']);
+  assert.deepEqual(regra('.cena.cinema', celular), ['background-image: url(img/cinema-celular.webp)']);
+
+  // As regras de celular têm o mesmo peso das gerais e só valem se vierem depois.
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  for (const [geral, proprio] of [
+    ['url(img/cafe-e-aeroporto.webp)', 'url(img/cafe-celular.webp)'],
+    ['inset: -100% 0 0;', 'url(img/aeroporto-celular.webp)'],
+    ['url(img/cinema.webp)', 'url(img/cinema-celular.webp)']
+  ]) {
+    assert.ok(css.includes(geral) && css.indexOf(geral) < css.indexOf(proprio), proprio);
+  }
+
+  const [largura, altura] = medidasWebp('cafe-e-aeroporto.webp');
+  for (const nome of ['cafe-celular.webp', 'aeroporto-celular.webp']) {
+    assert.deepEqual(medidasWebp(nome), [largura, altura / 2], nome);
+  }
+  const cinema = medidasWebp('cinema.webp');
+  const menor = medidasWebp('cinema-celular.webp');
+  assert.ok(Math.abs(menor[0] / menor[1] - cinema[0] / cinema[1]) < .0001);
+  // A cena mais alta do celular tem 288 px, que pedem 576 com densidade dupla.
+  assert.ok(menor[1] >= 576);
+});
+
+test('a área escolhida fica em menta e só ganha contorno com foco de teclado', () => {
+  const regra = lerRegras('interface.css');
+  assert.ok(regra('.plano-grupo h2:focus').every(item => !item.startsWith('outline')));
+  const foco = regra(':is(button, a, input, select, textarea, summary, h2):focus-visible,\nselect:focus-visible + .plano-valor');
+  assert.ok(foco.includes('outline: 3px solid var(--rust, #923616)'));
 });

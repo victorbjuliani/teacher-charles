@@ -1,30 +1,52 @@
-.charles-app .bar,
-.charles-app .navegacao,
-.charles-app .navegacao nav {
-  display: flex;
-  flex-flow: row wrap;
-  align-items: center;
-  gap: .4rem;
-}
-.charles-app .bar { position: relative; border-bottom: 1px solid var(--line); }
 .charles-app .mast { container: mast / inline-size; }
 .charles-app .mast:has(#menu[open]) { z-index: 3; }
-.charles-app .brand {
-  flex-shrink: 1;
-  min-inline-size: 0;
-  font-size: clamp(1.32rem, 2.5vw, 2rem);
+.charles-app .bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .25rem .5rem;
+  padding: .5rem min(4vw, 1rem);
 }
-.charles-app .navegacao { justify-content: flex-end; }
-.charles-app .navegacao nav { border: 0; margin: 0; padding: 0; }
+.charles-app .brand {
+  min-inline-size: 0;
+  font-size: clamp(1.35rem, 2.5vw, 2rem);
+  text-wrap: wrap;
+  overflow-wrap: normal;
+}
+.charles-app .brand img { flex: none; width: 1.85em; }
+.charles-app .navegacao { display: contents; }
+.charles-app .controles { display: flex; align-items: center; gap: .25rem; }
+.charles-app .navegacao nav {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: auto / 1 / auto / -1;
+  gap: .25rem;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: .375rem 0 0;
+}
+.charles-app .navegacao nav button {
+  flex: 1 1 auto;
+  gap: .3em;
+  padding: .375rem .25rem;
+  overflow-wrap: normal;
+}
+.charles-app .navegacao nav .icone { width: 1.2em; height: 1.2em; }
 .charles-app .navegacao [aria-current] { background: var(--mint); color: var(--green); }
+.charles-app #letter { padding-inline: .5rem; }
+.charles-app #letter::before { display: none; }
+.charles-app #letter .type-label { display: none; }
 .charles-app #menu summary {
-  padding: .6em .5em;
-  color: var(--green);
+  display: grid;
+  place-items: center;
+  padding: .5rem;
+  color: var(--ink);
   font-size: 1rem;
-  font-weight: 800;
   border-radius: .875rem;
   cursor: pointer;
 }
+.charles-app #menu summary::-webkit-details-marker { display: none; }
 .charles-app .menu-paginas {
   position: absolute;
   inset: 100% .75rem auto auto;
@@ -142,31 +164,35 @@
   .charles-app .pratica-aviso dd + dt { margin-block-start: .75rem; }
 }
 @media (max-width: 51rem) and (max-height: 30rem) {
-  .charles-app :is(.plano-config, .plano-destaque, .guiada-cena) > .cena {
-    min-height: 6rem;
-  }
+  .charles-app .guiada-cena > .cena { min-height: 6rem; }
 }
-@media (max-width: 51rem) {
-  .charles-app .bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    padding-inline: min(4vw, 1rem);
-  }
-  .charles-app .menu-paginas { inset-inline-end: min(4vw, 1rem); }
-  .charles-app .navegacao { display: contents; }
-  .charles-app .brand img { max-inline-size: 25%; }
+@container mast (max-width: 23rem) {
   .charles-app .navegacao nav {
     display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .charles-app .navegacao nav button { padding-inline: .25rem; text-wrap: balance; }
+  .charles-app .navegacao nav button { flex-direction: column; gap: .15rem; }
 }
-
-@container mast (max-width: 15rem) {
-  .charles-app .bar { grid-template-columns: max-content minmax(0, 1fr); }
-  .charles-app .brand { grid-area: 1 / 1 / 2 / -1; }
-  .charles-app #letter { grid-area: 2 / 1; justify-self: end; }
-  .charles-app #menu { grid-area: 2 / 2; justify-self: start; }
-  .charles-app .navegacao nav { grid-row: 3; }
+@container mast (max-width: 16rem) {
+  .charles-app .bar { grid-template-columns: minmax(0, 1fr); }
+  .charles-app .controles { justify-self: center; }
+  .charles-app .navegacao nav { grid-template-columns: minmax(0, 1fr); }
+  .charles-app .navegacao nav button { flex-direction: row; gap: .5rem; }
+}
+@container mast (min-width: 58rem) {
+  .charles-app .bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: .5rem;
+    /* O foco acompanha as abas à esquerda. O menu fica em .controles porque o Chrome pula um details filho direto da grade. */
+    reading-flow: grid-rows;
+    padding: 1.125rem var(--edge);
+  }
+  .charles-app .navegacao nav {
+    display: flex;
+    grid-area: 1 / 2;
+    border: 0;
+    padding: 0;
+  }
+  .charles-app .navegacao nav button { min-height: 3rem; padding-inline: .75rem; }
+  .charles-app #letter .type-label { display: inline; }
 }

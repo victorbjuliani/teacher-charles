@@ -184,7 +184,8 @@ export function recomendar(dados, cenas, agora = Date.now()) {
   const inicio = grupos.find(grupo => !grupo.estado.total);
   if (inicio) {
     const cena = inicio.novas.find(nova => nova.tipo === 'base') ?? inicio.novas[0] ?? inicio.cenas[0];
-    return { cena, motivo: 'Comece por esta conversa e tente confirmar o combinado.', retomar: false };
+    const motivo = cena.convite ?? 'Comece por esta conversa e tente confirmar o combinado.';
+    return { cena, motivo, retomar: false };
   }
 
   const grupo = preferida ?? maisProximas[0];

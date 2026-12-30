@@ -32,6 +32,19 @@ BOTTOM half only, new background B: modern sunlit airport lounge with huge wall 
 Full bleed edge to edge 3D illustration. Exactly two individual rectangular scenes edge to edge at y=0.50 meeting precisely. NO LETTERING, no text, no overlays, no interface.
 ```
 
+## Cenas para celular
+
+Até 480 px, o café, o aeroporto e o cinema usam arquivos próprios, gerados dos originais acima com ffmpeg, libwebp em qualidade 68 e nível de compressão 6. A qualidade fica abaixo dos 77 do retrato para a primeira visita não demorar mais com a cena do café. O café e o aeroporto são as duas metades da folha, recortadas sem reamostrar. A passagem por 4:4:4 e `exact=1` mantêm os 543 px de altura, que o recorte em 4:2:0 arredondaria para 542. O cinema é reduzido com Lanczos na mesma proporção. Os originais continuam iguais.
+
+```sh
+cd public/img
+ffmpeg -i cafe-e-aeroporto.webp -vf format=yuv444p,crop=1448:543:0:0:exact=1,format=yuv420p -c:v libwebp -quality 68 -compression_level 6 cafe-celular.webp
+ffmpeg -i cafe-e-aeroporto.webp -vf format=yuv444p,crop=1448:543:0:543:exact=1,format=yuv420p -c:v libwebp -quality 68 -compression_level 6 aeroporto-celular.webp
+ffmpeg -i cinema.webp -vf scale=1601:604:flags=lanczos -c:v libwebp -quality 68 -compression_level 6 cinema-celular.webp
+```
+
+`public/img/charles-celular.webp` é o retrato reduzido para 1040 × 520, em qualidade 77 e nível de compressão 6.
+
 ## Objetos do plano e caderno
 
 `public/img/objetos.webp`

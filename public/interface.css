@@ -15,7 +15,7 @@ body.charles-app {
   min-height: 44px;
   max-width: 100%;
 }
-.charles-app :is(button, a, input, select, textarea, summary):focus-visible,
+.charles-app :is(button, a, input, select, textarea, summary, h2):focus-visible,
 .charles-app select:focus-visible + .plano-valor {
   outline: 3px solid var(--rust, #923616);
   outline-offset: 3px;
@@ -85,73 +85,127 @@ body.charles-app {
   inset: -100% 0 0;
   background-position-y: bottom;
 }
-
-.charles-app .plano-pagina {
-  --plano-borda: clamp(.875rem, 4vw, 2rem);
-  width: min(100%, 76rem);
-  margin-inline: auto;
-  padding-bottom: 2rem;
+/* No celular cada cena tem arquivo próprio. O bloco vem depois das regras base, que têm o mesmo peso. */
+@media (max-width: 480px) {
+  .charles-app .cena.cafe::before { inset: 0; background-image: url(img/cafe-celular.webp); }
+  .charles-app .cena.viagem::before { inset: 0; background-image: url(img/aeroporto-celular.webp); }
+  .charles-app .cena.cinema { background-image: url(img/cinema-celular.webp); }
 }
 
-.charles-app .plano-pagina h1 {
-  font-size: clamp(1.75em, 1.4em + 2vw, 2.6em);
+.charles-app .icone {
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
 }
 
-.charles-app .plano-destaque > .papel,
-.charles-app .plano-config > .papel {
+.charles-app .mesa {
   position: relative;
-  margin: -1rem var(--plano-borda) 0;
-}
-.charles-app .plano-destaque > .papel { text-align: center; }
-.charles-app .plano-config > .papel { margin-inline: min(4vw, 2rem); padding-inline: min(4vw, 2rem); }
-.charles-app .plano-pagina h1 + p { margin-top: .6rem; }
-.charles-app .plano-config .apoio { margin-top: .85rem; }
-.charles-app .plano-destaque .acoes {
+  isolation: isolate;
   display: grid;
-  margin-top: 1rem;
+  grid-template-columns: minmax(0, 1fr);
 }
-
-.charles-app .plano-inicio .plano-atalhos {
-  margin-top: 1.25rem;
-  padding: 1rem var(--plano-borda) 0;
+.charles-app .mesa > .cena {
+  height: min(60vw, 23rem);
+  min-height: 0;
+}
+.charles-app .mesa > .cena::before { background-position-x: 80%; }
+.charles-app .balao {
+  position: relative;
+  margin-top: -1rem;
+  padding: 1.25rem max(1rem, 6vw) 1.5rem;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--milk);
   text-align: center;
-  background:
-    repeating-linear-gradient(90deg, #b4591c22 0 5px, transparent 5px 10px) top / 100% 6px no-repeat,
-    repeating-linear-gradient(0deg, #b4591c22 0 3px, transparent 3px 6px) top / 100% 6px no-repeat;
 }
-
-.charles-app .plano-progresso {
-  justify-content: flex-start;
-  width: min(100%, 32rem);
-  margin: 0 auto .625rem;
-  padding: .7em;
-  text-align: start;
-  color: var(--green);
-}
-.charles-app .plano-progresso strong {
-  display: block;
-  margin-bottom: .2rem;
-  color: var(--ink, #123237);
-  font: 730 1.2em/1.2 Fraunces, Georgia, serif;
-}
-.charles-app .plano-progresso span { font-weight: 560; }
-.charles-app .plano-atalhos > .simples { display: flex; margin-inline: auto; }
-
-.charles-app :is(.plano-progresso, .plano-grupo h2)::before {
-  content: "";
-  flex: none;
+.charles-app .balao-ponta {
+  position: absolute;
   width: 2.75rem;
-  aspect-ratio: 1;
-  background: url(img/objetos.webp) no-repeat 100% 0 / 200% 200%;
-  filter: drop-shadow(0 3px 2px #60370924);
+  height: 2.75rem;
+  top: -2.5rem;
+  left: calc(72% - 1.5rem);
+  color: var(--milk);
+  transform: rotate(-90deg);
+  pointer-events: none;
 }
-.charles-app .plano-progresso::before { background-position: 100% 100%; width: 3.5rem; }
-.charles-app .plano-grupo:nth-child(2) h2::before { background-position: 0 100%; }
-.charles-app .plano-grupo:nth-child(3) h2::before { background-position: 0 0; }
+.charles-app .balao > h1 {
+  font-size: clamp(2rem, 8vw, 3rem);
+}
+.charles-app .balao > h1 + p {
+  max-inline-size: 34ch;
+  margin: .75rem auto 0;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.charles-app .balao > button {
+  flex-wrap: wrap;
+  width: min(100%, 22rem);
+  min-height: 3.75rem;
+  margin-top: 1.25rem;
+  border-radius: 1.25rem;
+  font-size: 1.2rem;
+}
+.charles-app .faixa-xadrez {
+  position: relative;
+  padding-top: 1.5rem;
+}
+.charles-app .faixa-xadrez::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: .5rem;
+  background:
+    repeating-linear-gradient(90deg, #b4591c22 0 .55rem, transparent .55rem 1.1rem),
+    repeating-linear-gradient(0deg, #b4591c22 0 .25rem, transparent .25rem .5rem);
+}
 
-.charles-app .plano-catalogo {
-  padding: 1.75rem var(--plano-borda) 2rem;
+.charles-app .plano-pagina { padding-bottom: 2rem; }
+.charles-app .plano-atalhos {
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  padding-inline: max(.75rem, 4vw);
 }
+.charles-app .plano-atalhos h2 { font-size: clamp(1.35rem, 3.4vw, 1.9rem); }
+.charles-app .plano-areas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+.charles-app .plano-area {
+  flex-direction: column;
+  padding: .375rem .25rem;
+  font-size: 1rem;
+  color: var(--ink);
+  gap: .25rem;
+  overflow-wrap: normal;
+}
+.charles-app .plano-area .object { width: min(100%, 21vw, 7.5rem); }
+.charles-app .plano-progresso {
+  padding: .5rem;
+  font-size: 1rem;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+
+.charles-app .plano-preferencias {
+  padding-inline: max(1rem, 4vw);
+}
+.charles-app .plano-preferencias > * {
+  max-inline-size: 36rem;
+  margin-inline: auto;
+}
+.charles-app .plano-catalogo {
+  width: min(100%, 68rem);
+  margin-inline: auto;
+  padding: 1.75rem max(1rem, 4vw) 2rem;
+}
+.charles-app .plano-catalogo h1 + p { margin-top: .6rem; }
+.charles-app .plano-ilustrado { display: flex; align-items: center; gap: .65rem; }
+.charles-app .plano-ilustrado .object { width: 3rem; }
+.charles-app .plano-grupo h2 { padding: .35rem 0; border-radius: .875rem; }
+.charles-app .plano-grupo h2:focus { background: var(--mint); }
 
 .charles-app .plano-grupos {
   display: grid;
@@ -161,7 +215,6 @@ body.charles-app {
 .charles-app .plano-grupos,
 .charles-app .plano-catalogo > .plano-lista { margin-top: 1.25rem; }
 .charles-app .plano-grupo { padding: .6rem 0; border-top: 1px solid var(--line); }
-.charles-app .plano-grupo h2 { display: flex; align-items: center; gap: .65rem; }
 .charles-app .plano-lista { list-style: none; padding: 0; }
 .charles-app .plano-lista li + li { border-top: 1px solid var(--line, #dfd7cb); }
 
@@ -187,7 +240,7 @@ body.charles-app {
   display: grid;
   gap: .8rem;
   min-inline-size: 0;
-  margin: 1rem 0;
+  margin-block: 0 1rem;
   border: 0;
   padding: 0;
 }
@@ -208,24 +261,106 @@ body.charles-app {
 .charles-app .plano-valor::after { content: "▾"; }
 @container charles (min-width: 48rem) {
   .charles-app .dupla { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
-  .charles-app :is(.plano-inicio, .plano-config) { padding: 1rem var(--plano-borda) 2rem; }
-  .charles-app .plano-destaque > .cena {
-    grid-area: 1 / 1 / 2 / 3;
-    align-self: stretch;
-    min-height: 25rem;
-    border-radius: 1.5rem;
+}
+@container charles (max-width: 18rem) {
+  .charles-app .plano-areas { grid-template-columns: minmax(0, 1fr); }
+  .charles-app .plano-area { flex-direction: row; justify-content: flex-start; text-align: start; }
+}
+@container charles (max-width: 14rem) {
+  .charles-app :is(.balao, .plano-catalogo) { padding-inline: .25rem; }
+  .charles-app .plano-ilustrado { flex-wrap: wrap; }
+  .charles-app .plano-escolha { padding-inline: .25rem; }
+}
+/* Em janela baixa a cena vira uma faixa na altura dos olhos, sem a ponta, para o título e a ação caberem.
+   As frações da largura apontam os olhos em cada arte. */
+@media (max-height: 30rem) {
+  @container charles (width < 54rem) {
+    .charles-app .mesa > .cena { height: 6rem; }
+    .charles-app .mesa > .cena.cafe::before { background-position-y: min(0px, 3rem - 16cqw); }
+    .charles-app .mesa > .cena.viagem::before { background-position-y: calc(100% + max(0px, 21.5cqw - 3rem)); }
+    .charles-app .mesa > .cena.cinema { background-position-y: min(0px, 3rem - 16cqw); }
+    .charles-app .mesa > .cena.charles { background-position-y: min(0px, 3rem - 22.5cqw); }
+    .charles-app .balao { padding-block: .5rem 1rem; }
+    .charles-app .balao-ponta { display: none; }
+    .charles-app .balao > h1 + p { max-inline-size: none; margin-top: .5rem; }
+    .charles-app .balao > button { margin-top: .75rem; }
   }
-  .charles-app .plano-destaque > .papel {
-    grid-area: 1 / 1;
-    margin: 1.5rem;
+}
+@container charles (min-width: 54rem) {
+  .charles-app .mesa {
+    grid-template-columns: minmax(0, 45.5%) minmax(0, 1fr);
+    align-items: center;
+    min-height: min(37.88vw, 42rem);
+    padding: clamp(2rem, 4.5vw, 4.5rem) 5vw;
+  }
+  .charles-app .mesa > .cena {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    z-index: -1;
+  }
+  .charles-app .mesa > .cena::before { background-position-x: 64%; }
+  .charles-app .mesa > .cena.charles { left: 46%; }
+  .charles-app .balao {
+    margin: 0;
+    padding: clamp(1.75rem, 3vw, 3.25rem);
+    border-radius: 2.5rem;
     text-align: start;
   }
-  .charles-app .plano-destaque > .cena::before { background-position-x: 64%; }
-  .charles-app .plano-destaque .acoes { justify-items: start; }
-  .charles-app .plano-config { align-items: stretch; gap: 1rem; }
-  .charles-app .plano-config > .cena { border-radius: 1.35rem; }
-  .charles-app .plano-config > .papel { margin: 0; }
+  .charles-app .balao-ponta {
+    top: 46%;
+    left: calc(100% - 2px);
+    width: 3rem;
+    height: 3.25rem;
+    transform: none;
+  }
+  .charles-app .balao > h1 { font-size: clamp(2.5rem, 4.05vw, 4rem); }
+  .charles-app .balao > h1 + p {
+    margin: 1rem 0 0;
+    font-size: clamp(1.125rem, 1.6vw, 1.375rem);
+  }
+  .charles-app .balao > button {
+    width: auto;
+    margin-top: 1.75rem;
+    padding-inline: 1.5rem;
+    font-size: 1.25rem;
+  }
+  .charles-app .plano-atalhos {
+    grid-template-columns: minmax(0, 1fr) auto;
+    /* "Meu progresso" fica ao lado do título e recebe o foco antes das áreas. */
+    reading-flow: grid-rows;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-top: 1.75rem;
+    justify-items: start;
+  }
+  .charles-app .plano-atalhos::before { inset-inline: calc((100% - 100cqw) / 2); }
+  .charles-app .plano-progresso { grid-area: 1 / 2; }
+  .charles-app .plano-areas { grid-column: 1 / -1; }
+  .charles-app .plano-area {
+    flex-direction: row;
+    gap: 1rem;
+    position: relative;
+    text-align: start;
+    font-size: 1.25rem;
+  }
+  .charles-app .plano-area + .plano-area::before {
+    content: "";
+    position: absolute;
+    height: 50%;
+    inset-inline-start: 0;
+    border-inline-start: 1px solid var(--line);
+  }
+}
+/* Janela larga e baixa: o balão sobe e perde folga. A cena continua como na tela alta. */
+@media (max-height: 30rem) {
+  @container charles (min-width: 54rem) {
+    .charles-app .mesa { align-items: start; padding-block: .75rem; }
+    .charles-app .balao { padding-block: 1rem; }
+    .charles-app .balao > h1 + p { margin-top: .5rem; }
+    .charles-app .balao > button { margin-top: .75rem; }
+  }
 }
 @media (hover: hover) {
-  .charles-app :is(.plano-escolha, .plano-progresso):hover { background: var(--mint, #d5eee6); }
+  .charles-app :is(.plano-escolha, .plano-progresso, .plano-area):hover { background: var(--mint); }
 }

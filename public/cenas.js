@@ -17,6 +17,7 @@ const colecao = (habilidade, itens) => itens.map(item => ({
 
 export const cenas = [
   [{ id: 'cafe', encontro: true, oferta: ['abertura', 'virada'], tipo: 'base', arte: 'cafe', titulo: 'Vamos tomar um café?',
+    convite: 'Descobri um café perto do parque. Vamos combinar um horário?',
     objetivo: 'Combine um café com Charles.', papel: 'Charles, seu amigo',
     abertura: fala('Are you free for coffee on Friday at ten?', 'Você está livre para tomar um café na sexta às dez?'),
     virada: fala('I have a call at ten now. Could we meet at eleven instead?', 'Surgiu uma ligação às dez. Podemos nos encontrar às onze?'),
