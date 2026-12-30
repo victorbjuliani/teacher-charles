@@ -9,6 +9,11 @@ const retomadas = {
 const praticarEscuta = 'Tente entender a informação principal antes de repetir ou ler.';
 const praticarInteracao = 'Dê a informação principal e confirme o combinado antes de abrir o exemplo.';
 const faltaContexto = 'Falta experimentar em outra situação.';
+// Para quem já confirmou o combinado sem ajuda, mas não em voz alta.
+const passarParaFala = {
+  escrita: 'Com o combinado confirmado, na próxima revisão tente responder falando.',
+  editada: 'Com o combinado confirmado, na próxima revisão tente falar sem editar a transcrição.'
+};
 const limiteEnvio = 128 * 1024;
 
 function diaLocal(quando, intervalo = 0) {
@@ -115,6 +120,10 @@ function orientacao(estado, esgotou, agora) {
   if (estado.escuta !== null && estado.escuta <= (estado.interacao ?? Infinity)) return praticarEscuta;
   if (estado.contextosComFala.size > 0 && !estado.autonomia && estado.interacao > agora) {
     return 'Na revisão, tente confirmar o combinado em outra situação.';
+  }
+  const { modo, resolveu, apoio, copia } = estado.ultima;
+  if (Object.hasOwn(passarParaFala, modo) && resolveu === true && apoio === false && copia === false) {
+    return passarParaFala[modo];
   }
   return praticarInteracao;
 }

@@ -2269,3 +2269,34 @@ test('trocar o rótulo de um controle de áudio conserva o ícone', async () => 
   assert.equal(controle.textContent, 'Ouvir novamente');
   assert.equal(controle.children[0], icone);
 });
+
+const frasesDaTela = tela => [...tela.raiz.nos()].filter(item => item.visivel && item.tagName === 'p')
+  .flatMap(item => item.textContent.split(/(?<=\.)\s+/));
+
+for (const [modo, convite] of [
+  ['escrita', 'Com o combinado confirmado, na próxima revisão tente responder falando.'],
+  ['editada', 'Com o combinado confirmado, na próxima revisão tente falar sem editar a transcrição.']
+]) {
+  test(`o desfecho sem ajuda, no modo ${modo}, convida a falar sem repetir a nota vizinha`, async () => {
+    const tela = fixture({ catalogo: catalogoComReserva });
+    await abrir(tela);
+    if (modo === 'escrita') {
+      await tela.texto(frases.abertura);
+      await tela.tocar('Ouvir');
+      await tela.texto(frases.virada);
+      await tela.tocar('Ouvir');
+      await tela.texto(frases.confirmacao);
+    } else {
+      tela.vozes[0].opcoes.aoConfirmar(frases.abertura, 'editada');
+      await tela.tocar('Ouvir');
+      tela.vozes[1].opcoes.aoConfirmar(frases.virada, 'editada');
+      await tela.tocar('Ouvir');
+      tela.vozes[2].opcoes.aoConfirmar(frases.confirmacao, 'editada');
+      await setImmediate();
+    }
+    assert.equal(tela.marcado.textContent, cena.desfecho);
+    assert.ok(tela.no('p', convite));
+    const lidas = frasesDaTela(tela);
+    assert.deepEqual(lidas, [...new Set(lidas)]);
+  });
+}

@@ -1291,3 +1291,20 @@ for (const [cenario, retiradas, restauradas] of [
     assert.deepEqual(reaberta.visiveis('h2').map(no => no.textContent), ordem);
   });
 }
+
+test('progresso convida a falar quem resolveu sem ajuda por escrito ou editando, sem repetir a Conversa', () => {
+  for (const [modo, convite] of [
+    ['escrita', 'Com o combinado confirmado, na próxima revisão tente responder falando.'],
+    ['editada', 'Com o combinado confirmado, na próxima revisão tente falar sem editar a transcrição.']
+  ]) {
+    const dados = { progresso: [{
+      id: cafe.id, versao: 1, quando: Date.now(), escuta: 'primeira', modo, resolveu: true, apoio: false, copia: false
+    }] };
+    const pagina = ambiente(dados, { cenas: [...cenas, { id: 'parque', habilidade: 'combinar', versao: 1 }] });
+    pagina.montar(progresso);
+    const secao = pagina.encontrar('h2', 'Combinar horários').pai;
+    pagina.encontrar('p', convite, secao);
+    const lidas = pagina.visiveis('p').flatMap(no => no.textContent.split(/(?<=\.)\s+/));
+    assert.deepEqual(lidas, [...new Set(lidas)], modo);
+  }
+});

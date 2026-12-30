@@ -605,3 +605,59 @@ test('pendência antiga sem metadados modernos pode ser concluída sem ganhar no
   assert.equal(resultado.pendentes.base, undefined);
   assert.equal(resultado.progresso[0].inedita, false);
 });
+
+const falarNaRevisao = 'Com o combinado confirmado, na próxima revisão tente responder falando.';
+const falarSemEditar = 'Com o combinado confirmado, na próxima revisão tente falar sem editar a transcrição.';
+const orientacaoDeSempre = 'Dê a informação principal e confirme o combinado antes de abrir o exemplo.';
+
+test('resolver por escrito, sem ajuda nem cópia, reconhece o combinado e propõe falar', () => {
+  for (const escuta of ['primeira', 'pendente', 'falha']) {
+    const dados = salvar({}, base, 1, { modo: 'escrita', escuta });
+    assert.equal(resumo(dados, 1).orientacao, falarNaRevisao, escuta);
+  }
+});
+
+test('falar e editar a transcrição, sem ajuda nem cópia, propõe falar sem editar', () => {
+  const dados = salvar({}, base, 1, { modo: 'editada' });
+  assert.equal(resumo(dados, 1).orientacao, falarSemEditar);
+});
+
+test('pista, exemplo, cópia ou combinado em aberto mantêm a orientação de sempre', () => {
+  for (const modo of ['escrita', 'editada']) {
+    for (const campos of [{ apoio: true }, { copia: true }, { resolveu: false }]) {
+      const dados = salvar({}, base, 1, { modo, ...campos });
+      assert.equal(resumo(dados, 1).orientacao, orientacaoDeSempre, modo + JSON.stringify(campos));
+    }
+    // Um registro incompleto não prova que a pessoa dispensou a ajuda.
+    const { progresso: [registro] } = salvar({}, base, 1, { modo });
+    for (const campo of ['resolveu', 'apoio', 'copia']) {
+      const { [campo]: _, ...incompleto } = registro;
+      assert.equal(resumo({ progresso: [incompleto] }, 1).orientacao, orientacaoDeSempre, modo + ' sem ' + campo);
+    }
+  }
+  const falada = salvar({}, base, 1, { escuta: 'pendente' });
+  assert.equal(resumo(falada, 4).orientacao, orientacaoDeSempre);
+});
+
+test('o convite para falar não muda a próxima conversa, as datas nem a autonomia', () => {
+  for (const modo of ['escrita', 'editada']) {
+    const dados = salvar({}, base, 1, { modo });
+    const { orientacao, ...agenda } = resumo(dados, 1);
+    assert.deepEqual(agenda, { escuta: dia(4), interacao: dia(2), autonomia: false, total: 1 }, modo);
+    assert.deepEqual(recomendar(dados, catalogo, dia(2)), {
+      cena: base, motivo: 'Já chegou o dia de revisar a conversa. ' + orientacaoDeSempre, retomar: false
+    }, modo);
+  }
+});
+
+test('escuta devida, outra situação e catálogo esgotado continuam antes do convite para falar', () => {
+  for (const modo of ['escrita', 'editada']) {
+    const repetida = salvar({}, base, 1, { modo, escuta: 'repetida' });
+    assert.equal(resumo(repetida, 1).orientacao, 'Tente entender a informação principal antes de repetir ou ler.');
+    const depoisDeFalar = salvar(salvar({}, base, 1), base, 2, { modo });
+    assert.equal(resumo(depoisDeFalar, 2).orientacao, 'Na revisão, tente confirmar o combinado em outra situação.');
+    const unica = salvar({}, base, 1, { modo });
+    assert.equal(resumo(unica, 1, [base]).orientacao,
+      'Falta experimentar em outra situação. Continue praticando em uma conversa conhecida.');
+  }
+});
