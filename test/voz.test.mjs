@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { falar, montarVoz, pararAudio } from '../public/voz.js';
+import { montarRetornoOral } from '../public/retorno-oral.js';
 
 const frase = 'Could I have an aisle seat?';
 const arquivo = '/audio/cenas/aeroporto-abertura.mp3';
@@ -12,8 +13,9 @@ const aviso = {
   retencao: 'Até um dia', versaoAviso: 'aviso-de-teste-1', maxMs: 30_000
 };
 
-class Elemento {
+class Elemento extends EventTarget {
   constructor(tag, doc) {
+    super();
     this.tagName = tag.toUpperCase();
     // Fora da impressão: uma comparação que falha percorreria a árvore sem fim.
     Object.defineProperties(this, {
@@ -2019,4 +2021,64 @@ test('clareza: cancelar durante a leitura ignora o comentário pendente', async 
   assert.equal(tela.buscar('window', 'Q'), undefined);
   assert.equal(tela.buscar('Confirmar resposta'), undefined);
   assert.deepEqual(eventos, []);
+});
+
+const dicaDoEnsaio = { tipo: 'dica', trecho: 'aisle', dica: 'Em aisle, o s é mudo.' };
+
+function montarEnsaio(tela) {
+  const vida = new AbortController();
+  const retorno = montarRetornoOral({ conta: 'conta-sintetica', falar, pararAudio,
+    montarVoz: (local, opcoes) => montarVoz(local, { ...opcoes, signal: AbortSignal.any([vida.signal, opcoes.signal]) })
+  }, tela.raiz, dicaDoEnsaio, () => {});
+  tela.recado = () => tela.raiz.todos().find(no => no.className === 'voz').filhos[0].textContent;
+  return { retorno, vida };
+}
+
+test('bloquear ou ocultar descarta o ensaio real em cada estado e desliga o microfone', async t => {
+  const fins = {
+    bloquear: (_, retorno) => retorno.ocultar(),
+    ocultar: tela => tela.ocultar(),
+    'sair da página': tela => tela.doc.defaultView.dispatchEvent(new Event('pagehide'))
+  };
+  for (const estado of ['pedido de microfone', 'gravando', 'preparando', 'pronta', 'ouvindo a gravação']) {
+    for (const [fim, encerrar] of Object.entries(fins)) await t.test(`${estado}, ${fim}`, async t => {
+      const acesso = pendente();
+      const tela = navegador(t, {
+        paradaManual: estado === 'preparando',
+        permissao: estado === 'pedido de microfone' ? () => acesso.promise : undefined,
+        tocar: () => new Promise(() => {})
+      });
+      const { retorno, vida } = montarEnsaio(tela);
+      await tela.clicar('Gravar meu ensaio');
+      if (!['pedido de microfone', 'gravando'].includes(estado)) await tela.clicar('Parar gravação');
+      if (estado === 'ouvindo a gravação') await tela.clicar('Ouvir minha gravação');
+      encerrar(tela, retorno);
+      // A permissão e o arquivo que chegam depois não reabrem o ensaio.
+      if (estado === 'pedido de microfone') acesso.resolver(tela.fluxo());
+      if (estado === 'preparando') tela.gravadores[0].finalizar();
+      await setImmediate();
+      assert.equal(tela.trilhas.length, 1);
+      assert.equal(tela.trilhas[0].paradas, 1);
+      assert.equal(tela.gravadores.every(({ state }) => state === 'inactive'), true);
+      assert.equal(tela.audios.every(audio => audio.src === undefined), true);
+      assert.deepEqual(tela.raiz.todos().filter(no => no.tagName === 'BUTTON').map(no => no.textContent),
+        ['Ouvir trecho', 'Devagar', 'Gravar meu ensaio']);
+      assert.equal(tela.recado(), fim === 'bloquear' ? '' : 'A gravação foi descartada ao ocultar a página.');
+      assert.deepEqual(tela.pedidos, []);
+      vida.abort();
+    });
+  }
+});
+
+test('o recado do ensaio descartado ao ocultar também aparece depois de bloquear os envios', async t => {
+  const tela = navegador(t);
+  const { retorno } = montarEnsaio(tela);
+  await tela.clicar('Gravar meu ensaio');
+  retorno.ocultar();
+  await tela.clicar('Gravar meu ensaio');
+  tela.ocultar();
+  assert.equal(tela.trilhas[1].paradas, 1);
+  assert.equal(tela.recado(), 'A gravação foi descartada ao ocultar a página.');
+  tela.mostrar();
+  assert.equal(tela.recado(), 'A gravação foi descartada ao ocultar a página.');
 });

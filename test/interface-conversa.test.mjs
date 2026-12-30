@@ -23,7 +23,8 @@ test('a cena deixa a escuta à vista no celular e a ponta acompanha a largura', 
     ['.conversa .mesa > .cena', celular, 'height: min(44vw, 18rem, 40svh)'],
     ['.conversa .balao-ponta', celular, 'width: min(2.75rem, 11vw)', 'top: calc(-1 * min(2.5rem, 10vw))'],
     ['.conversa .balao > .acoes', celular, 'justify-content: space-between'],
-    ['.conversa .balao > .acoes > .simples', celular, 'flex-direction: column'],
+    ['.conversa .balao > .acoes', celular, 'column-gap: 0'],
+    ['.conversa .balao > .acoes > .simples', celular, 'flex-direction: column', 'padding-inline: .125rem'],
     ['.conversa .balao > .acoes > :is(.principal, .apoio)', celular, 'width: 100%']
   ]);
   assert.deepEqual(fala('.conversa .mesa > .cena'), []);
@@ -32,16 +33,42 @@ test('a cena deixa a escuta à vista no celular e a ponta acompanha a largura', 
 test('com o celular deitado, o balão fica ao lado do Charles', () => {
   const css = readFileSync(new URL('../public/voz.css', import.meta.url), 'utf8');
   conferir(fala, [
-    ['.conversa .mesa > .cena', deitada, 'position: absolute', 'inset: 0 0 0 58%', 'height: auto', 'background-position: 50% 0'],
+    ['.conversa .mesa > .cena', deitada, 'position: absolute', 'inset: 0 0 0 58%', 'height: auto', 'max-height: 58cqw', 'background-position: 50% 0'],
     ['.conversa .mesa > .cena.cinema', deitada, 'background-position-x: 80%'],
     ['.conversa .mesa > .cena::before', deitada, 'background-position: 77% 0'],
     ['.conversa .mesa > .cena.viagem::before', deitada, 'background-position-y: 100%'],
     ['.conversa .balao', deitada, 'margin: 0 40% 0 0', 'padding-block: 1rem'],
     ['.conversa .balao h1', deitada, 'font-size: 1.65rem'],
-    ['.conversa .balao-ponta', deitada, 'display: block', 'left: calc(100% - 2px)', 'transform: none']
+    ['.conversa .balao-ponta', deitada, 'display: block', 'top: min(58%, 34cqw)', 'left: calc(100% - 2px)', 'transform: none']
   ]);
   // Quem carrega depois não pode devolver a altura fixa da cena, e o retrato ao gravar continua mais forte.
   assert.match(css, /\.charles-app \.conversa \.mesa > \.cena \{ position: absolute; inset: 0 0 0 58%/);
+});
+
+test('em janela baixa, a etapa de escrever encurta, e a transcrição só parece campo depois de “Editar texto”', () => {
+  const baixa = '@media (max-height: 30rem)';
+  conferir(fala, [
+    ['.conversa .faixa-xadrez', baixa, 'padding-top: 1rem'],
+    ['.conversa textarea', baixa, 'min-block-size: calc(2lh + 1em)'],
+    ['.voz textarea', '', 'margin-block-start: .25rem'],
+    ['.voz textarea:read-only', '', 'background: transparent', 'border-color: var(--line)']
+  ]);
+  // Estas regras têm o mesmo peso das gerais de voz.css e de pratica.css e só valem se vierem depois.
+  const css = readFileSync(new URL('../public/voz.css', import.meta.url), 'utf8');
+  assert.ok(css.lastIndexOf(baixa) > css.indexOf('.conversa .faixa-xadrez {'));
+  assert.ok(css.lastIndexOf('.conversa textarea {') > css.indexOf('.voz textarea {'));
+});
+
+test('as folhas das telas só citam classes que alguma tela usa', () => {
+  const ler = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
+  const telas = ['charles', 'plano-ui', 'perfil-ui', 'guiada', 'pratica', 'voz', 'retorno-oral', 'mesa-ui', 'sessao']
+    .map(nome => ler(nome + '.js')).join('') + ler('index.html');
+  for (const folha of ['interface', 'navegacao', 'perfil', 'pratica', 'guiada', 'voz']) {
+    const seletores = ler(folha + '.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{[^{}]*\}/g, '{}');
+    const classes = new Set([...seletores.matchAll(/\.([a-z][\w-]*)/g)].map(([, classe]) => classe));
+    assert.ok(classes.size > 5, folha);
+    for (const classe of classes) assert.match(telas, new RegExp(`(?<![\\w-])${classe}(?![\\w-])`), `${folha}.css: .${classe}`);
+  }
 });
 
 test('mensagem vazia não abre espaço na conversa', () => {

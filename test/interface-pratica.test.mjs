@@ -307,6 +307,9 @@ test('a prática livre liga a conferência, as alternativas e o campo aos seus e
   assert.ok(regra('.pratica-editor > label').includes('font-weight: 800'));
   assert.ok(regra('.pratica-editor > label > textarea').includes('margin-block-start: .25rem'));
   assert.ok(regra('.pratica-alternativas > p').includes('flex-basis: 100%'));
+  // Uma margem própria no gravador o deixaria mais baixo que “Escrever” na mesma linha.
+  assert.deepEqual(regra('.pratica-editor > :is(label, details),\n.pratica-envio,\n.pratica-alternativas'),
+    ['margin-block-start: .65rem']);
   assert.ok(regra('.pratica textarea').includes('max-block-size: 50svh'));
   const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
   assert.match(css, /\.guiada-turno:has\(\.guiada-escrita:not\(\[hidden\]\)\) \.voz:not\(\.voz-ativa\) \.principal,[^{]+\{[^}]*background:\s*var\(--mint\)[^}]*box-shadow:\s*none/);

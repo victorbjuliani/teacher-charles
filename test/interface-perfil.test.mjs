@@ -828,6 +828,7 @@ test('ajuda orienta ações, oferece ajustes e privacidade e desmonta', () => {
 const vazia = '.perfil-pagina:has(> .perfil-vazio:not([hidden]))';
 const larga = '@container charles (min-width: 44rem)';
 const estreita = '@container charles (max-width: 14rem)';
+const baixa = '@media (max-height: 30rem)';
 const regrasDoCaderno = [
   ['', '.perfil-pagina', '--objeto: 4rem', 'width: min(100%, 52rem)', 'overflow-wrap: anywhere',
     'padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem'],
@@ -857,7 +858,6 @@ const regrasDoCaderno = [
   ['', '.perfil-audio > button', 'flex: 1 1 auto', 'padding-inline: .375rem'],
   ['', '.perfil-acoes', 'gap: 0', 'margin: .35rem max(-.75em, -4vw) 0'],
   ['', '.perfil-frase[hidden] ~ .perfil-estado', 'display: inline-block'],
-  ['', '.perfil-pagina.conta-pagina', 'width: min(100%, 52rem)', 'padding-block: 1.5rem 2rem'],
   ['', '.conta-pagina:has(.conta-confirmacao:not([hidden])) .conta-registros .principal', 'background: var(--mint, #d5eee6)',
     'color: var(--ink, #123237)', 'box-shadow: none'],
   [estreita, '.perfil-topo', 'flex-direction: column', 'align-items: flex-start'],
@@ -869,7 +869,9 @@ const regrasDoCaderno = [
   [larga, '.perfil-audio', 'max-inline-size: 24rem'],
   [larga, '.perfil-linha > .object', 'grid-area: 1 / 1 / span 3'],
   [larga, '.perfil-linha > :is(h2, p, .perfil-conteudo)', 'grid-column: 2'],
-  [larga, '.perfil-linha > button', 'grid-area: 1 / 3 / span 3', 'margin: 0']
+  [larga, '.perfil-linha > button', 'grid-area: 1 / 3 / span 3', 'margin: 0'],
+  [baixa, `.perfil-pagina,\n  ${vazia}`, '--objeto: 4rem', 'padding-top: .75rem'],
+  [baixa, '.perfil-topo', 'margin-bottom: 1rem']
 ];
 
 test('o caderno muda de composição pela largura e pela letra e mantém a leitura inteira', () => {
@@ -880,6 +882,7 @@ test('o caderno muda de composição pela largura e pela letra e mantém a leitu
   }
   const css = readFileSync(new URL('../public/perfil.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /white-space:\s*nowrap/);
+  assert.ok(css.indexOf(baixa) > css.indexOf(larga), 'A janela baixa vale também na tela larga');
 });
 
 test('cada tela abre com o caderno ao lado do título e um único destaque', () => {

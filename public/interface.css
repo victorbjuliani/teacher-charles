@@ -55,10 +55,6 @@ body.charles-app {
   border-radius: 1.35rem;
   box-shadow: 0 3px 0 #76522312, 0 10px 24px #69522d0d;
 }
-.charles-app .dupla {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
 .charles-app .erro {
   color: var(--red, #a32120);
 }
@@ -175,6 +171,7 @@ body.charles-app {
 }
 .charles-app .plano-area {
   flex-direction: column;
+  justify-content: flex-start;
   padding: .375rem .25rem;
   font-size: 1rem;
   color: var(--ink);
@@ -259,12 +256,9 @@ body.charles-app {
   pointer-events: none;
 }
 .charles-app .plano-valor::after { content: "▾"; }
-@container charles (min-width: 48rem) {
-  .charles-app .dupla { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
-}
 @container charles (max-width: 18rem) {
   .charles-app .plano-areas { grid-template-columns: minmax(0, 1fr); }
-  .charles-app .plano-area { flex-direction: row; justify-content: flex-start; text-align: start; }
+  .charles-app .plano-area { flex-direction: row; text-align: start; }
 }
 @container charles (max-width: 14rem) {
   .charles-app :is(.balao, .plano-catalogo) { padding-inline: .25rem; }
@@ -306,6 +300,8 @@ body.charles-app {
     padding: clamp(1.75rem, 3vw, 3.25rem);
     border-radius: 2.5rem;
     text-align: start;
+    /* O filtro sombreia a ponta junto e separa o balão do papel onde a cena não chega. */
+    filter: drop-shadow(0 8px 12px #4c260c29);
   }
   .charles-app .balao-ponta {
     top: 46%;
@@ -339,6 +335,7 @@ body.charles-app {
   .charles-app .plano-areas { grid-column: 1 / -1; }
   .charles-app .plano-area {
     flex-direction: row;
+    justify-content: center;
     gap: 1rem;
     position: relative;
     text-align: start;

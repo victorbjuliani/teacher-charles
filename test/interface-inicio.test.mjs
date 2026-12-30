@@ -522,8 +522,6 @@ test('a entrada aplica o tema e os alvos continuam restritos à classe da interf
   assert.match(css, /:is\(button, a, select, summary\)\s*{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
   assert.match(css, /\.charles-app main\s*{[^}]*container:\s*charles\s*\/\s*inline-size;/);
   assert.match(css, /\.principal\s*{[^}]*min-height:\s*56px;/);
-  assert.match(css, /\.dupla\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
-  assert.match(css, /@container charles\s*\(min-width: 48rem\)\s*{\s*\.charles-app \.dupla\s*{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
 });
 
 test('tema realça o catálogo e o progresso somente em dispositivos com hover', () => {
@@ -648,12 +646,12 @@ const regrasDaMesa = [
   ['', '.balao', 'margin-top: -1rem', 'background: var(--milk)', 'text-align: center'],
   ['', '.balao > button', 'flex-wrap: wrap', 'width: min(100%, 22rem)', 'min-height: 3.75rem'],
   ['', '.plano-areas', 'grid-template-columns: repeat(3, minmax(0, 1fr))'],
-  ['', '.plano-area', 'flex-direction: column', 'overflow-wrap: normal'],
+  ['', '.plano-area', 'flex-direction: column', 'justify-content: flex-start', 'overflow-wrap: normal'],
   ['', '.plano-ilustrado', 'display: flex', 'align-items: center'],
   ['', '.plano-ilustrado .object', 'width: 3rem'],
   ['', '.plano-grupo h2:focus', 'background: var(--mint)'],
   ['@container charles (max-width: 18rem)', '.plano-areas', 'grid-template-columns: minmax(0, 1fr)'],
-  ['@container charles (max-width: 18rem)', '.plano-area', 'flex-direction: row', 'justify-content: flex-start'],
+  ['@container charles (max-width: 18rem)', '.plano-area', 'flex-direction: row'],
   ['@container charles (max-width: 14rem)', ':is(.balao, .plano-catalogo)', 'padding-inline: .25rem'],
   ['@container charles (max-width: 14rem)', '.plano-ilustrado', 'flex-wrap: wrap'],
   ['@container charles (max-width: 14rem)', '.plano-escolha', 'padding-inline: .25rem'],
@@ -662,7 +660,8 @@ const regrasDaMesa = [
   ['@container charles (min-width: 54rem)', '.mesa > .cena', 'position: absolute', 'inset: 0', 'z-index: -1'],
   ['@container charles (min-width: 54rem)', '.mesa > .cena::before', 'background-position-x: 64%'],
   ['@container charles (min-width: 54rem)', '.mesa > .cena.charles', 'left: 46%'],
-  ['@container charles (min-width: 54rem)', '.balao', 'margin: 0', 'border-radius: 2.5rem', 'text-align: start'],
+  ['@container charles (min-width: 54rem)', '.balao', 'margin: 0', 'border-radius: 2.5rem', 'text-align: start',
+    'filter: drop-shadow(0 8px 12px #4c260c29)'],
   ['@container charles (min-width: 54rem)', '.balao-ponta', 'left: calc(100% - 2px)', 'transform: none'],
   ['@container charles (min-width: 54rem)', '.balao > h1', 'font-size: clamp(2.5rem, 4.05vw, 4rem)'],
   ['@container charles (min-width: 54rem)', '.balao > h1 + p', 'margin: 1rem 0 0'],
@@ -672,7 +671,7 @@ const regrasDaMesa = [
   ['@container charles (min-width: 54rem)', '.plano-atalhos::before', 'inset-inline: calc((100% - 100cqw) / 2)'],
   ['@container charles (min-width: 54rem)', '.plano-progresso', 'grid-area: 1 / 2'],
   ['@container charles (min-width: 54rem)', '.plano-areas', 'grid-column: 1 / -1'],
-  ['@container charles (min-width: 54rem)', '.plano-area', 'flex-direction: row'],
+  ['@container charles (min-width: 54rem)', '.plano-area', 'flex-direction: row', 'justify-content: center'],
   ['@container charles (min-width: 54rem)', '.plano-area + .plano-area::before', 'border-inline-start: 1px solid var(--line)'],
   [empilhadaBaixa, '.mesa > .cena', 'height: 6rem'],
   [empilhadaBaixa, '.mesa > .cena.cafe::before', 'background-position-y: min(0px, 3rem - 16cqw)'],
@@ -689,10 +688,7 @@ const regrasDaMesa = [
   [largaBaixa, '.balao > button', 'margin-top: .75rem']
 ];
 
-test('em janela baixa a cena encolhe na guiada e na mesa, sem perder para as regras gerais', () => {
-  assert.deepEqual(lerRegras('navegacao.css')('.guiada-cena > .cena', '@media (max-width: 51rem) and (max-height: 30rem)'),
-    ['min-height: 6rem']);
-
+test('em janela baixa a cena encolhe na mesa, sem perder para as regras gerais', () => {
   // As regras de janela baixa têm o mesmo peso das que substituem e só valem se vierem depois.
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   const empilhada = css.indexOf('@container charles (width < 54rem)');

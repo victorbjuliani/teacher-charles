@@ -17,7 +17,10 @@
   color: inherit; background: var(--white, white);
   border: 1px solid currentColor; border-radius: .75rem;
   font: inherit; font-weight: 560;
+  margin-block-start: .25rem;
 }
+/* A transcrição só abre para edição em “Editar texto”. */
+.voz textarea:read-only { background: transparent; border-color: var(--line); }
 
 .voz-atalhos {
   display: flex;
@@ -57,7 +60,8 @@
   .conversa .mesa > .cena { height: min(44vw, 18rem, 40svh); }
   .conversa .balao-ponta { width: min(2.75rem, 11vw); height: min(2.75rem, 11vw); top: calc(-1 * min(2.5rem, 10vw)); }
   .conversa .balao > .acoes { justify-content: space-between; }
-  .conversa .balao > .acoes > .simples { flex-direction: column; gap: .15rem; padding-inline: .25rem; }
+  .conversa .balao > .acoes { column-gap: 0; }
+  .conversa .balao > .acoes > .simples { flex-direction: column; gap: .15rem; padding-inline: .125rem; }
   .conversa .balao > .acoes > :is(.principal, .apoio) { width: 100%; }
   .conversa:has(.voz-ativa, .guiada-escrita:not([hidden]), .pratica-folha) :is(.balao-ponta, .onda) { display: none; }
   .conversa:has(.voz-ativa, .guiada-escrita:not([hidden]), .pratica-folha) .mesa > .cena::before { display: none; }
@@ -87,12 +91,19 @@
 /* Com o celular deitado, o balão fica ao lado do Charles para a escuta caber na tela. */
 @media (max-height: 30rem) {
   @container charles (30rem <= width < 54rem) {
-    .charles-app .conversa .mesa > .cena { position: absolute; inset: 0 0 0 58%; height: auto; background-position: 50% 0; }
+    /* O texto aberto alonga o balão. A cena para na altura em que os óculos ainda cabem na largura dela. */
+    .charles-app .conversa .mesa > .cena { position: absolute; inset: 0 0 0 58%; height: auto; max-height: 58cqw; background-position: 50% 0; }
     .conversa .mesa > .cena.cinema { background-position-x: 80%; }
     .charles-app .conversa .mesa > .cena::before { background-position: 77% 0; }
     .charles-app .conversa .mesa > .cena.viagem::before { background-position-y: 100%; }
     .conversa .balao { margin: 0 40% 0 0; padding-block: 1rem; border-radius: 0 1.5rem 1.5rem 0; }
     .conversa .balao h1 { font-size: 1.65rem; }
-    .conversa .balao-ponta { display: block; top: 58%; left: calc(100% - 2px); width: 2rem; height: 2.25rem; transform: none; }
+    .conversa .balao-ponta { display: block; top: min(58%, 34cqw); left: calc(100% - 2px); width: 2rem; height: 2.25rem; transform: none; }
   }
+}
+
+/* Em janela baixa, a etapa de escrever encurta para a ação caber depois do campo. */
+@media (max-height: 30rem) {
+  .conversa .faixa-xadrez { padding-top: 1rem; }
+  .conversa textarea { min-block-size: calc(2lh + 1em); }
 }
