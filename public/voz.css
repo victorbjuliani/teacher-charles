@@ -107,3 +107,10 @@
   .conversa .faixa-xadrez { padding-top: 1rem; }
   .conversa textarea { min-block-size: calc(2lh + 1em); }
 }
+
+/* Em janela baixa, o título menor e sem os subtítulos deixa “Parar gravação” à vista, com a tarefa acima. */
+@media (max-height: 30rem) {
+  .conversa:has(.voz-parar) .balao h1 { font-size: 1.25rem; }
+  .conversa:has(.voz-parar) .faixa-xadrez h2,
+  .conversa:has(.voz-parar) .guiada-turno > p { display: none; }
+}
