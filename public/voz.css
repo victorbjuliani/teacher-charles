@@ -1,5 +1,5 @@
 .voz > div { display: grid; justify-items: start; gap: .75rem; }
-.voz > p[role="status"]:not(:empty) { margin-block: 0 .75rem; }
+.voz > p[role="status"]:not(:empty) { margin-block: 0 .75rem; scroll-margin-block: 1rem; }
 .voz:has(.voz-parar) > p[role="status"] { color: var(--rust); font-weight: 800; }
 .voz > div > :is(h2, dl) { margin-block: 0; }
 .voz button { min-height: 2.75rem; max-width: 100%; }

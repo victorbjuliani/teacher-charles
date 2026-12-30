@@ -154,6 +154,10 @@ test('ao gravar ou escrever no celular, o retrato substitui a cena sem cobrir o 
   ]);
 });
 
+test('o recado trazido para a tela guarda distância da borda', () => {
+  conferir(fala, [['.voz > p[role="status"]:not(:empty)', '', 'scroll-margin-block: 1rem']]);
+});
+
 test('com letra ampliada, os ritmos e os ícones empilham sem partir palavras', () => {
   conferir(fala, [
     ['.fala-ritmos', '', 'grid-template-columns: minmax(0, 3fr) minmax(min-content, 2fr)', 'overflow-wrap: break-word'],
