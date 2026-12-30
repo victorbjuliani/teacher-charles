@@ -81,7 +81,7 @@ export async function empacotarParaAceite(t, { piloto = false } = {}) {
           const url = new URL(caminho, origem);
           assert.equal(url.origin, origem);
           const headers = new Headers(opcoes.headers);
-          headers.set('origin', origem);
+          if (!headers.has('origin')) headers.set('origin', origem);
           if (papel) headers.set('oai-authenticated-user-id', papeis[papel]);
           return atual.fetch(new Request(url, { ...opcoes, headers }), env);
         }

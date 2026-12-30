@@ -251,12 +251,25 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Confirmar resumo e continuar');
     await tela.ver('Gravar minha resposta');
     assert.deepEqual(corpo(7), { tema: resumo, historico: [] });
+    const responder = async () => {
+      await tela.tocar('Escrever');
+      await tela.escrever('Tomorrow is fine.');
+      await tela.tocar('Conferir antes de enviar');
+      await tela.tocar('Enviar resposta');
+    };
+    await responder();
+    await tela.ver('Sua vez');
+    assert.deepEqual([corpo(8).tema, corpo(8).historico.length], [resumo, 2], 'A rodada nova segue do resumo');
 
     await tela.tocar('Bloquear novos envios');
     await tela.ver('Novos envios bloqueados.');
     assert.equal(tela.tem('Gravar minha resposta'), false);
+    await responder();
+    assert.equal(enviados().length, 9, 'Com o bloqueio, confirmar não envia');
+    await tela.tocar('Voltar');
     navegador.aceitar = false;
     await tela.tocar('Meu plano');
+    assert.equal(navegador.perguntas.length, 1, 'Sair pede confirmação');
     assert.match(navegador.perguntas.at(-1), /serão descartados/);
     assert.equal(tela.titulo, fala.ingles, 'Cancelar mantém a conversa');
     navegador.aceitar = true;

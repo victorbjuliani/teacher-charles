@@ -22,23 +22,36 @@ As duas contas são sintéticas. A prévia usa SQLite em memória, aplica as mig
 
 ## Configurar a instalação privada
 
-O pacote habitual sai em `dist/`. A hospedagem precisa restringir o acesso ao site a contas autorizadas e fornecer a identidade autenticada ao Worker. Confira o acesso como pessoa convidada, sem permissão de edição, antes de liberar o uso. A configuração do servidor usa o binding D1 `DB` e as migrações em `dist/.openai/drizzle/`. `CHARLES_OWNER_ID` é a identidade da conta que pode revisar o legado do navegador original.
+O pacote habitual sai em `dist/`. A hospedagem precisa restringir o acesso ao site a contas autorizadas e fornecer a identidade autenticada ao Worker. Confira o acesso como pessoa convidada, sem permissão de edição, antes de liberar o uso. A configuração do servidor usa o binding D1 `DB` e as migrações em `dist/.openai/drizzle/`. `CHARLES_OWNER_ID` é a identidade da conta que pode revisar os registros antigos do navegador original.
 
-Os serviços começam desativados. No ambiente privado, o operador cadastra `ANTHROPIC_API_KEY` e `OPENAI_API_KEY` como segredos do servidor. Cada modalidade exige sua configuração, cotas válidas e a migração `0001_reservas_ia` aplicada.
+Os serviços começam desativados. No ambiente privado, o operador cadastra `ANTHROPIC_API_KEY` e `OPENAI_API_KEY` como segredos do servidor. Cada modalidade exige sua configuração, cotas válidas e a migração `0001_reservas_ia` aplicada. Uma configuração ausente ou inválida mantém só aquela modalidade desligada.
 
 | Variável JSON | Campos |
 | --- | --- |
 | `CHARLES_IA_LIMITES` | `diarioConta`, `diarioGlobal`, `vitalicioConta`, `vitalicioGlobal` e `porMinuto`. |
 | `CHARLES_PRATICA` | `modelo` igual a `claude-sonnet-5-6`, `reserva` de pelo menos `130000`, `processador` igual a `Anthropic`, `finalidade`, `retencao` e `versaoAviso`. |
 | `CHARLES_TRANSCRICAO` | `modelo` igual a `gpt-transcribe`, `reserva` de pelo menos `4500`, `processador` igual a `OpenAI`, `finalidade`, `retencao` e `versaoAviso`. |
+| `CHARLES_PRONUNCIA` | `modelo` igual a `gpt-6.3-astra`, `reserva` de pelo menos `65000`, `processador` igual a `OpenAI`, `finalidade`, `retencao`, `versaoAviso` diferente da transcrição e `modo` igual a `piloto` ou `ativo`. Depende de `CHARLES_TRANSCRICAO` válida. |
 
-Tetos e reservas usam milionésimos de dólar, em inteiros. O máximo permitido pelo aplicativo é `2000000` (US$ 2). O teto vitalício soma as duas modalidades e persiste após a virada do dia. `porMinuto` aceita de 1 a 60 envios por janela móvel para o conjunto das contas. O Worker reserva a cota antes de chamar o provedor, inclusive quando a resposta se perde ou falha. Repetir o identificador de um envio já recebido não consome outra reserva. As reservas são limites preventivos do aplicativo. A fatura é calculada pelo provedor.
+Tetos e reservas usam milionésimos de dólar, em inteiros. O máximo permitido pelo aplicativo é `2000000` (US$ 2). O teto vitalício soma as três modalidades e persiste após a virada do dia. `porMinuto` aceita de 1 a 60 envios por janela móvel para o conjunto das contas. O Worker reserva a cota antes de chamar o provedor, inclusive quando a resposta se perde ou falha. Repetir o identificador de um envio já recebido não consome outra reserva. As reservas são limites preventivos do aplicativo. A fatura é calculada pelo provedor.
 
-Preencha a retenção conforme as condições do projeto com cada provedor e atualize `versaoAviso` quando mudar o aviso. A presença da chave por si só não confirma saldo ou acesso ao modelo. Confira os termos efetivos do ambiente. [Retenção na API da OpenAI](https://developers.openai.com/api/docs/guides/your-data) · [Retenção em respostas estruturadas da Anthropic](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+Preencha a retenção conforme as condições do projeto com cada provedor e atualize `versaoAviso` quando mudar o aviso. Pedir ao provedor que não guarde a resposta deixa de fora os registros de segurança que ele pode manter. A presença da chave por si só não confirma saldo ou acesso ao modelo. Confira os termos efetivos do ambiente. [Retenção na API da OpenAI](https://developers.openai.com/api/docs/guides/your-data) · [Retenção em respostas estruturadas da Anthropic](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+
+### Ligar por etapas
+
+1. Publique sem nenhuma variável de serviço. O plano, a escrita e o ensaio local já funcionam.
+2. Cadastre `CHARLES_IA_LIMITES` com um teto baixo, a chave e a configuração de uma modalidade. Confira o aviso e um envio de exemplo antes de cadastrar a próxima.
+3. Para a análise de clareza, comece com `modo` igual a `piloto`. Ela só aparece em `/ensaio.html`, no [pacote de piloto](#pacote-de-piloto), com áudio sintético.
+4. Depois de conferir as respostas do piloto, publique o pacote habitual e troque `modo` para `ativo`. No pacote habitual, `piloto` deixa a análise desligada e a transcrição simples continua disponível.
+
+### Desligar
+
+Remova a variável da modalidade. As telas passam a oferecer a alternativa: escrever no lugar de transcrever, e as conversas do plano no lugar da prática livre. Remover `CHARLES_TRANSCRICAO` desliga também a análise de clareza. Remover `CHARLES_IA_LIMITES` desliga as três. Os dados da conta e as reservas já feitas continuam no banco.
 
 ## Voz, dados e falhas
 
 - O ensaio fica em memória no aparelho. A pessoa pode ouvir, refazer ou descartar. O microfone para ao encerrar ou ocultar a página. Para transcrever, a pessoa lê o aviso e confirma o envio de até 30 segundos de áudio à OpenAI. Em seguida pode conferir, editar ou descartar o texto.
+- Quando a análise de clareza está ligada, a pessoa escolhe entre só transcrever e transcrever com a análise. Cada opção tem seu aviso e faz um único envio. A análise aponta uma dúvida de entendimento ou um som para praticar, sem nota e sem avaliar sotaque. A dica aparece no fim da conversa, some ao sair e fica fora da conta e do que vai ao professor. Se a análise falhar, dá para tentar de novo, só transcrever ou escrever.
 - Na prática livre, a Anthropic recebe o tema ou a mensagem confirmada e o contexto da rodada, com até seis pares de falas. Depois da sexta resposta, é possível conferir um resumo e iniciar outra rodada. O aplicativo lê a resposta com uma voz inglesa local quando disponível. Pode-se desistir de qualquer novo envio.
 - **Conta e privacidade** permite baixar em JSON as preferências, pausas, evidências do plano, frases escolhidas e o tema guardado. Permite também excluir os dados da conta após confirmação. Áudio, transcrição bruta e diálogo completo ficam fora dos dados da conta e dos logs do aplicativo. O servidor mantém metadados das reservas de IA, sem o conteúdo enviado. A exportação serve para consulta. A revisão do legado é uma função separada, disponível uma vez à conta proprietária no navegador de origem.
 - Sem microfone ou transcrição, a alternativa é escrever. Se o áudio falhar, é possível tentar outra vez ou ler. Se o professor estiver indisponível ou atingir o limite de envios, Meu plano continua disponível com os áudios, a escrita e o ensaio local.
@@ -56,43 +69,31 @@ node --input-type=module -e 'import { criarPreview } from "./scripts/preview.mjs
 
 O último comando serve o pacote já gerado com as contas locais de teste e os serviços desligados. `node scripts/preview.mjs` recompila o pacote habitual, que exclui as páginas de piloto.
 
-Na variante de teste, `/verificar.html` mostra o aviso e oferece um envio sintético por modalidade. `/ensaio.html` usa a interface do aplicativo com amostras sintéticas, silêncio e recusa simulada. A rota exige uma sessão, bloqueia o microfone físico e guarda preferências e progresso em memória da página. Se os serviços estiverem ativos em uma hospedagem privada, os envios confirmados passam pelo Worker e consomem cota. Use o pacote de piloto apenas em ambiente isolado de teste.
+Abra primeiro `/__preview/conta/dona` para entrar. Na variante de teste, `/verificar.html` mostra o aviso e oferece um envio sintético por modalidade. `/ensaio.html` usa a interface do aplicativo com amostras sintéticas, silêncio e recusa simulada. A rota exige uma sessão, bloqueia o microfone físico e guarda preferências e progresso em memória da página. Se os serviços estiverem ativos em uma hospedagem privada, os envios confirmados passam pelo Worker e consomem cota. Use o pacote de piloto apenas em ambiente isolado de teste.
 
-## Reverter uma versão
+## Voltar à versão anterior
 
-1. Separe os artefatos da versão candidata e da versão anterior. Use uma base isolada com as migrações aplicadas e duas contas sintéticas. Mantenha a IA desativada durante toda a prova.
-2. Na candidata, pause uma conversa após ensaiar e encerre outra como prática sem confirmar a fala. Guarde uma frase e baixe a exportação. Confira o campo `ensaiou` na pendência e no progresso. Grave um conjunto distinto na outra conta.
-3. Sirva a versão anterior sobre a mesma base de teste. Confira a leitura e a retomada, mude uma preferência e exclua os dados dessa conta. A versão anterior precisa aceitar o campo opcional `ensaiou` tanto nas pendências quanto no progresso. Se a leitura funcionar mas um salvamento retornar 400, interrompa a reversão e escolha uma versão compatível.
-4. Volte ao artefato candidato usando a mesma base. Confirme que a conta excluída permanece vazia, o legado não volta a ser proposto e os dados da outra conta continuam disponíveis. Registre quais artefatos e migrações foram usados.
+Os dados gravados precisam ser aceitos pela versão que volta. As pausas e o progresso têm dois campos opcionais, `versao` e `ensaiou`. Uma versão que não os conhece lê a conta e responde 400 ao salvar. As migrações são `0000_contas` e `0001_reservas_ia`. A dica de fala não é gravada.
 
-Em uma reversão real, preserve a base vigente e os registros de exclusão e de reserva. Uma cópia antiga da base pode reintroduzir dados já apagados ou esquecer reservas de IA. Se for preciso restaurar um backup anterior, mantenha os serviços desligados enquanto a operação reconcilia essas mudanças. A prova automatizada confere a exclusão ao reiniciar o mesmo Worker em SQLite. Para verificar a troca entre versões e a recuperação de D1, execute o roteiro acima em uma instalação privada isolada.
+A prévia local perde os dados ao encerrar. Faça este ensaio em uma instalação privada isolada, com base própria, duas contas sintéticas e os serviços desligados.
 
-## Verificação da candidata
+1. Separe os pacotes da versão candidata e da anterior e publique a candidata.
+2. Pause uma conversa depois de concluir um ensaio e encerre outra sem confirmar a fala. Guarde uma frase e baixe a exportação. Confira `ensaiou` na pausa e no progresso. Grave outros dados na segunda conta.
+3. Publique a versão anterior sobre a mesma base. Retome a pausa, mude uma preferência e apague os dados dessa conta. Se um salvamento retornar 400, interrompa e escolha uma versão compatível.
+4. Publique de novo a candidata. A conta apagada continua vazia, os registros antigos não voltam a ser oferecidos e os dados da segunda conta permanecem.
+
+Em uma volta real, preserve a base vigente. Uma cópia antiga pode trazer de volta dados já apagados ou esquecer reservas de IA. Se for preciso restaurar um backup, mantenha os serviços desligados até reconciliar as exclusões e as reservas.
+
+## Verificar
 
 ```sh
-node --test test/aceite-artefato.test.mjs
 node --test test/*.test.mjs
 bash scripts/build.sh
 node scripts/validate-artifact.mjs
 ```
 
-A suíte usa dados sintéticos e respostas simuladas para os provedores. Os testes de aceitação usam o Worker gerado pelo build, as migrações incluídas e os módulos JavaScript servidos por ele. A tabela registra a prova local automatizada. Na instalação candidata, registre a versão e os resultados do navegador, do aparelho e dos serviços que forem testados.
+A suíte usa dados sintéticos e respostas simuladas para os provedores. Para rodar só a prova do pacote, use `node --test test/aceite-*.test.mjs`. Ela gera os pacotes habitual e de piloto em pastas temporárias e usa o Worker, as migrações e as telas que eles entregam.
 
-| Critério | Resultado da prova local | Verificar na instalação candidata |
-| --- | --- | --- |
-| Conteúdo e tarefa | O avaliador aceitou os 72 exemplos em inglês nas etapas correspondentes. As traduções em português não avançaram. No aeroporto, a prova cobre paráfrases, omissão, contradição, pedido de repetição e cópia. Na revisão do ônibus, a confirmação exige o destino junto ao número da linha. | Revisão bilíngue por habilidade e observação do uso independente. |
-| Escuta, caderno e progresso | O Worker serviu os 144 MP3 das cenas (três falas e três exemplos por situação) e os 27 legados com os mesmos bytes dos arquivos do projeto. A prova também conferiu a leitura de um trecho e a rejeição de um intervalo fora de um MP3. Verificou a gravação de uma frase, a retomada após falha e as datas de revisão após retornar. | Ouvir as gravações nos dois ritmos, conferir se correspondem ao texto e testar o uso do caderno no aparelho. |
-| Voz, prática livre e custo | Passou com simulação. WAV sintético, transcrição útil e vazia, contexto de seis respostas, falha de faturamento, novo bloco, aviso vigente, duplicata e teto entre contas. | Captura física, ruído, qualidade da transcrição real, voz audível e uso continuado. |
-| Acesso, continuidade e reversão | Passou no Worker e SQLite. Sessão ausente, troca de conta, exportação, exclusão persistente após reinício e bloqueio de nova importação do legado. | Acesso da conta convidada sem permissão de edição, retorno em outro aparelho e reversão entre versões com D1. |
-| Empacotamento e acessibilidade | Passou para as referências de estilos, fontes, imagens e scripts. O pacote habitual exclui páginas de QA e arquivos de configuração privada. | Inspeção visual e comportamento com teclado, foco, leitor de tela, contraste e texto ampliado. |
-
-### Roteiro no aparelho
-
-- No Android com Chrome, entre com uma conta de teste autorizada. Confira que ela só tem acesso de uso. A prévia móvel em computador serve para conferir o layout. Registre separadamente o resultado no aparelho físico.
-- Sem indicar onde tocar, observe se a pessoa escolhe uma conversa, ajusta **Aa**, ouve, pede ajuda e resolve ou pausa a tarefa. Bloqueie o microfone em uma tentativa e confira a opção de escrever. Na tentativa com voz, observe se distingue ensaiar, autorizar a transcrição e confirmar o texto.
-- Use uma gravação sintética com ruído e números. Confirme a leitura do aviso, a transcrição, a resposta audível da prática livre e a continuação após a sexta resposta. Confira a alternativa guiada quando o professor estiver indisponível.
-- Abra **Ver exemplo de resposta** em cada etapa de uma situação e confira se a frase acompanha a mudança da tarefa. Teste **Ouvir exemplo** e **Ouvir exemplo devagar**.
-- Confirme que é possível guardar, ouvir, usar e retirar uma frase. Anote se a pessoa encontra o aviso de falha e consegue salvar novamente. Volte em outro dia e confira a retomada e a sugestão de uma situação diferente. Alterne as contas de teste no mesmo navegador e confira o isolamento.
-- Confira largura de 320 e 390 px, rotação, teclado aberto e letra grande. Em tela maior, teste teclado, ampliação a 200% e leitor de tela com os idiomas das falas. Registre se as ações continuam legíveis e alcançáveis, se o foco acompanha a navegação e se há sobreposição com o áudio.
+[Validação](docs/VALIDACAO.md) lista cada requisito com a prova, o resultado e o alcance. [Conferir no aparelho](docs/APARELHO.md) traz o roteiro para um celular Android com Chrome, que a prova automatizada não substitui.
 
 Arte, imagens e fontes locais estão descritas nas [referências de arte](arte.md).

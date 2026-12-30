@@ -99,6 +99,7 @@ test('aceite dos serviços de voz e texto no pacote', { timeout: 120_000 }, asyn
       assert.equal((await base.requisitar('/api/' + rota)).status, 401);
       await lerErro(await enviar(rota, { papel: '', dono: 'dona' }), 401);
       await lerErro(await enviar(rota, { papel: 'aluna', dono: 'dona' }), 403);
+      await lerErro(await enviar(rota, { headers: { origin: 'https://outro.example' } }), 403);
       for (const outro of Object.keys(avisos).filter(nome => nome !== rota)) {
         await lerErro(await enviar(rota, { headers: { 'X-Charles-Aviso': avisos[outro].versaoAviso } }), 403);
       }
@@ -144,6 +145,7 @@ test('aceite dos serviços de voz e texto no pacote', { timeout: 120_000 }, asyn
       .map(async rota => [rota, (await ler(rota)).ativo])));
     assert.deepEqual(await ativos(), { pratica: true, transcricao: true, pronuncia: true });
     const { env } = base, completa = { ...env };
+    const alternativas = { pratica: /conversas guiadas/i, transcricao: /escrever/, pronuncia: /transcrever a gravação ou escrever/ };
     for (const [variavel, restantes] of [
       ['CHARLES_PRONUNCIA', { pratica: true, transcricao: true, pronuncia: false }],
       ['CHARLES_TRANSCRICAO', { pratica: true, transcricao: false, pronuncia: false }],
@@ -154,7 +156,9 @@ test('aceite dos serviços de voz e texto no pacote', { timeout: 120_000 }, asyn
     ]) {
       delete env[variavel];
       assert.deepEqual(await ativos(), restantes, variavel);
-      for (const [rota, ativo] of Object.entries(restantes)) if (!ativo) await lerErro(await enviar(rota), 503);
+      for (const [rota, ativo] of Object.entries(restantes)) {
+        if (!ativo) assert.match(await lerErro(await enviar(rota), 503), alternativas[rota], 'A recusa indica outra saída');
+      }
       Object.assign(env, completa);
     }
     assert.deepEqual(chamadas, []);
