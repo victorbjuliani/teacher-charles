@@ -29,6 +29,9 @@
 }
 .charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) .perfil-topo { flex-direction: column; align-items: center; }
 .charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) p { max-inline-size: 38ch; }
+.charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) .perfil-bloco { padding-inline-start: 0; }
+.charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) > .simples { margin-inline-start: 0; }
+.charles-app .perfil-vazio { margin-bottom: 1.5rem; }
 .charles-app .perfil-vazio .principal { padding-inline: min(1.5rem, 4vw); }
 
 .charles-app .perfil-lista {
