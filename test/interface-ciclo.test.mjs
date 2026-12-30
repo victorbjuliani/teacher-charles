@@ -119,7 +119,9 @@ function fixture(t, escondida = false, comGuiada = false) {
   let atual;
   const raiz = comGuiada ? documento.createElement('main') : Object.defineProperty({
     contains: no => Boolean(no && atual && [atual.titulo, atual.campo].includes(no)),
-    querySelector: seletor => (seletor === 'h1' ? atual?.titulo : atual?.status) ?? null,
+    // A tela pode ter outro role="status" antes do recado do gravador, como o de acerto da escuta.
+    querySelector: seletor => (seletor === 'h1' ? atual?.titulo :
+      seletor === '[role="status"]' ? atual?.outroStatus ?? atual?.status : atual?.status) ?? null,
     replaceChildren() { atual = undefined; }
   }, 'ownerDocument', { value: documento });
   function tela(nome) {
@@ -562,6 +564,14 @@ test('o foco que estava fora da tela, ou em lugar nenhum, continua como estava',
   assert.equal(tela.titulo.tabIndex, undefined);
 });
 
+test('sem elemento ativo ao sair, a volta continua e devolve a rolagem', async t => {
+  const { f, janela } = await noMeioDaTela(t);
+  f.documento.activeElement = null;
+  f.ciclo.visibilidade(true);
+  await assert.doesNotReject(f.ciclo.visibilidade(false));
+  assert.equal(janela.scrollY, 640);
+});
+
 for (const [caso, mudar] of Object.entries({
   'outra conta': f => f.trocar(aluna),
   'sessão encerrada': f => f.trocar(undefined),
@@ -594,7 +604,9 @@ test('o recado escrito com a tela escondida é escrito uma vez à vista e trazid
   assert.equal(await f.ciclo.visibilidade(false), true);
   assert.deepEqual(escritas, [['', false]], 'A região precisa reaparecer vazia');
   assert.equal(janela.scrollY, 640);
-  t.mock.timers.tick(1000);
+  t.mock.timers.tick(149);
+  assert.equal(escritas.length, 1, 'O leitor de tela precisa de tempo para ver a região vazia');
+  t.mock.timers.tick(1);
   assert.deepEqual(escritas, [['', false], [descartada, true]]);
   assert.deepEqual(rolagens, [[descartada, { block: 'nearest' }]]);
   assert.equal(f.documento.activeElement, tela.campo);
@@ -605,6 +617,22 @@ test('o recado escrito com a tela escondida é escrito uma vez à vista e trazid
   t.mock.timers.tick(1000);
   assert.equal(escritas.length, 2);
   assert.equal(rolagens.length, 1);
+});
+
+test('com outro status antes na tela, só o recado do gravador é escrito de novo', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { f, escritas, rolagens, gravador, tela } = await noMeioDaTela(t);
+  tela.outroStatus = {
+    get textContent() { return 'Você acertou a frase.'; },
+    set textContent(novo) { assert.fail(`O status da escuta não pode mudar: ${novo}`); },
+    scrollIntoView() { assert.fail('O status da escuta não pode rolar a tela'); }
+  };
+  f.ciclo.visibilidade(true);
+  gravador(descartada);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(escritas, [['', false], [descartada, true]]);
+  assert.deepEqual(rolagens, [[descartada, { block: 'nearest' }]]);
 });
 
 test('um recado que saiu com a tela escondida não rola a tela', async t => {

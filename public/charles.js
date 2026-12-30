@@ -116,7 +116,7 @@ new MutationObserver(() => {
 }).observe(raiz, { childList: true, subtree: true });
 retry.onclick = async () => {
   await ciclo.repetir();
-  if (document.activeElement === document.body) (retry.hidden ? raiz.querySelector('h1') : retry)?.focus();
+  if (document.activeElement === document.body) (retry.hidden ? raiz.querySelector('h1') : retry)?.focus({ preventScroll: true });
 };
 reabrir.onclick = () => location.reload();
 const visibilidade = () => ciclo.visibilidade(document.hidden);
