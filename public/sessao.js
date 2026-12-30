@@ -307,21 +307,25 @@ export function montarConta(container, sessao, avisar) {
     const revisar = botao(acoesLegado, 'Revisar registros', 'apoio', async () => {
       if (!vigente() || !sessao.podeReverLegado) return;
       const revisarTinhaFoco = document.activeElement === revisar;
+      // O navegador pode devolver o foco ao body ao desabilitar o botão.
+      const seguiuNaRevisao = foco => foco === revisar || (revisarTinhaFoco && foco === document.body);
+      const devolverAoRevisar = () => { if (seguiuNaRevisao(document.activeElement)) revisar.focus(); };
       revisar.disabled = true;
       const conferida = await sessao.conferir();
       revisar.disabled = false;
+      if (!conferida && vigente()) devolverAoRevisar();
       if (!conferida || !vigente() || !sessao.podeReverLegado) return;
       let registros;
       try {
         const revisoes = typeof desafios === 'undefined' ? [] : desafios;
         registros = lerLegado(localStorage, typeof falas === 'undefined' ? [] : falas, sessao.dados, revisoes);
       } catch {
+        devolverAoRevisar();
         avisar('Este navegador não permitiu ler os registros anteriores.');
         return;
       }
       const focoAtual = document.activeElement;
-      // O navegador pode devolver o foco ao body ao desabilitar o botão.
-      const focarResultado = focoAtual === revisar || (revisarTinhaFoco && focoAtual === document.body);
+      const focarResultado = seguiuNaRevisao(focoAtual);
       revisar.remove();
       if (!registros.length) {
         const vazio = elemento(lista, 'p', 'Nenhum registro disponível para importar neste navegador.');
