@@ -125,7 +125,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | #74 Simplicidade e acabamento | `pratica`, `voz`, Telas, Chrome | PASS | Toque e tamanhos emulados. A comparação com os desenhos originais é visual e foi feita à parte |
 | #74 Medir a primeira visita e a recarga | Medição no Chrome | PASS | Valores abaixo. Não há limite definido, e a maior pintura ficou cerca de 0,3 s mais lenta a frio |
 | #75 Foco em “Revisar registros” depois de falha | `sessao`, Chrome | PASS | O anúncio no TalkBack está no roteiro do aparelho |
-| #77 Memória dos testes com tela simulada | Comparação forçada a falhar em Telas e nos testes de tela da suíte, com 1 GB | PASS | Falharam pela asserção em menos de 1 s |
+| #77 Memória dos testes com tela simulada | Comparação forçada a falhar em Telas e em nove arquivos de tela da suíte, com 1 GB | PASS | Falharam pela asserção em menos de 1 s |
 | #81 Voltar uma etapa por vez | `pratica`, `interface-ciclo`, Telas, Chrome | PASS | Voltar do navegador. O gesto do Android é NOT_RUN |
 | #85 Orientar para a fala quem resolveu por escrito ou editando | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | No resultado e no progresso |
 
