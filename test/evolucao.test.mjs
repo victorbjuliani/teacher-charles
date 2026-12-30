@@ -637,6 +637,9 @@ test('pista, exemplo, cópia ou combinado em aberto mantêm a orientação de se
   }
   const falada = salvar({}, base, 1, { escuta: 'pendente' });
   assert.equal(resumo(falada, 4).orientacao, orientacaoDeSempre);
+  // A conta aceita um registro sem o modo da resposta.
+  const { progresso: [{ modo: _, ...semModo }] } = salvar({}, base, 1, { modo: 'escrita', escuta: 'pendente' });
+  assert.equal(resumo({ progresso: [semModo] }, 1).orientacao, orientacaoDeSempre);
 });
 
 test('o convite para falar não muda a próxima conversa, as datas nem a autonomia', () => {
