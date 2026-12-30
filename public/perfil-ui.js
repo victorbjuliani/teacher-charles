@@ -1,5 +1,6 @@
 import { avisoClareza, reservarRotuloDaEscuta } from './retorno-oral.js';
 import { exemploDaEtapa } from './exemplos.js';
+import { ilustrar } from './mesa-ui.js';
 
 function elemento(pai, tipo, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tipo);
@@ -14,12 +15,6 @@ function botao(pai, texto, classe, agir) {
   no.type = 'button';
   no.addEventListener('click', agir);
   return no;
-}
-
-const objetos = { 'Dia a dia': 1, 'Viagens': 2, 'Outras conversas': 0, caderno: 3 };
-
-function ilustrar(pai, nome) {
-  elemento(pai, 'span', '', 'object object-' + objetos[nome]).setAttribute('aria-hidden', 'true');
 }
 
 function pagina(ctx, nome) {
@@ -251,6 +246,10 @@ const modos = {
   semConfirmacao: 'A conversa ficou sem confirmação.'
 };
 
+// O verde marca o que a pessoa conseguiu. O resto usa a tinta comum.
+const conquistas = new Set(['primeira', 'repetida', 'texto', 'fala', 'editada', 'escrita', 'ensaio']);
+const destaque = chave => conquistas.has(chave) ? 'perfil-resultado' : '';
+
 const relativo = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
 const diaLocal = data => Date.UTC(data.getFullYear(), data.getMonth(), data.getDate()) / 86_400_000;
 
@@ -277,12 +276,12 @@ function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
   conteudo.replaceChildren();
   const escuta = elemento(conteudo, 'section', '', 'perfil-evidencia');
   elemento(escuta, 'h3', 'Escuta');
-  elemento(escuta, 'p', escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.', 'perfil-resultado');
+  elemento(escuta, 'p', escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.', destaque(ultima?.escuta));
   elemento(escuta, 'p', revisao(resumo.escuta, hoje));
   const conversa = elemento(conteudo, 'section', '', 'perfil-evidencia');
   elemento(conversa, 'h3', 'Conversa');
   const modo = ultima?.modo === 'ensaio' && ultima.ensaiou === false ? 'semConfirmacao' : ultima?.modo;
-  elemento(conversa, 'p', modos[modo] ?? 'Conversa ainda sem registro.', 'perfil-resultado');
+  elemento(conversa, 'p', modos[modo] ?? 'Conversa ainda sem registro.', destaque(modo));
   if (ultima?.modo && ultima.modo !== 'ensaio' && ultima.resolveu) {
     elemento(conversa, 'p', 'Resolveu a situação em inglês.', 'perfil-resultado');
   }

@@ -1,4 +1,4 @@
-import { inserirIcone, montarMesa } from './mesa-ui.js';
+import { ilustrar, inserirIcone, montarMesa } from './mesa-ui.js';
 
 function elemento(pai, tag, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tag);
@@ -26,15 +26,6 @@ function pagina(ctx, classe = '') {
   const tela = ctx.raiz.ownerDocument.createElement('section');
   tela.className = 'plano-pagina ' + classe;
   return tela;
-}
-
-const objetos = { 'Dia a dia': 1, 'Viagens': 2, 'Outras conversas': 0 };
-
-function ilustrar(pai, grupo) {
-  const objeto = pai.ownerDocument.createElement('span');
-  objeto.className = 'object object-' + objetos[grupo];
-  objeto.setAttribute('aria-hidden', 'true');
-  pai.prepend(objeto);
 }
 
 function tituloIlustrado(pai, tag, texto, grupo) {

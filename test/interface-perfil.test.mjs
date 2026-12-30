@@ -40,6 +40,12 @@ class No extends EventTarget {
     }
   }
 
+  prepend(no) {
+    no.remove();
+    no.pai = this;
+    this.children.unshift(no);
+  }
+
   replaceChildren(...nos) {
     for (const no of [...this.children]) no.remove();
     this.append(...nos);
@@ -826,7 +832,7 @@ const regrasDoCaderno = [
   ['', '.perfil-pagina', '--objeto: 4rem', 'width: min(100%, 52rem)', 'overflow-wrap: anywhere',
     'padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem'],
   ['', '.perfil-pagina :is(h1, h2:not(.perfil-ingles), button)', 'overflow-wrap: normal'],
-  ['', '.perfil-pagina h1', 'font-size: min(17.5vw, clamp(1.75em, 1.5em + 1vw, 2.35em))'],
+  ['', '.perfil-pagina h1', 'font-size: clamp(1.75em, 1.5em + 1vw, 2.35em)'],
   ['', '.perfil-pagina button', 'padding-inline: min(.75em, 4vw)'],
   ['', '.perfil-pagina .object', 'width: var(--objeto)'],
   ['', '.perfil-pagina [hidden],\n.perfil-estado:empty', 'display: none'],
@@ -935,6 +941,33 @@ test('o resultado de cada parte fica em destaque e a revisão segue como texto',
     'Entendeu de primeira.', 'Confirmou a transcrição.', 'Resolveu a situação em inglês.',
     'Resolveu em inglês e sem ajuda em situações diferentes.'
   ]);
+});
+
+test('o verde marca só o que a pessoa conseguiu e o resto usa a tinta comum', () => {
+  const resumo = (_, __, id) => ({ total: Number(id === 'combinar'), escuta: null, interacao: null, autonomia: false, orientacao: '' });
+  function resultado(parte, dados) {
+    const pagina = ambiente({ progresso: [{ id: cafe.id, quando: Date.now(), ...dados }] }, { resumir: resumo });
+    pagina.montar(progresso);
+    const no = pagina.encontrar('h3', parte).pai.children[1];
+    return [no.textContent, no.className];
+  }
+  for (const [escuta, texto, classe] of [
+    ['primeira', 'Entendeu de primeira.', 'perfil-resultado'],
+    ['repetida', 'Entendeu depois de ouvir de novo.', 'perfil-resultado'],
+    ['texto', 'Entendeu com ajuda do texto.', 'perfil-resultado'],
+    ['praticar', 'A escuta ficou sem acerto confirmado.', ''],
+    ['falha', 'O áudio falhou nesta tentativa.', ''],
+    ['pendente', 'Escuta ainda sem registro nesta tentativa.', ''],
+    [undefined, 'Escuta ainda sem registro.', '']
+  ]) assert.deepEqual(resultado('Escuta', { escuta }), [texto, classe]);
+  for (const [dados, texto, classe] of [
+    [{ modo: 'fala' }, 'Confirmou a transcrição.', 'perfil-resultado'],
+    [{ modo: 'editada' }, 'Editou a transcrição.', 'perfil-resultado'],
+    [{ modo: 'escrita' }, 'Respondeu por escrito.', 'perfil-resultado'],
+    [{ modo: 'ensaio' }, 'Você praticou em voz alta.', 'perfil-resultado'],
+    [{ modo: 'ensaio', ensaiou: false }, 'A conversa ficou sem confirmação.', ''],
+    [{}, 'Conversa ainda sem registro.', '']
+  ]) assert.deepEqual(resultado('Conversa', dados), [texto, classe]);
 });
 
 test('as ações da frase ficam em texto e só os dois ritmos em menta', () => {

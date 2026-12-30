@@ -231,7 +231,9 @@ export function montarConta(container, sessao, avisar) {
   const tela = elemento(container, 'section', '', 'perfil-pagina conta-pagina');
   const topo = elemento(tela, 'header', '', 'perfil-topo');
   elemento(topo, 'span', '', 'object object-3').setAttribute('aria-hidden', 'true');
-  const titulo = elemento(topo, 'h1', 'Conta e privacidade');
+  const titulo = elemento(topo, 'h1', 'Conta e priva\u00adcidade');
+  // O hífen opcional só parte o título na tela. O nome lido fica inteiro.
+  titulo.setAttribute('aria-label', 'Conta e privacidade');
   const geracao = sessao.geracao;
   const vigente = () => tela.isConnected && sessao.geracao === geracao;
   titulo.tabIndex = -1;

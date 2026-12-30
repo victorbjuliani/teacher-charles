@@ -10,7 +10,7 @@ Fraunces dá forma aos títulos curtos. Nunito fica com a leitura e as ações. 
 
 No catálogo, a área aberta pelo objeto do plano recebe o foco e um fundo menta. O contorno ferrugem fica para quem chega pelo teclado. A tela de cada habilidade repete o objeto da área ao lado do título.
 
-O caderno do Charles abre Progresso, Frases, Conta e Ajuda, ao lado do título. Uma linha fina separa os itens. Em Progresso, cada habilidade praticada mostra o objeto da área, o resultado em verde e o botão menta para revisar. Sem registros, o caderno ocupa o centro e a ação principal leva às conversas. Mantenha no máximo um botão verde por estado da tela.
+O caderno do Charles abre Progresso, Frases, Conta e Ajuda, ao lado do título. Uma linha fina separa os itens. Em Progresso, cada habilidade praticada mostra o objeto da área, o botão menta para revisar e, em verde, só o que a pessoa conseguiu. Sem registros, o caderno ocupa o centro e a ação principal leva às conversas. Mantenha no máximo um botão verde por estado da tela.
 
 No cabeçalho, a ordem do foco acompanha a leitura. No celular vêm Aa, Menu e abas. No computador as abas ficam à esquerda e recebem o foco primeiro, com `reading-flow`. Navegadores sem esse recurso seguem a ordem do documento.
 
