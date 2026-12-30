@@ -29,7 +29,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 1. Em “Mudança de planos”, toque em **Ouvir**, depois em **Gravar minha resposta** e negue o acesso. A tela oferece **Ver instruções** e **Prefiro escrever**.
 2. Libere o microfone. No Chrome, toque nos três pontos ao lado do endereço e depois em **Configurações**, **Configurações do site** e **Microfone**. Toque no endereço do aplicativo na lista de bloqueados e escolha **Permitir**. Se o próprio Chrome estiver sem acesso ao microfone, libere nas configurações do Android, nas permissões do app Chrome. Volte ao aplicativo e grave de novo. O indicador de microfone do Android acende ao gravar e apaga em **Parar gravação**.
 3. Toque em **Ouvir minha gravação**. O som sai audível.
-4. Toque em **Gravar de novo** e troque de aplicativo. Ao voltar, a gravação foi descartada, o microfone está desligado e a tela diz “A gravação foi descartada ao ocultar a página.”. Há uma falha conhecida ([#89](https://github.com/victorbjuliani/teacher-charles/issues/89)): na conversa guiada o recado não aparece. Se ele faltar, marque FAIL e confira mesmo assim o microfone.
+4. Toque em **Gravar de novo** e troque de aplicativo. Ao voltar, a gravação foi descartada, o microfone está desligado e a tela diz “A gravação foi descartada ao ocultar a página.”. Há uma falha conhecida ([#89](https://github.com/victorbjuliani/teacher-charles/issues/89)): na conversa guiada o recado não aparece e, em outras gravações, pode ficar abaixo da tela, porque o aplicativo reaparece no topo. Se você não o vir sem rolar, marque FAIL e confira mesmo assim o microfone.
 5. Se a transcrição estiver ligada, grave uma frase com um número, toque em **Ver como transcrever**, leia o aviso e envie. Confira o texto. Repita com uma televisão ou rua ao fundo.
 
 ## 4. Voltar por gesto
@@ -43,7 +43,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 ## 5. Teclado virtual e celular deitado
 
 1. Na prática livre, com o teclado aberto, veja se **Conferir antes de enviar** fica à vista ou aparece com uma rolagem curta.
-2. Deite o celular no plano, na escuta e na gravação. Os óculos do Charles continuam visíveis no plano e na escuta, e a primeira ação fica ao alcance nas três telas. Há uma falha conhecida ([#89](https://github.com/victorbjuliani/teacher-charles/issues/89)): na gravação, **Parar gravação** pode ficar um pouco abaixo da tela e pedir uma rolagem curta. Nesse caso, marque FAIL.
+2. Deite o celular no plano, na escuta e na gravação. Os óculos do Charles continuam visíveis no plano e na escuta, e a primeira ação fica ao alcance nas três telas. Há uma falha conhecida ([#89](https://github.com/victorbjuliani/teacher-charles/issues/89)): na gravação, **Parar gravação** fica abaixo da tela com o celular deitado e pede rolagem. Nesse caso, marque FAIL.
 3. Nas configurações do Android, aumente a fonte e o tamanho de exibição ao máximo. Repita o plano, a escuta e a conferência. Nenhum botão some nem fica coberto.
 
 ## 6. TalkBack
