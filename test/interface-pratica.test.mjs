@@ -80,7 +80,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   const ctx = {
     raiz, signal: vida.signal, conta: 'conta-sintetica', dados, confirmados, habilidades: [habilidade],
     cenas: [{ id: 'reserva', habilidade: habilidade.id }],
-    aoSair() {}, ir() {}, pararAudio() { paradas++; }, avisar, falar,
+    aoSair() {}, aoVoltar() {}, ir() {}, pararAudio() { paradas++; }, avisar, falar,
     montarVoz(container, opcoes) {
       montagens++;
       const painel = doc.createElement('section');

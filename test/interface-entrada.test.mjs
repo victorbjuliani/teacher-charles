@@ -43,11 +43,12 @@ const botoes = botoesDaNavegacao(navegacaoHtml ?? '');
 const nomesDoMenu = botoesDaNavegacao(menuHtml ?? '').map(([texto]) => texto);
 
 function fixture(montarCiclo) {
-  const registros = { ir: [], retorno: [], navegacao: [], letra: [] };
+  const registros = { ir: [], retorno: [], navegacao: [], letra: [], voltar: 0, quadros: [], rolagem: [] };
   const names = ['app', 'navegacao', 'menu', 'letter', 'estado', 'erro-sessao', 'aviso-sessao', 'repetir', 'reabrir', 'conexao'];
-  let opcoes, seletor, titulo, observar, grande = false, permitir = true, iniciou = false, repetiu = false, recarregou = false;
+  let opcoes, seletor, titulo, observar, grande = false, permitir = true, etapas = 0, iniciou = false, repetiu = false, recarregou = false;
   const documento = new EventTarget();
   const janela = new EventTarget();
+  janela.scrollTo = (...destino) => registros.rolagem.push(destino);
   documento.body = new EventTarget();
   function no(pagina) {
     return Object.assign(new EventTarget(), {
@@ -55,7 +56,8 @@ function fixture(montarCiclo) {
       atributos: new Map(),
       setAttribute(nome, valor) { this.atributos.set(nome, valor); },
       removeAttribute(nome) { this.atributos.delete(nome); },
-      focus() { documento.activeElement = this; }
+      focus() { documento.activeElement = this; },
+      scrollIntoView(opcoes) { registros.rolagem.push([this, opcoes.block]); }
     });
   }
   const elementos = Object.fromEntries(names.map(nome => [nome, no()]));
@@ -77,6 +79,7 @@ function fixture(montarCiclo) {
   const globals = {
     document: documento, window: janela, navigator: { onLine: true }, Event, crypto,
     MutationObserver: class { constructor(fn) { observar = fn; } observe() {} },
+    requestAnimationFrame: fn => registros.quadros.push(fn),
     history: {
       replaceState: estado => registros.navegacao.push(estado),
       pushState: estado => registros.navegacao.push(estado),
@@ -92,6 +95,10 @@ function fixture(montarCiclo) {
           if (!permitir) return false;
           if (gravar) injecao.aoNavegar({ nome, argumento });
           return true;
+        },
+        voltar() {
+          registros.voltar++;
+          return etapas > 0 && Boolean(etapas--);
         },
         iniciar() { iniciou = true; },
         repetir() { repetiu = true; },
@@ -132,6 +139,8 @@ function fixture(montarCiclo) {
       return seletor;
     },
     permitir(valor) { permitir = valor; },
+    abrirEtapas(quantas) { etapas = quantas; },
+    get etapas() { return etapas; },
     montarTitulo(novo) { titulo = novo; observar(); },
     tituloFocalizavel: () => no(),
     evento(nome, detalhe = {}) {
@@ -289,6 +298,140 @@ test('Voltar passa pela guarda e restaura a posição quando a pessoa cancela', 
   assert.equal(f.registros.ir.at(-1).nome, 'livre');
 });
 
+// Pilha de entradas como a do navegador. O `history.go` só chega depois que o evento atual termina.
+function navegador(f) {
+  const entradas = [f.registros.navegacao[0]], pendentes = [];
+  let atual = 0;
+  Object.assign(f.globals.history, {
+    pushState(estado) { entradas.splice(++atual, Infinity, estado); },
+    replaceState(estado) { entradas[atual] = estado; },
+    go(distancia) { pendentes.push(distancia); }
+  });
+  function andar(distancia) {
+    if (!entradas[atual + distancia]) return;
+    atual += distancia;
+    f.evento('popstate', { state: entradas[atual] });
+  }
+  return {
+    entradas, andar,
+    get atual() { return atual; },
+    assentar() {
+      let voltas = 0;
+      while (pendentes.length) {
+        assert.ok(++voltas < 10, 'A devolução da posição não termina');
+        andar(pendentes.shift());
+      }
+    }
+  };
+}
+
+function naPratica(quantas) {
+  const f = fixture();
+  const janela = navegador(f);
+  for (const nome of ['frases', 'livre']) f.opcoes.aoNavegar({ nome });
+  f.abrirEtapas(quantas);
+  return { f, janela, abertas: () => f.registros.ir.map(({ nome }) => nome) };
+}
+
+test('voltar muda uma etapa, devolve a posição e só depois da última sai da página', () => {
+  const { f, janela, abertas } = naPratica(2);
+  for (const restantes of [1, 0]) {
+    janela.andar(-1);
+    janela.assentar();
+    assert.equal(f.etapas, restantes);
+    assert.equal(janela.atual, 2);
+  }
+  assert.deepEqual(abertas(), []);
+  assert.equal(janela.entradas.length, 3);
+  janela.andar(-1);
+  janela.assentar();
+  assert.deepEqual(abertas(), ['frases']);
+  assert.equal(janela.atual, 1);
+});
+
+test('um segundo voltar antes de a posição voltar não pula etapa nem página', () => {
+  const { f, janela, abertas } = naPratica(1);
+  janela.andar(-1);
+  janela.andar(-1);
+  janela.assentar();
+  assert.equal(f.registros.voltar, 1);
+  assert.deepEqual(abertas(), []);
+  assert.equal(janela.atual, 2);
+  janela.andar(-1);
+  janela.assentar();
+  assert.deepEqual(abertas(), ['frases']);
+  assert.equal(janela.atual, 1);
+});
+
+test('avançar depois de voltar uma etapa abre a página seguinte e nunca consulta as etapas', () => {
+  const { f, janela, abertas } = naPratica(0);
+  f.opcoes.aoNavegar({ nome: 'ajuda' });
+  janela.andar(-1);
+  assert.deepEqual(abertas(), ['livre']);
+  f.abrirEtapas(2);
+  janela.andar(-1);
+  janela.assentar();
+  assert.equal(f.etapas, 1);
+  const consultas = f.registros.voltar;
+  f.permitir(false);
+  janela.andar(1);
+  janela.assentar();
+  assert.equal(janela.atual, 2);
+  f.permitir(true);
+  janela.andar(1);
+  assert.deepEqual(abertas(), ['livre', 'ajuda', 'ajuda']);
+  assert.equal(janela.atual, 3);
+  assert.equal(f.registros.voltar, consultas);
+  assert.equal(f.etapas, 1);
+});
+
+test('a etapa aberta pelo voltar começa no alto e a saída recusada mantém a rolagem', () => {
+  const { f, janela } = naPratica(1);
+  const { quadros, rolagem } = f.registros;
+  const titulo = f.tituloFocalizavel();
+  titulo.focus();
+  janela.andar(-1);
+  assert.equal(quadros.length, 0);
+  janela.assentar();
+  assert.equal(quadros.length, 1);
+  assert.deepEqual(rolagem, []);
+  quadros.shift()();
+  assert.equal(rolagem.length, 2);
+  assert.deepEqual(rolagem[0], [0, 0]);
+  assert.equal(rolagem[1][0], titulo);
+  assert.equal(rolagem[1][1], 'nearest');
+  f.permitir(false);
+  janela.andar(-1);
+  janela.assentar();
+  assert.equal(janela.atual, 2);
+  assert.equal(quadros.length, 0);
+});
+
+test('depois de recarregar, a entrada antiga vira o início e a prática aberta dali volta por etapas', () => {
+  const f = fixture();
+  const janela = navegador(f);
+  const [estado] = janela.entradas;
+  const antiga = { marca: 'antes de recarregar', posicao: 0 };
+  janela.entradas.unshift(antiga);
+  f.evento('popstate', { state: antiga });
+  assert.deepEqual(janela.entradas[0], estado);
+  janela.entradas[0] = null;
+  f.evento('popstate', { state: null });
+  assert.deepEqual(janela.entradas[0], estado);
+  assert.deepEqual(f.registros.ir, []);
+
+  f.opcoes.aoNavegar({ nome: 'livre' });
+  f.abrirEtapas(1);
+  janela.andar(-1);
+  janela.assentar();
+  assert.equal(f.etapas, 0);
+  assert.equal(janela.atual, 1);
+  janela.entradas[0] = antiga;
+  janela.andar(-1);
+  assert.equal(janela.entradas[0], antiga, 'Com a prática na tela, a entrada antiga não vira a posição atual');
+  assert.deepEqual(f.registros.ir, []);
+});
+
 test('Aa usa o seletor de ajustes quando aberto e a preferência da conta nas demais telas', () => {
   const f = fixture();
   f.elementos.letter.onclick();
@@ -401,6 +544,7 @@ test('alertas globais ficam visíveis sem main e o menu fecha em navegação ace
   const navegou = f.registros.ir.length;
   f.evento('popstate', { state: inicio });
   assert.equal(f.registros.ir.length, navegou);
+  assert.equal(f.registros.voltar, 0);
   f.elementos.reabrir.onclick();
   assert.equal(f.recarregou, true);
 });
