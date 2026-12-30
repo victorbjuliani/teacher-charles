@@ -94,8 +94,6 @@
 }
 .charles-app .perfil-frase[hidden] ~ .perfil-estado { display: inline-block; }
 
-/* navegacao.css vem depois. O seletor composto mantém a Conta na mesma largura das outras telas. */
-.charles-app .perfil-pagina.conta-pagina { width: min(100%, 52rem); padding-block: 1.5rem 2rem; }
 .charles-app .conta-confirmacao { margin-top: .5rem; }
 .charles-app .conta-pagina:has(.conta-confirmacao:not([hidden])) .conta-registros .principal {
   background: var(--mint, #d5eee6);
@@ -119,4 +117,10 @@
   .charles-app .perfil-linha > .object { grid-area: 1 / 1 / span 3; }
   .charles-app .perfil-linha > :is(h2, p, .perfil-conteudo) { grid-column: 2; }
   .charles-app .perfil-linha > button { grid-area: 1 / 3 / span 3; margin: 0; }
+}
+/* Em janela baixa o caderno diminui, para o título e a primeira ação caberem. */
+@media (max-height: 30rem) {
+  .charles-app .perfil-pagina,
+  .charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) { --objeto: 4rem; padding-top: .75rem; }
+  .charles-app .perfil-topo { margin-bottom: 1rem; }
 }

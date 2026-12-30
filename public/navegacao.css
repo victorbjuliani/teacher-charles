@@ -73,16 +73,12 @@
   }
 }
 .charles-app #menu[open] > summary { background: var(--mint); }
-.charles-app :is(.avisos, .conta-pagina) {
-  width: min(100% - 2rem, 46rem); margin-inline: auto;
-}
 .charles-app .avisos {
+  width: min(100% - 2rem, 46rem); margin-inline: auto;
   position: sticky; top: 0; z-index: 2; background: var(--paper);
   max-height: 45svh; overflow: auto;
 }
-.charles-app .avisos p:not(:empty):not([hidden]),
-.charles-app .conta-pagina { padding-block: .6rem; }
-.charles-app .conta-pagina > .papel { margin-top: 1rem; }
+.charles-app .avisos p:not(:empty):not([hidden]) { padding-block: .6rem; text-wrap: balance; }
 .charles-app .conta-pagina :is(h2 + p, p + p, p + .acoes) { margin-block-start: .5rem; }
 .charles-app .conta-pagina:has(.conta-registros label) .conta-exportar {
   min-height: 44px;
@@ -107,19 +103,24 @@
   accent-color: var(--green);
 }
 .charles-app .conta-registros > .acoes { margin-block-start: .75rem; }
+/* A área dos avisos corta o que passa dela, e o botão precisa da sombra e do contorno inteiros. */
+.charles-app .avisos:has(> button:not([hidden])) { padding: 0 .5rem .65rem; }
+/* Sem a tela da conta, o aviso fica com o Charles. */
+.charles-app .avisos:has(> button:not([hidden])):has(+ #app[hidden]) { max-height: none; padding-top: 1.5rem; text-align: center; }
+.charles-app .avisos:has(> button:not([hidden])):has(+ #app[hidden])::before {
+  content: "";
+  display: block;
+  width: min(10rem, 40vw, 34svh);
+  aspect-ratio: 1;
+  margin: 0 auto .5rem;
+  border-radius: 50%;
+  background: #eedeca url(img/charles-celular.webp) 50% 25% / 224%;
+}
 .charles-app .avisos #conexao:not([hidden]) {
   padding-inline: .75rem;
   background: color-mix(in oklch, var(--paper), var(--rust) 10%);
 }
 .charles-app .pratica { padding-inline: min(4vw, 1.5rem); padding-block: 1rem; }
-.charles-app .pratica-orador { margin-top: .75rem; color: var(--rust); font-weight: 800; }
-.charles-app .pratica-orador + p { margin: .25rem 0 .65rem; }
-.charles-app .pratica-orador + p + .acoes { margin-block-end: .25rem; }
-.charles-app .pratica-orador + p + .acoes > button { padding-inline: .375rem; }
-.charles-app :is(.pratica-orador + p, .guiada-cena > .papel > p[lang="en"]) {
-  font: 650 1.4em/1.28 Fraunces, Georgia, serif;
-  max-inline-size: 48ch;
-}
 .charles-app .pratica-editor { margin-block: .75rem; }
 .charles-app .pratica textarea {
   max-block-size: 50svh;
@@ -136,20 +137,17 @@
   border-radius: .75rem;
 }
 .charles-app .pratica-editor > :is(label, details),
-.charles-app .pratica-editor .voz,
 .charles-app .pratica-envio,
 .charles-app .pratica-alternativas { margin-block-start: .65rem; }
 .charles-app .pratica-alternativas > p { flex-basis: 100%; }
 .charles-app :is(.pratica, .guiada) textarea { margin-bottom: .65rem; }
 .charles-app .guiada-turno .voz { margin-block: .65rem; }
-.charles-app .pratica-voz-secundaria .voz:not(.voz-ativa) .principal,
 .charles-app .guiada-turno:has(.guiada-escrita:not([hidden])) .voz:not(.voz-ativa) .principal,
 .charles-app .pratica:has(.pratica-aviso > p) .pratica-alternativas .principal {
   background: var(--mint);
   color: var(--ink);
   box-shadow: none;
 }
-.charles-app .pratica-editor:has(> .pratica-captura > .voz-ativa) > :is(label, .pratica-envio, details) { display: none; }
 .charles-app .pratica-aviso dl {
   display: grid;
   grid-template-columns: fit-content(42%) minmax(0, 1fr);
@@ -162,9 +160,6 @@
 @container charles (max-width: 34rem) {
   .charles-app .pratica-aviso dl { display: block; }
   .charles-app .pratica-aviso dd + dt { margin-block-start: .75rem; }
-}
-@media (max-width: 51rem) and (max-height: 30rem) {
-  .charles-app .guiada-cena > .cena { min-height: 6rem; }
 }
 @container mast (max-width: 23rem) {
   .charles-app .navegacao nav {
@@ -195,4 +190,22 @@
   }
   .charles-app .navegacao nav button { min-height: 3rem; padding-inline: .75rem; }
   .charles-app #letter .type-label { display: inline; }
+}
+/* Em janela baixa, a marca, as abas e os controles dividem uma linha. Quando falta largura, saem o nome e depois os ícones das abas. */
+@media (max-height: 30rem) {
+  @container mast (28rem <= width < 58rem) {
+    .charles-app .bar {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      padding-block: .375rem;
+      reading-flow: grid-rows;
+    }
+    .charles-app .navegacao nav { flex-wrap: nowrap; justify-content: flex-end; grid-area: 1 / 2; border: 0; padding: 0; }
+    .charles-app .navegacao nav button { flex: none; padding-inline: .375rem; }
+  }
+  @container mast (28rem <= width < 45rem) {
+    .charles-app .brand:has(+ .navegacao:not([hidden])) { inline-size: 1.85em; overflow: clip; text-wrap: nowrap; }
+  }
+  @container mast (28rem <= width < 32rem) {
+    .charles-app .navegacao nav .icone { display: none; }
+  }
 }

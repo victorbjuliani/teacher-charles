@@ -307,6 +307,9 @@ test('a prática livre liga a conferência, as alternativas e o campo aos seus e
   assert.ok(regra('.pratica-editor > label').includes('font-weight: 800'));
   assert.ok(regra('.pratica-editor > label > textarea').includes('margin-block-start: .25rem'));
   assert.ok(regra('.pratica-alternativas > p').includes('flex-basis: 100%'));
+  // Uma margem própria no gravador o deixaria mais baixo que “Escrever” na mesma linha.
+  assert.deepEqual(regra('.pratica-editor > :is(label, details),\n.pratica-envio,\n.pratica-alternativas'),
+    ['margin-block-start: .65rem']);
   assert.ok(regra('.pratica textarea').includes('max-block-size: 50svh'));
   const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
   assert.match(css, /\.guiada-turno:has\(\.guiada-escrita:not\(\[hidden\]\)\) \.voz:not\(\.voz-ativa\) \.principal,[^{]+\{[^}]*background:\s*var\(--mint\)[^}]*box-shadow:\s*none/);
@@ -355,6 +358,8 @@ test('nenhum pseudo-elemento fica dentro de uma pseudo-classe que o navegador de
 test('falar e escrever dividem a linha quando cabem e a gravação ocupa a etapa', () => {
   conferir([
     ['.pratica-meios > *', '', 'flex: 1 1 100%'],
+    // Com uma classe só, a altura perderia para os 44 px de interface.css.
+    ['.pratica .pratica-meios > *', '', 'min-block-size: 3.5rem'],
     ['.pratica-meios:has(.voz-ativa, .voz-escrever) > .apoio', '', 'display: none'],
     [`${parada} .pratica-meios > *`, '', 'flex: 0 1 auto'],
     ['.conversa .pratica-meios:not(:has(.voz-ativa, .voz-escrever)) > *', larga, 'flex: 0 1 auto'],

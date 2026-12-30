@@ -1915,10 +1915,11 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   assert.match(tela.visivel, /Descarte a gravação do ensaio para ouvir o trecho/);
   tela.doc.hidden = true;
   tela.doc.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(ensaio.desmontada, true);
-  assert.notEqual(tela.vozes.at(-1), ensaio);
-  assert.equal(tela.vozes.at(-1).aberta, false);
-  assert.ok(tela.no('button', 'Gravar meu ensaio'));
+  // O gravador descarta o ensaio sozinho e avisa. Refazê-lo aqui apagaria o recado. Prova com o gravador real em voz.test.mjs.
+  assert.equal(tela.vozes.at(-1), ensaio);
+  assert.equal(ensaio.desmontada, false);
+  ensaio.aberta = false;
+  ensaio.opcoes.aoVoltarAoInicio();
   assert.doesNotMatch(tela.visivel, /Descarte a gravação/);
   assert.match(tela.visivel, /Em aisle, o s é mudo/);
   assert.equal(tela.escritas.length, chamadas);
@@ -1928,6 +1929,17 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   assert.ok(tela.no('h1', cena.desfecho));
   tela.clique('Voltar ao meu plano');
   assert.deepEqual(tela.rotas, [['inicio']]);
+});
+
+test('o recado de falha só aparece quando a gravação não foi aceita', async () => {
+  const tela = fixture();
+  // A conta aceita, mas a confirmação ainda não chegou à tela.
+  tela.ctx.salvar = async () => true;
+  await tela.tocar();
+  assert.doesNotMatch(tela.visivel, /Ainda não foi salvo/);
+  tela.ctx.salvar = async () => false;
+  await tela.tocar('Ouvir novamente');
+  assert.match(tela.visivel, /Ainda não foi salvo/);
 });
 
 test('na conversa guiada o voltar do aparelho só leva da dica e do ensaio ao resultado', async () => {
@@ -2035,6 +2047,14 @@ test('retorno oral guiado para no mesmo botão, na ocultação e na saída, sem 
   assert.ok(tela.no('button', 'Devagar'));
   tela.audios.at(-1).resolve(false);
   await lento;
+  assert.doesNotMatch(tela.visivel, /não tocou/);
+
+  const ocultado = tela.clique('Ouvir trecho');
+  tela.doc.hidden = true;
+  tela.doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(tela.no('button', 'Parar'), undefined);
+  tela.audios.at(-1).resolve(false);
+  await ocultado;
   assert.doesNotMatch(tela.visivel, /não tocou/);
 
   const pendente = tela.clique('Devagar');

@@ -24,7 +24,8 @@
 
 /* Falar e escrever ficam lado a lado quando cabem. */
 .pratica-meios { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
-.pratica-meios > * { flex: 1 1 100%; min-block-size: 3.5rem; }
+.pratica-meios > * { flex: 1 1 100%; }
+.pratica .pratica-meios > * { min-block-size: 3.5rem; }
 .pratica-meios:has(.voz-ativa, .voz-escrever) > .apoio { display: none; }
 
 /* O convite repete a mesa do plano. Ao gravar, valem as regras da conversa. */

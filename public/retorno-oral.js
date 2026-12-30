@@ -140,7 +140,8 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
   ensaio.append(criar('h2', 'Quer ensaiar?'), criar('p', 'Seu ensaio fica só neste aparelho.'), local);
   destinoEnsaio.append(ensaio);
   prepararEnsaio();
-  doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
-  doc.defaultView.addEventListener('pagehide', ocultar, { signal: vida.signal });
+  // Ao ocultar a página, o gravador descarta o ensaio e deixa o recado. Refazer o gravador aqui apagaria esse recado.
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) parar(); }, { signal: vida.signal });
+  doc.defaultView.addEventListener('pagehide', parar, { signal: vida.signal });
   return { parar, bloquearEscuta, ocultar, remover };
 }

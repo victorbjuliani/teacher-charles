@@ -586,6 +586,9 @@ test('o cabeçalho mantém Aa e Menu antes das abas no documento e reorganiza a 
   const estreito = '@container mast (max-width: 23rem)';
   const ampliado = '@container mast (max-width: 16rem)';
   const largo = '@container mast (min-width: 58rem)';
+  // Em janela baixa, a marca, as abas e os controles ficam em uma linha.
+  const baixo = '@media (max-height: 30rem) @container mast ';
+  const umaLinha = baixo + '(28rem <= width < 58rem)';
   const regra = lerRegras('navegacao.css');
   for (const [consulta, seletor, ...esperadas] of [
     ['', '.bar', 'display: grid', 'grid-template-columns: minmax(0, 1fr) auto', 'gap: .25rem .5rem'],
@@ -605,11 +608,39 @@ test('o cabeçalho mantém Aa e Menu antes das abas no documento e reorganiza a 
     [largo, '.bar', 'grid-template-columns: minmax(0, 1fr) auto auto', 'reading-flow: grid-rows'],
     [largo, '.navegacao nav', 'display: flex', 'grid-area: 1 / 2', 'border: 0'],
     [largo, '.navegacao nav button', 'min-height: 3rem'],
-    [largo, '#letter .type-label', 'display: inline']
+    [largo, '#letter .type-label', 'display: inline'],
+    [umaLinha, '.bar', 'grid-template-columns: auto minmax(0, 1fr) auto', 'padding-block: .375rem', 'reading-flow: grid-rows'],
+    [umaLinha, '.navegacao nav', 'flex-wrap: nowrap', 'grid-area: 1 / 2', 'border: 0', 'padding: 0'],
+    [umaLinha, '.navegacao nav button', 'flex: none', 'padding-inline: .375rem'],
+    [baixo + '(28rem <= width < 45rem)', '.brand:has(+ .navegacao:not([hidden]))', 'inline-size: 1.85em', 'overflow: clip', 'text-wrap: nowrap'],
+    [baixo + '(28rem <= width < 32rem)', '.navegacao nav .icone', 'display: none']
   ]) {
     const declaracoes = regra(seletor, consulta);
     for (const esperada of esperadas) assert.ok(declaracoes.includes(esperada), `${consulta} ${seletor} { ${esperada} }`);
   }
+});
+
+test('as regras de janela baixa do cabeçalho vêm depois das que elas substituem', () => {
+  const inicio = navegacaoCss.indexOf('@media (max-height: 30rem)');
+  for (const geral of ['.charles-app .bar {', '.charles-app .brand {', '.charles-app .navegacao nav {',
+    '.charles-app .navegacao nav button {', '.charles-app .navegacao nav .icone {']) {
+    const posicao = navegacaoCss.indexOf(geral);
+    assert.ok(posicao >= 0 && posicao < inicio, geral);
+  }
+});
+
+test('sem a tela da conta, o aviso com ação traz o Charles; com a tela, só ganha folga', () => {
+  const regra = lerRegras('navegacao.css');
+  const comBotao = '.avisos:has(> button:not([hidden]))';
+  assert.deepEqual(regra(comBotao), ['padding: 0 .5rem .65rem']);
+  const semTela = comBotao + ':has(+ #app[hidden])';
+  assert.deepEqual(regra(semTela), ['max-height: none', 'padding-top: 1.5rem', 'text-align: center']);
+  const retrato = regra(semTela + '::before');
+  for (const esperada of ['content: ""', 'width: min(10rem, 40vw, 34svh)', 'aspect-ratio: 1',
+    'background: #eedeca url(img/charles-celular.webp) 50% 25% / 224%']) assert.ok(retrato.includes(esperada), esperada);
+  assert.ok(regra('.avisos p:not(:empty):not([hidden])').includes('text-wrap: balance'));
+  // O seletor depende de os dois botões serem filhos de .avisos e de #app vir logo depois.
+  assert.match(html, /<div class="avisos">(?:(?!<\/div>)[\s\S])*id="repetir"(?:(?!<\/div>)[\s\S])*id="reabrir"(?:(?!<\/div>)[\s\S])*<\/div>\s*<main id="app" hidden>/);
 });
 
 test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legíveis ao rolar', () => {
@@ -620,6 +651,7 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
   assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
 
+  assert.match(css, /\.charles-app \.avisos\s*{\s*width: min\(100% - 2rem, 46rem\); margin-inline: auto;/);
   assert.match(css, /\.avisos\s*{[^}]*position:\s*sticky[^}]*overflow:\s*auto/);
   assert.match(css, /textarea\s*{[^}]*margin-bottom:\s*\.65rem/);
 });

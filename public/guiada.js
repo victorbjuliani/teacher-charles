@@ -106,7 +106,7 @@ export function guiada(ctx, cena) {
       const ponto = novoPasso(dados, novos);
       const ok = await ctx.salvar(novos);
       if (vida.signal.aborted || salvando !== escrita) return;
-      if (!ok && !confirmado) {
+      if (!ok) {
         passoComAviso = ponto;
         aviso.textContent = estado.encerrada
           ? 'Ainda não foi salvo. Toque em Tentar salvar para concluir.'
