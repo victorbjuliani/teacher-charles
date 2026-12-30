@@ -1,83 +1,122 @@
 .charles-app .perfil-pagina {
+  --objeto: 4rem;
   width: min(100%, 52rem);
   margin-inline: auto;
   padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem;
   overflow-wrap: anywhere;
 }
+.charles-app .perfil-pagina :is(h1, h2:not(.perfil-ingles), button) { overflow-wrap: normal; }
+.charles-app .perfil-pagina button { padding-inline: min(.75em, 4vw); }
+.charles-app .perfil-pagina h1 { font-size: clamp(1.75em, 1.5em + 1vw, 2.35em); }
+.charles-app .perfil-pagina p { max-inline-size: 60ch; }
+.charles-app .perfil-pagina .object { width: var(--objeto); }
+.charles-app .perfil-pagina [hidden],
+.charles-app .perfil-estado:empty { display: none; }
 
-.charles-app .perfil-pagina h1 {
-  font-size: clamp(1.75em, 1.5em + 1vw, 2.35em);
+.charles-app .perfil-topo {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
 }
+.charles-app .perfil-topo > :not(.object) { flex: 1; min-inline-size: 0; }
+.charles-app .perfil-topo h1 + p { margin-top: .4rem; }
 
-.charles-app .perfil-pagina :is(h1, button) {
-  overflow-wrap: normal;
+/* Sem registros, o caderno ocupa o centro e a conversa é o próximo passo. */
+.charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) {
+  --objeto: min(12rem, 60vw);
+  text-align: center;
 }
-
-.charles-app .perfil-pagina button {
-  padding-inline: min(.75em, 4vw);
-}
-
-.charles-app .perfil-bloco {
-  padding-inline: clamp(12px, 4vw, 2rem);
-}
-
-.charles-app .perfil-pagina h1 + p {
-  margin-block: .5rem 1.25rem;
-}
+.charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) .perfil-topo { flex-direction: column; align-items: center; }
+.charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) p { max-inline-size: 38ch; }
+.charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) .perfil-bloco { padding-inline-start: 0; }
+.charles-app .perfil-pagina:has(> .perfil-vazio:not([hidden])) > .simples { margin-inline-start: 0; }
+.charles-app .perfil-vazio { margin-bottom: 1.5rem; }
+.charles-app .perfil-vazio .principal { padding-inline: min(1.5rem, 4vw); }
 
 .charles-app .perfil-lista {
-  display: grid;
-  gap: .85rem;
   list-style: none;
   padding: 0;
 }
-
-.charles-app .perfil-bloco > * + *,
-.charles-app .perfil-conteudo > * + * {
-  margin-top: .55rem;
+.charles-app .perfil-bloco {
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--line, #dfd7cb);
 }
+.charles-app .perfil-bloco h2 { font-size: 1.35em; }
+.charles-app .perfil-bloco :is(h2, p) + p { margin-top: .5rem; }
+.charles-app .perfil-bloco p + .acoes { margin-top: .85rem; }
+.charles-app .perfil-pagina > .simples { margin-inline-start: max(-.75em, -4vw); }
 
-.charles-app .perfil-pagina > :is(.acoes, button) {
+.charles-app .perfil-linha {
+  display: grid;
+  grid-template-columns: var(--objeto) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 1rem;
+}
+.charles-app .perfil-linha > :is(p, .perfil-conteudo) { grid-column: 1 / -1; }
+.charles-app .perfil-linha > button {
+  grid-column: 1 / -1;
+  min-height: 3.5rem;
   margin-top: 1rem;
+  padding-inline: min(1.25rem, 4vw);
+  border-radius: 1.1rem;
+}
+.charles-app .perfil-conteudo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .75rem 1.5rem;
+  margin-top: .75rem;
+}
+.charles-app .perfil-conteudo > p { grid-column: 1 / -1; }
+.charles-app .perfil-evidencia h3 {
+  margin: 0;
+  font-size: 1em;
+  color: var(--ink, #123237);
+}
+.charles-app .perfil-bloco .perfil-evidencia :is(h3, p) + p { margin-top: .15rem; }
+.charles-app .perfil-resultado {
+  color: var(--green, #005b50);
+  font-weight: 800;
 }
 
-.charles-app .perfil-conteudo > .principal {
-  display: flex;
-  width: 100%;
+.charles-app .perfil-origem {
+  color: var(--rust, #923616);
+  font-weight: 800;
 }
-
+.charles-app .perfil-frase > .perfil-ingles { font-size: 1.45em; }
 .charles-app .perfil-audio > button {
   flex: 1 1 auto;
   padding-inline: .375rem;
 }
-
-.charles-app .perfil-pagina > h1 + :is(.perfil-lista, .perfil-bloco) {
-  margin-block-start: 1rem;
+.charles-app .perfil-acoes {
+  gap: 0;
+  margin: .35rem max(-.75em, -4vw) 0;
 }
-.charles-app .perfil-guias .perfil-bloco { padding-inline: 0; }
-.charles-app .perfil-guias { gap: 1.25rem; }
-.charles-app .perfil-guias p { max-inline-size: 60ch; }
+.charles-app .perfil-frase[hidden] ~ .perfil-estado { display: inline-block; }
 
-.charles-app .perfil-pagina [hidden],
-.charles-app .perfil-estado:empty {
-  display: none;
-}
-
-.charles-app .perfil-ingles {
-  font-size: 1.45em;
+/* navegacao.css vem depois. O seletor composto mantém a Conta na mesma largura das outras telas. */
+.charles-app .perfil-pagina.conta-pagina { width: min(100%, 52rem); padding-block: 1.5rem 2rem; }
+.charles-app .conta-confirmacao { margin-top: .5rem; }
+.charles-app .conta-pagina:has(.conta-confirmacao:not([hidden])) .conta-registros .principal {
+  background: var(--mint, #d5eee6);
+  color: var(--ink, #123237);
+  box-shadow: none;
 }
 
-.charles-app :is(.perfil-origem, .perfil-revisao) {
-  color: var(--rust, #923616);
-  font-weight: 800;
+@container charles (max-width: 14rem) {
+  .charles-app .perfil-topo { flex-direction: column; align-items: flex-start; }
+  .charles-app .perfil-linha { grid-template-columns: minmax(0, 1fr); }
 }
-
-.charles-app .perfil-evidencia {
-  padding-block: .55rem;
-  border-top: 1px solid var(--line, #dfd7cb);
-}
-
-.charles-app .perfil-evidencia h3 {
-  margin: 0 0 .3rem;
-  font-size: 1.15em;
+@container charles (min-width: 44rem) {
+  .charles-app .perfil-pagina { --objeto: 7.5rem; }
+  .charles-app .perfil-topo { gap: 1.5rem; }
+  .charles-app .perfil-bloco:not(.perfil-linha) { padding-inline-start: calc(var(--objeto) + 1.5rem); }
+  .charles-app .perfil-linha {
+    grid-template-columns: var(--objeto) minmax(0, 1fr) auto;
+    column-gap: 1.5rem;
+  }
+  .charles-app .perfil-audio { max-inline-size: 24rem; }
+  .charles-app .perfil-linha > .object { grid-area: 1 / 1 / span 3; }
+  .charles-app .perfil-linha > :is(h2, p, .perfil-conteudo) { grid-column: 2; }
+  .charles-app .perfil-linha > button { grid-area: 1 / 3 / span 3; margin: 0; }
 }

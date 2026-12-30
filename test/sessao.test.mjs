@@ -620,7 +620,7 @@ test('a dona revisa texto literal e importa só os itens marcados, uma única ve
   assert.equal(chamadas.length, 3);
   envio.soltar();
   await esperar(() => tela.avisos.at(-1) === 'Registros importados.');
-  assert.equal(tela.foco.atual, tela.achar('Conta e privacidade'));
+  assert.equal(tela.foco.atual, tela.achar('Conta e priva\u00adcidade'));
   assert.equal(Boolean(tela.achar('Importar selecionados')), false);
   assert.deepEqual([...armazenamento], originais);
   assert.deepEqual(sessao.dados, {
@@ -1263,4 +1263,23 @@ test('repetir uma falha de consulta com a fila vazia faz novo GET', async t => {
   assert.equal(await sessao.conferir(), false);
   assert.equal(await sessao.repetir(), true);
   assert.deepEqual(chamadas.map(({ method }) => method), ['GET', 'GET', 'GET']);
+});
+
+test('a conta abre com o caderno e separa as seções sem cartões', async t => {
+  const { abrir } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao);
+  const titulo = tela.achar('Conta e priva\u00adcidade');
+  assert.equal(titulo['aria-label'], 'Conta e privacidade');
+  const topo = titulo.pai;
+  assert.equal(topo.className, 'perfil-topo');
+  assert.equal(topo.filhos[0].className, 'object object-3');
+  assert.equal(topo.filhos[0]['aria-hidden'], 'true');
+  const pagina = topo.pai;
+  assert.equal(pagina.className, 'perfil-pagina conta-pagina');
+  assert.deepEqual(pagina.filhos.slice(1).map(no => no.className), ['perfil-bloco', 'perfil-bloco', 'perfil-bloco']);
+  assert.equal(tela.achar('Baixar meus dados').className, 'principal conta-exportar');
+  assert.equal(tela.achar('Apagar meus dados').className, 'simples');
+  assert.equal(tela.achar('Cancelar').pai.pai.className, 'conta-confirmacao');
+  assert.equal(tela.achar('Cancelar').pai.pai.hidden, true);
 });

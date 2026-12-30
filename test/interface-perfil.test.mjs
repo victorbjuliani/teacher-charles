@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { fonteWorker } from '../scripts/empacotar.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 import { resumir } from '../public/evolucao.js';
-import { cenas as catalogo } from '../public/cenas.js';
+import { cenas as catalogo, habilidades as acervo } from '../public/cenas.js';
+import { lerRegras } from './support/regras-css.mjs';
 import { iniciarGuiada, registrarGuiada, salvarPendenciaGuiada, transitarGuiada } from '../public/guiada-evidencia.js';
 import { abrirSessao } from '../public/sessao.js';
 import { ajuda, frases, progresso } from '../public/perfil-ui.js';
@@ -37,6 +38,12 @@ class No extends EventTarget {
       no.pai = this;
       this.children.push(no);
     }
+  }
+
+  prepend(no) {
+    no.remove();
+    no.pai = this;
+    this.children.unshift(no);
   }
 
   replaceChildren(...nos) {
@@ -70,9 +77,9 @@ const cafe = { id: 'cafe', titulo: 'Café', habilidade: 'combinar', versao: 1,
 const livro = { id: 'livro', titulo: 'Livraria', habilidade: 'comprar', versao: 1 };
 const cenas = [aeroporto, cafe, livro];
 const habilidades = [
-  { id: 'transporte', titulo: 'Usar transporte' },
-  { id: 'combinar', titulo: 'Combinar horários' },
-  { id: 'comprar', titulo: 'Pedir e comprar' }
+  { id: 'transporte', titulo: 'Usar transporte', grupo: 'Viagens', descritor: 'Pedir um lugar.' },
+  { id: 'combinar', titulo: 'Combinar horários', grupo: 'Dia a dia', descritor: 'Acertar um encontro.' },
+  { id: 'comprar', titulo: 'Pedir e comprar', grupo: 'Outras conversas', descritor: 'Fazer um pedido.' }
 ];
 const primeira = { id: 'a', origem: 'aeroporto', ...aeroporto.abertura };
 const segunda = { id: 'b', origem: 'legado', en: 'Would you like tea?', pt: 'Você gostaria de chá?' };
@@ -93,7 +100,7 @@ function ambiente(iniciais = {}, opcoes = {}) {
   }
 
   const ctx = {
-    raiz, cenas: opcoes.cenas ?? cenas, habilidades, signal: controle.signal,
+    raiz, cenas: opcoes.cenas ?? cenas, habilidades: opcoes.habilidades ?? habilidades, signal: controle.signal,
     get dados() { return structuredClone(dados); },
     get confirmados() { return structuredClone(confirmados); },
     aoConfirmarDados(fn) { aoConfirmar = fn; },
@@ -187,6 +194,7 @@ test('lista 128 frases, mantém texto literal e abre a prática livre com a fras
   assert.equal(pagina.visiveis('p').some(no => no.className === 'perfil-origem'), false);
   const ingles = pagina.encontrar('h2', longa.en);
   assert.equal(ingles.lang, 'en');
+  assert.equal(ingles.className, 'perfil-ingles');
   assert.equal(ingles.children.length, 0);
   assert.equal(pagina.encontrar('h2', 'Line 126').textContent, 'Line 126');
   const traducao = pagina.encontrar('p', longa.pt);
@@ -644,7 +652,9 @@ test('mostra só habilidades praticadas e separa evidências, apoio e revisão d
   assert.match(pagina.encontrar('h3', 'Escuta', combinar).pai.textContent, /Entendeu com ajuda do texto/);
   assert.match(pagina.encontrar('h3', 'Conversa', combinar).pai.textContent, /Você praticou em voz alta.*Usou apoio/);
   assert.doesNotMatch(combinar.textContent, /Resolveu a situação|sotaque|nota|nível/);
-  pagina.encontrar('button', 'Praticar esta habilidade', transporte).click();
+  assert.deepEqual(pagina.visiveis('button').filter(no => no.textContent === 'Revisar').map(no => no.getAttribute('aria-label')),
+    ['Revisar: Usar transporte', 'Revisar: Combinar horários']);
+  pagina.encontrar('button', 'Revisar', transporte).click();
   pagina.encontrar('button', 'Voltar ao meu plano').click();
   assert.deepEqual(pagina.chamadas.navega, [['catalogo', 'transporte'], ['inicio']]);
 });
@@ -814,16 +824,170 @@ test('ajuda orienta ações, oferece ajustes e privacidade e desmonta', () => {
   assert.equal(pagina.texto, '');
 });
 
-test('estilos locais permitem quebrar frases e ações sem expor conteúdo oculto', () => {
+// [consulta, seletor, declarações que a tela precisa]
+const vazia = '.perfil-pagina:has(> .perfil-vazio:not([hidden]))';
+const larga = '@container charles (min-width: 44rem)';
+const estreita = '@container charles (max-width: 14rem)';
+const regrasDoCaderno = [
+  ['', '.perfil-pagina', '--objeto: 4rem', 'width: min(100%, 52rem)', 'overflow-wrap: anywhere',
+    'padding: 1.5rem clamp(12px, 4vw, 2rem) 2rem'],
+  ['', '.perfil-pagina :is(h1, h2:not(.perfil-ingles), button)', 'overflow-wrap: normal'],
+  ['', '.perfil-pagina h1', 'font-size: clamp(1.75em, 1.5em + 1vw, 2.35em)'],
+  ['', '.perfil-pagina button', 'padding-inline: min(.75em, 4vw)'],
+  ['', '.perfil-pagina p', 'max-inline-size: 60ch'],
+  ['', '.perfil-pagina .object', 'width: var(--objeto)'],
+  ['', '.perfil-pagina [hidden],\n.perfil-estado:empty', 'display: none'],
+  ['', '.perfil-topo', 'display: flex', 'align-items: center'],
+  ['', '.perfil-topo > :not(.object)', 'flex: 1', 'min-inline-size: 0'],
+  ['', vazia, '--objeto: min(12rem, 60vw)', 'text-align: center'],
+  ['', vazia + ' .perfil-topo', 'flex-direction: column', 'align-items: center'],
+  ['', vazia + ' p', 'max-inline-size: 38ch'],
+  ['', vazia + ' .perfil-bloco', 'padding-inline-start: 0'],
+  ['', vazia + ' > .simples', 'margin-inline-start: 0'],
+  ['', '.perfil-vazio', 'margin-bottom: 1.5rem'],
+  ['', '.perfil-vazio .principal', 'padding-inline: min(1.5rem, 4vw)'],
+  ['', '.perfil-bloco', 'border-top: 1px solid var(--line, #dfd7cb)'],
+  ['', '.perfil-pagina > .simples', 'margin-inline-start: max(-.75em, -4vw)'],
+  ['', '.perfil-linha', 'display: grid', 'grid-template-columns: var(--objeto) minmax(0, 1fr)'],
+  ['', '.perfil-linha > :is(p, .perfil-conteudo)', 'grid-column: 1 / -1'],
+  ['', '.perfil-linha > button', 'grid-column: 1 / -1', 'min-height: 3.5rem', 'padding-inline: min(1.25rem, 4vw)'],
+  ['', '.perfil-conteudo', 'grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr))'],
+  ['', '.perfil-conteudo > p', 'grid-column: 1 / -1'],
+  ['', '.perfil-resultado', 'color: var(--green, #005b50)'],
+  ['', '.perfil-audio > button', 'flex: 1 1 auto', 'padding-inline: .375rem'],
+  ['', '.perfil-acoes', 'gap: 0', 'margin: .35rem max(-.75em, -4vw) 0'],
+  ['', '.perfil-frase[hidden] ~ .perfil-estado', 'display: inline-block'],
+  ['', '.perfil-pagina.conta-pagina', 'width: min(100%, 52rem)', 'padding-block: 1.5rem 2rem'],
+  ['', '.conta-pagina:has(.conta-confirmacao:not([hidden])) .conta-registros .principal', 'background: var(--mint, #d5eee6)',
+    'color: var(--ink, #123237)', 'box-shadow: none'],
+  [estreita, '.perfil-topo', 'flex-direction: column', 'align-items: flex-start'],
+  [estreita, '.perfil-linha', 'grid-template-columns: minmax(0, 1fr)'],
+  [larga, '.perfil-pagina', '--objeto: 7.5rem'],
+  [larga, '.perfil-topo', 'gap: 1.5rem'],
+  [larga, '.perfil-bloco:not(.perfil-linha)', 'padding-inline-start: calc(var(--objeto) + 1.5rem)'],
+  [larga, '.perfil-linha', 'grid-template-columns: var(--objeto) minmax(0, 1fr) auto', 'column-gap: 1.5rem'],
+  [larga, '.perfil-audio', 'max-inline-size: 24rem'],
+  [larga, '.perfil-linha > .object', 'grid-area: 1 / 1 / span 3'],
+  [larga, '.perfil-linha > :is(h2, p, .perfil-conteudo)', 'grid-column: 2'],
+  [larga, '.perfil-linha > button', 'grid-area: 1 / 3 / span 3', 'margin: 0']
+];
+
+test('o caderno muda de composição pela largura e pela letra e mantém a leitura inteira', () => {
+  const regra = lerRegras('perfil.css');
+  for (const [consulta, seletor, ...esperadas] of regrasDoCaderno) {
+    const declaracoes = regra(seletor, consulta);
+    for (const esperada of esperadas) assert.ok(declaracoes.includes(esperada), `${consulta} ${seletor} { ${esperada} }`);
+  }
   const css = readFileSync(new URL('../public/perfil.css', import.meta.url), 'utf8');
-  assert.match(css, /\.charles-app \.perfil-pagina\s*\{[^}]*width: min\(100%,[^}]*overflow-wrap: anywhere/s);
-  assert.match(css, /\.perfil-pagina \[hidden\],[^{]*\{\s*display: none/);
-  assert.match(css, /\.perfil-audio > button\s*\{\s*flex: 1 1 auto/);
-  assert.match(css, /\.perfil-pagina :is\(h1, button\)\s*\{\s*overflow-wrap: normal/);
-  assert.match(css, /\.perfil-pagina button\s*\{\s*padding-inline: min\(\.75em, 4vw\)/);
-  assert.match(css, /\.perfil-bloco\s*\{\s*padding-inline: clamp\(12px, 4vw, 2rem\)/);
-  assert.match(css, /\.perfil-pagina \{[^}]*padding: 1.5rem clamp\(12px, 4vw, 2rem\) 2rem/s);
   assert.doesNotMatch(css, /white-space:\s*nowrap/);
+});
+
+test('cada tela abre com o caderno ao lado do título e um único destaque', () => {
+  const quando = Date.now();
+  for (const [tela, dados, texto, destaques] of [
+    [progresso, {}, /^Meu progresso.*você vai ver aqui o que entendeu/, ['Escolher uma conversa']],
+    [progresso, { progresso: [{ id: cafe.id, quando }] }, /^Meu progresso.*quando rever/, []],
+    [frases, {}, /^Minhas frases.*toque em “Guardar frase”/, ['Escolher uma conversa']],
+    [frases, { frases: [primeira, segunda] }, /^Minhas frases.*Ouça de novo/, []],
+    [ajuda, {}, /^Ajuda.*guardar frases/, ['Ajustar som e letra']]
+  ]) {
+    const pagina = ambiente(dados);
+    pagina.montar(tela);
+    const [topo] = pagina.visiveis('header');
+    assert.equal(topo.children[0].className, 'object object-3');
+    assert.equal(topo.children[0].getAttribute('aria-hidden'), 'true');
+    assert.match(topo.textContent, texto);
+    assert.deepEqual(pagina.visiveis('button').filter(no => no.className === 'principal').map(no => no.textContent), destaques);
+  }
+});
+
+test('progresso vazio leva às conversas e devolve o foco ao título quando chega o primeiro registro', () => {
+  const evidencia = { progresso: [{ id: cafe.id, quando: Date.now() }] };
+  const pagina = ambiente();
+  pagina.montar(progresso);
+  const escolher = pagina.encontrar('button', 'Escolher uma conversa');
+  escolher.click();
+  assert.deepEqual(pagina.chamadas.navega, [['catalogo']]);
+  const titulo = pagina.encontrar('h1', 'Meu progresso');
+  const focar = titulo.focus.bind(titulo);
+  titulo.focus = () => {
+    assert.equal(visivel(escolher), true, 'o foco sai antes de a ação sumir');
+    focar();
+  };
+  escolher.focus();
+  pagina.confirmar({ progresso: [{ id: 'fora-do-acervo', quando: Date.now() }] });
+  assert.equal(pagina.doc.activeElement, escolher);
+  pagina.confirmar(evidencia);
+  assert.equal(visivel(escolher), false);
+  assert.equal(pagina.doc.activeElement, titulo);
+
+  const outra = ambiente();
+  outra.montar(progresso);
+  const voltar = outra.encontrar('button', 'Voltar ao meu plano');
+  voltar.focus();
+  outra.confirmar(evidencia);
+  assert.equal(outra.doc.activeElement, voltar);
+});
+
+test('cada habilidade do acervo aparece no progresso com o objeto da área e o que ela pratica', () => {
+  const objetos = { 'Dia a dia': 'object-1', 'Viagens': 'object-2', 'Outras conversas': 'object-0' };
+  const quando = Date.now();
+  const dados = { progresso: acervo.map(({ id }) => ({ id: catalogo.find(cena => cena.habilidade === id).id, quando })) };
+  const pagina = ambiente(dados, { cenas: catalogo, habilidades: acervo });
+  pagina.montar(progresso);
+  for (const { titulo, grupo, descritor } of acervo) {
+    const linha = pagina.encontrar('h2', titulo).pai;
+    assert.equal(linha.children[0].className, 'object ' + objetos[grupo]);
+    assert.equal(linha.children[0].getAttribute('aria-hidden'), 'true');
+    assert.ok(pagina.encontrar('p', descritor, linha));
+  }
+});
+
+test('o resultado de cada parte fica em destaque e a revisão segue como texto', () => {
+  const agora = Date.now();
+  const pagina = ambiente({ progresso: [{ id: cafe.id, quando: agora, escuta: 'primeira', modo: 'fala', resolveu: true, apoio: true }] },
+    { resumir: (_, __, id) => ({ total: Number(id === 'combinar'), escuta: null, interacao: null, autonomia: true, orientacao: '' }) });
+  pagina.montar(progresso);
+  assert.deepEqual(pagina.visiveis('p').filter(no => no.className === 'perfil-resultado').map(no => no.textContent), [
+    'Entendeu de primeira.', 'Confirmou a transcrição.', 'Resolveu a situação em inglês.',
+    'Resolveu em inglês e sem ajuda em situações diferentes.'
+  ]);
+});
+
+test('o verde marca só o que a pessoa conseguiu e o resto usa a tinta comum', () => {
+  const resumo = (_, __, id) => ({ total: Number(id === 'combinar'), escuta: null, interacao: null, autonomia: false, orientacao: '' });
+  function resultado(parte, dados) {
+    const pagina = ambiente({ progresso: [{ id: cafe.id, quando: Date.now(), ...dados }] }, { resumir: resumo });
+    pagina.montar(progresso);
+    const no = pagina.encontrar('h3', parte).pai.children[1];
+    return [no.textContent, no.className];
+  }
+  for (const [escuta, texto, classe] of [
+    ['primeira', 'Entendeu de primeira.', 'perfil-resultado'],
+    ['repetida', 'Entendeu depois de ouvir de novo.', 'perfil-resultado'],
+    ['texto', 'Entendeu com ajuda do texto.', 'perfil-resultado'],
+    ['praticar', 'A escuta ficou sem acerto confirmado.', ''],
+    ['falha', 'O áudio falhou nesta tentativa.', ''],
+    ['pendente', 'Escuta ainda sem registro nesta tentativa.', ''],
+    [undefined, 'Escuta ainda sem registro.', '']
+  ]) assert.deepEqual(resultado('Escuta', { escuta }), [texto, classe]);
+  for (const [dados, texto, classe] of [
+    [{ modo: 'fala' }, 'Confirmou a transcrição.', 'perfil-resultado'],
+    [{ modo: 'editada' }, 'Editou a transcrição.', 'perfil-resultado'],
+    [{ modo: 'escrita' }, 'Respondeu por escrito.', 'perfil-resultado'],
+    [{ modo: 'ensaio' }, 'Você praticou em voz alta.', 'perfil-resultado'],
+    [{ modo: 'ensaio', ensaiou: false }, 'A conversa ficou sem confirmação.', ''],
+    [{}, 'Conversa ainda sem registro.', '']
+  ]) assert.deepEqual(resultado('Conversa', dados), [texto, classe]);
+});
+
+test('as ações da frase ficam em texto e só os dois ritmos em menta', () => {
+  const pagina = ambiente({ frases: [primeira] });
+  pagina.montar(frases);
+  const classes = Object.fromEntries(pagina.visiveis('button').map(no => [no.textContent, no.className]));
+  assert.deepEqual(classes, { 'Ouvir': 'apoio', 'Devagar': 'apoio', 'Usar em uma conversa': 'simples',
+    'Mostrar tradução': 'simples', 'Retirar das frases': 'simples' });
+  assert.equal(pagina.encontrar('button', 'Desfazer').className, 'simples');
 });
 
 async function sessaoComAckAtrasado(t, dados) {
@@ -996,7 +1160,7 @@ test('Meu progresso aberto lê o ACK de evidência sem mover o foco', async t =>
   assert.equal(pagina.ctx.raiz.contains(voltar), true);
   assert.deepEqual(JSON.parse(fluxo.sessao.exportar()).frases, [primeira]);
 
-  const praticar = pagina.encontrar('button', 'Praticar esta habilidade', transporte);
+  const praticar = pagina.encontrar('button', 'Revisar', transporte);
   praticar.focus();
   const recentes = { ...evidencia, escuta: 'texto' };
   assert.equal(await fluxo.sessao.salvar({ ...fluxo.sessao.dados, progresso: [evidencia, recentes] }), true);
@@ -1016,7 +1180,7 @@ test('se a habilidade deixa de aparecer, o progresso move apenas o foco que fica
   const pagina = ambiente({ progresso: [{ id: aeroporto.id, quando: Date.now() }] });
   pagina.montar(progresso);
   const cartao = pagina.encontrar('h2', 'Usar transporte').pai;
-  const praticar = pagina.encontrar('button', 'Praticar esta habilidade', cartao);
+  const praticar = pagina.encontrar('button', 'Revisar', cartao);
   praticar.focus();
   pagina.confirmar({ progresso: [] });
   assert.equal(pagina.doc.activeElement, pagina.encontrar('h1', 'Meu progresso'));

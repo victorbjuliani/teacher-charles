@@ -11,6 +11,15 @@ export function inserirIcone(pai, nome) {
   return svg;
 }
 
+const objetos = { 'Dia a dia': 1, 'Viagens': 2, 'Outras conversas': 0, caderno: 3 };
+
+export function ilustrar(pai, nome) {
+  const objeto = pai.ownerDocument.createElement('span');
+  objeto.className = 'object object-' + objetos[nome];
+  objeto.setAttribute('aria-hidden', 'true');
+  pai.prepend(objeto);
+}
+
 export function montarMesa(pai, arte) {
   const documento = pai.ownerDocument;
   const mesa = documento.createElement('div');

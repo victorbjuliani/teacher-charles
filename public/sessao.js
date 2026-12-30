@@ -228,12 +228,16 @@ function botao(pai, texto, classe, acao) {
 }
 
 export function montarConta(container, sessao, avisar) {
-  const tela = elemento(container, 'section', '', 'conta-pagina');
-  const titulo = elemento(tela, 'h1', 'Conta e privacidade');
+  const tela = elemento(container, 'section', '', 'perfil-pagina conta-pagina');
+  const topo = elemento(tela, 'header', '', 'perfil-topo');
+  elemento(topo, 'span', '', 'object object-3').setAttribute('aria-hidden', 'true');
+  const titulo = elemento(topo, 'h1', 'Conta e priva\u00adcidade');
+  // O hífen opcional só parte o título na tela. O nome lido fica inteiro.
+  titulo.setAttribute('aria-label', 'Conta e privacidade');
   const geracao = sessao.geracao;
   const vigente = () => tela.isConnected && sessao.geracao === geracao;
   titulo.tabIndex = -1;
-  const dados = elemento(tela, 'section', '', 'papel');
+  const dados = elemento(tela, 'section', '', 'perfil-bloco');
   elemento(dados, 'h2', 'Meus dados');
   elemento(dados, 'p', 'Baixe suas preferências, seu progresso, as práticas pausadas, as frases e o tema guardado na conta.');
   const acoes = elemento(dados, 'div', '', 'acoes');
@@ -247,7 +251,7 @@ export function montarConta(container, sessao, avisar) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   });
-  const confirmacao = elemento(dados, 'div');
+  const confirmacao = elemento(dados, 'div', '', 'conta-confirmacao');
   confirmacao.hidden = true;
   const excluir = botao(acoes, 'Apagar meus dados', 'simples', () => {
     confirmacao.hidden = false;
@@ -269,14 +273,14 @@ export function montarConta(container, sessao, avisar) {
     titulo.focus();
     if (await sessao.apagar() && tela.isConnected) avisar('Dados apagados da conta.');
   });
-  const privacidade = elemento(tela, 'section', '', 'papel');
+  const privacidade = elemento(tela, 'section', '', 'perfil-bloco');
   elemento(privacidade, 'h2', 'Áudio e conversas');
   elemento(privacidade, 'p', 'O ensaio de voz fica neste aparelho. Quando você pede uma transcrição, a OpenAI recebe o trecho de áudio. Na prática livre, a Anthropic recebe o texto confirmado e o contexto da rodada.');
   elemento(privacidade, 'p', avisoClareza);
   elemento(privacidade, 'p', 'Você pode cancelar o envio e seguir com as atividades guiadas. Áudios, transcrições e conversas completas ficam fora do histórico da conta.');
 
   if (sessao.podeReverLegado) {
-    const anterior = elemento(tela, 'section', '', 'papel');
+    const anterior = elemento(tela, 'section', '', 'perfil-bloco');
     elemento(anterior, 'h2', 'Registros da versão anterior');
     elemento(anterior, 'p', 'Marque só os registros que são seus. As tentativas antigas ficam separadas do progresso atual.');
     elemento(anterior, 'p', 'Você pode voltar depois. Se tocar em “Ignorar importação”, esta opção deixa de aparecer na sua conta.');
