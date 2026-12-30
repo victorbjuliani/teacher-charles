@@ -143,7 +143,6 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
     await tela.tocar('Gravar minha resposta');
     await tela.ver('Gravando no aparelho');
-    const envios = navegador.enviados('/api/').length;
 
     // Com a tela escondida, o aparelho pode perder a rolagem e o foco.
     tela.rolar(120);
@@ -155,7 +154,8 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(tela.rolagem, 120, 'A volta devolve a posição');
     assert.equal(tela.foco.tagName, 'H1', 'Sem “Parar gravação”, o foco vai para o título');
     assert.equal(tela.tem('Parar gravação') || tela.tem('Ouvir minha gravação'), false, 'A captura foi descartada');
-    assert.equal(navegador.enviados('/api/').length, envios, 'Nada é enviado');
+    assert.deepEqual([navegador.enviados('/api/transcricao'), navegador.enviados('/api/pronuncia'), navegador.externos],
+      [[], [], []], 'O áudio não é enviado');
 
     tela.focar('Gravar minha resposta');
     tela.rolar(80);
