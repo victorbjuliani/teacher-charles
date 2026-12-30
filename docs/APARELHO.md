@@ -31,7 +31,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 3. Toque em **Ouvir minha gravação**. O som sai audível.
 4. Toque em **Gravar de novo**, vá para outro aplicativo e volte. A gravação foi descartada e o microfone está desligado. A tela reaparece no ponto em que você estava e, se preciso, rola só o bastante para o recado “A gravação foi descartada ao ocultar a página.” ficar à vista. Se ela pular para o alto ou o recado não aparecer, marque FAIL.
 5. Se a transcrição estiver ligada, grave uma frase com um número, toque em **Ver como transcrever**, leia o aviso e envie. Confira o texto. Repita com uma televisão ou rua ao fundo.
-6. Toque em **Meu plano**, role até o meio da tela, vá para outro aplicativo e volte. Depois de um instante, o plano reaparece no mesmo ponto. Se ele voltar ao alto, marque FAIL.
+6. Toque em **Meu plano** e, se o aplicativo perguntar se quer sair, confirme. Role até o meio da tela, vá para outro aplicativo e volte. Depois de um instante, o plano reaparece no mesmo ponto. Se ele voltar ao alto, marque FAIL.
 
 ## 4. Voltar por gesto
 
