@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { livre } from '../public/pratica.js';
+import { lerRegras } from './support/regras-css.mjs';
 
 class Elemento extends EventTarget {
   constructor(doc, tag) {
@@ -25,6 +26,10 @@ class Elemento extends EventTarget {
       filho.pai = this;
       this.filhos.push(filho);
     }
+  }
+  prepend(filho) {
+    this.append(filho);
+    this.filhos.unshift(this.filhos.pop());
   }
   remove() {
     if (this.pai) this.pai.filhos = this.pai.filhos.filter(filho => filho !== this);
@@ -55,6 +60,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   const janela = new EventTarget();
   doc.defaultView = janela;
   doc.createElement = tag => new Elemento(doc, tag);
+  doc.createElementNS = (_, tag) => new Elemento(doc, tag);
   const raiz = doc.createElement('main');
   const vida = new AbortController();
   t.after(() => vida.abort());
@@ -90,6 +96,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   };
   livre(ctx);
   function buscar(condicao, local = raiz) {
+    if (local.hidden) return;
     if (condicao(local)) return local;
     for (const filho of local.filhos) {
       const no = buscar(condicao, filho);
@@ -103,7 +110,10 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
     campo: () => buscar(no => no.tag === 'textarea'),
     status: () => buscar(no => no.role === 'status').textContent,
     clicar: texto => buscar(no => no.tag === 'button' && no.textContent === texto).onclick(),
+    texto: () => (buscar(no => no.tag === 'textarea')?.value) ?? buscar(no => no.tag === 'blockquote')?.textContent,
     editar(texto) {
+      const abrir = ['Editar texto', 'Escrever'].find(rotulo => buscar(no => no.tag === 'button' && no.textContent === rotulo));
+      if (!this.campo()) this.clicar(abrir);
       const campo = this.campo();
       campo.value = texto;
       campo.oninput();
@@ -116,9 +126,11 @@ test('prática livre lê tema, caderno e sugestão confirmados e compõe o salva
   const dados = { tema: 'Tema em fila', frases: [{ en: 'Unsaved phrase' }], pendentes: { cafe: { etapa: 'virada' } } };
   const f = fixture(t, { confirmados, dados });
   await setImmediate();
+  f.clicar('Escrever');
   assert.equal(f.campo().value, pedido);
   assert.ok(f.buscar(no => no.tag === 'button' && no.textContent === 'Friday works.'));
   assert.equal(f.buscar(no => no.textContent === 'Unsaved phrase'), undefined);
+  f.clicar('Conferir antes de enviar');
   await f.clicar('Praticar com os áudios');
   assert.deepEqual(f.recomendacoes, [confirmados]);
   await f.clicar('Guardar tema na conta');
@@ -133,7 +145,8 @@ test('o ACK de um tema anterior não diz que o rascunho editado foi salvo', asyn
   const espera = Promise.withResolvers();
   const f = fixture(t, { dados: { tema: pedido }, aguardar: espera.promise });
   await setImmediate();
-  assert.equal(f.campo().value, pedido);
+  f.clicar('Retomar meu tema');
+  assert.equal(f.texto(), pedido);
   const salvamento = f.clicar('Guardar tema na conta');
   f.editar('Outro assunto');
   espera.resolve(true);
@@ -147,6 +160,7 @@ test('ocultar cancela a resposta atrasada e deixa o texto disponível para nova 
   const espera = Promise.withResolvers();
   const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () => espera.promise });
   await setImmediate();
+  f.clicar('Retomar meu tema');
   const envio = f.clicar('Começar a conversa');
   const rede = f.chamadas.at(-1);
   assert.equal(rede.method, 'POST');
@@ -156,18 +170,21 @@ test('ocultar cancela a resposta atrasada e deixa o texto disponível para nova 
   assert.match(f.status(), /interrompida/);
   espera.resolve(Response.json(resposta));
   await envio;
-  assert.equal(f.campo().value, pedido);
+  assert.equal(f.texto(), pedido);
   assert.equal(f.buscar(no => no.textContent === resposta.ingles), undefined);
 });
 
 test('a revisão do resumo exibe mais linhas que o campo de resposta', async t => {
   const f = fixture(t, { ativo: true, dados: { tema: pedido } });
   await setImmediate();
+  f.clicar('Retomar meu tema');
   await f.clicar('Começar a conversa');
+  f.clicar('Escrever');
   const iniciais = f.campo().rows;
   for (let i = 0; i < 6; i++) {
     f.editar('Yes, Friday works for me.');
-    await f.clicar('Enviar resposta');
+    f.clicar('Conferir antes de enviar');
+  await f.clicar('Enviar resposta');
   }
   assert.ok(f.campo().rows > iniciais);
   assert.equal(f.campo().value, 'Confira a data e o que foi combinado.');
@@ -178,6 +195,7 @@ test('um evento de visibilidade com a página visível não interrompe o envio',
   const espera = Promise.withResolvers();
   const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () => espera.promise });
   await setImmediate();
+  f.clicar('Retomar meu tema');
   const envio = f.clicar('Começar a conversa');
   const rede = f.chamadas.at(-1);
   f.doc.hidden = false;
@@ -193,6 +211,7 @@ test('a falha ao guardar tema usa o status global que acompanha a operação', a
   const avisos = [];
   const f = fixture(t, { dados: { tema: pedido }, aguardar: Promise.resolve(false), avisar: texto => avisos.push(texto) });
   await setImmediate();
+  f.clicar('Retomar meu tema');
   await f.clicar('Guardar tema na conta');
   assert.match(avisos[0], /Ainda não foi salvo/);
   assert.doesNotMatch(f.status(), /Ainda não foi salvo/);
@@ -201,11 +220,13 @@ test('a falha ao guardar tema usa o status global que acompanha a operação', a
 test('guardar tema trata falha local e confirma no próprio formulário', async t => {
   const falha = fixture(t, { dados: { tema: pedido }, aguardar: false });
   await setImmediate();
+  falha.clicar('Retomar meu tema');
   await falha.clicar('Guardar tema na conta');
   assert.match(falha.status(), /Ainda não foi salvo/);
   const avisos = [];
   const ok = fixture(t, { dados: { tema: pedido }, avisar: texto => avisos.push(texto) });
   await setImmediate();
+  ok.clicar('Retomar meu tema');
   await ok.clicar('Guardar tema na conta');
   assert.equal(ok.status(), 'Tema guardado na sua conta.');
   assert.deepEqual(avisos, []);
@@ -216,12 +237,14 @@ test('guardar tema após o começo da conversa conserva o tema e a resposta em e
   const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () =>
     ++envios === 1 ? Response.json(resposta) : new Response(null, { status: 503 }) });
   await setImmediate();
+  f.clicar('Retomar meu tema');
   await f.clicar('Começar a conversa');
   f.editar('Confirmo sexta.');
+  f.clicar('Conferir antes de enviar');
   await f.clicar('Enviar resposta');
   await f.clicar('Guardar tema na conta');
   assert.equal(f.status(), 'Tema guardado na sua conta.');
-  assert.equal(f.campo().value, 'Confirmo sexta.');
+  assert.equal(f.texto(), 'Confirmo sexta.');
   assert.deepEqual(f.gravacoes, [{ tema: pedido }]);
 });
 
@@ -229,13 +252,14 @@ test('pagehide interrompe o envio sem descartar o rascunho da prática livre', a
   const espera = Promise.withResolvers();
   const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () => espera.promise });
   await setImmediate();
+  f.clicar('Retomar meu tema');
   const envio = f.clicar('Começar a conversa');
   const rede = f.chamadas.at(-1);
   f.janela.dispatchEvent(new Event('pagehide'));
   assert.equal(rede.signal.aborted, true);
   espera.resolve(Response.json(resposta));
   await envio;
-  assert.equal(f.campo().value, pedido);
+  assert.equal(f.texto(), pedido);
   assert.equal(f.buscar(no => no.textContent === resposta.ingles), undefined);
 });
 
@@ -243,6 +267,7 @@ test('ocultar para o áudio sem remontar o gravador ou exibir falha tardia', asy
   const espera = Promise.withResolvers();
   const f = fixture(t, { ativo: true, dados: { tema: pedido }, falar: () => espera.promise });
   await setImmediate();
+  f.clicar('Retomar meu tema');
   await f.clicar('Começar a conversa');
   const escuta = f.clicar('Ouvir');
   const { paradas, montagens } = f;
@@ -256,51 +281,90 @@ test('ocultar para o áudio sem remontar o gravador ou exibir falha tardia', asy
   assert.equal(f.status(), '');
 });
 
-test('a prática livre liga o espaçamento ao editor, às ações e às alternativas após uma falha', async t => {
+test('a prática livre liga a conferência, as alternativas e o campo aos seus estilos', async t => {
   const f = fixture(t, { ativo: true, post: () => new Response(null, { status: 502 }) });
   await setImmediate();
   const botao = texto => f.buscar(no => no.tag === 'button' && no.textContent === texto);
-  const editor = f.campo().pai.pai;
-  assert.match(editor.className, /\bpratica-editor\b/);
-  const envio = botao('Começar a conversa').pai;
-  const gravador = botao('Dizer meu tema').pai;
-  assert.equal(envio.pai, editor);
-  assert.equal(gravador.className, 'voz');
-  assert.ok(editor.filhos.indexOf(gravador.pai) < editor.filhos.indexOf(envio));
+  assert.equal(botao('Dizer meu tema').pai.pai.pai, botao('Escrever').pai);
+  assert.equal(botao('Escrever').pai.className, 'pratica-meios');
+  assert.equal(botao('Escrever').pai.pai.className, 'balao');
   f.editar(pedido);
+  const turno = f.campo().pai.pai;
+  assert.match(turno.className, /\bfaixa-xadrez\b.*\bpratica-editor\b/);
+  f.clicar('Conferir antes de enviar');
+  assert.equal(botao('Começar a conversa').pai.className, 'pratica-envio');
   await f.clicar('Começar a conversa');
   const alternativas = botao('Guardar tema na conta').pai;
   assert.equal(alternativas.hidden, false);
   assert.equal(botao('Praticar com os áudios').pai, alternativas);
+  assert.equal(botao('Praticar com os áudios').className, 'apoio');
   assert.match(alternativas.className, /\bpratica-alternativas\b/);
   assert.match(alternativas.className, /\bacoes\b/);
+  const regra = lerRegras('navegacao.css');
+  assert.ok(regra('.pratica-editor > label').includes('font-weight: 800'));
+  assert.ok(regra('.pratica-editor > label > textarea').includes('margin-block-start: .25rem'));
+  assert.ok(regra('.pratica-alternativas > p').includes('flex-basis: 100%'));
+  assert.ok(regra('.pratica textarea').includes('max-block-size: 50svh'));
   const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
-  assert.match(css, /\.pratica-editor > :is\(label, details\),\s*\.charles-app \.pratica-editor \.voz,\s*\.charles-app \.pratica-envio,\s*\.charles-app \.pratica-alternativas\s*\{[^}]*margin-block-start:\s*\.65rem/);
-  assert.match(css, /\.pratica-editor > label\s*\{[^}]*display:\s*block[^}]*font-weight:\s*800/);
-  assert.match(css, /\.pratica-editor > label > textarea\s*\{[^}]*margin-block-start:\s*\.25rem[^}]*border:[^}]*border-radius:/);
-  assert.match(css, /\.pratica-alternativas > p\s*\{[^}]*flex-basis:\s*100%/);
-  assert.match(css, /\.pratica-orador \+ p\s*\{[^}]*margin:/);
-  assert.match(css, /\.pratica textarea\s*\{[^}]*max-block-size:\s*50svh/);
-  assert.match(css, /\.guiada-turno:has\(\.guiada-escrita:not\(\[hidden\]\)\) \.voz:not\(\.voz-ativa\) \.principal/);
-
+  assert.match(css, /\.guiada-turno:has\(\.guiada-escrita:not\(\[hidden\]\)\) \.voz:not\(\.voz-ativa\) \.principal,[^{]+\{[^}]*background:\s*var\(--mint\)[^}]*box-shadow:\s*none/);
 });
 
-test('a ação principal alterna entre gravar e enviar no tema e na resposta', async t => {
-  const f = fixture(t, { ativo: true });
-  await setImmediate();
-  function conferir(envio, gravacao) {
-    const enviar = f.buscar(no => no.tag === 'button' && no.textContent === envio);
-    const gravar = f.buscar(no => no.tag === 'button' && no.textContent === gravacao);
-    f.editar('');
-    assert.equal(enviar.className, 'apoio');
-    assert.equal(gravar.pai.pai.className, 'pratica-captura');
-    f.editar(pedido);
-    assert.equal(enviar.className, 'principal');
-    assert.equal(gravar.pai.pai.className, 'pratica-captura pratica-voz-secundaria');
+const pratica = lerRegras('pratica.css');
+const parada = '.pratica-convite:not(:has(.voz-ativa))';
+const celular = '@container charles (width < 54rem)';
+const larga = '@container charles (min-width: 48rem)';
+const computador = '@container charles (min-width: 54rem)';
+function conferir(casos) {
+  for (const [seletor, consulta, ...declaracoes] of casos) {
+    const atuais = pratica(seletor, consulta);
+    for (const declaracao of declaracoes) assert.ok(atuais.includes(declaracao), `${consulta} ${seletor} pede ${declaracao}`);
   }
-  conferir('Começar a conversa', 'Dizer meu tema');
-  await f.clicar('Começar a conversa');
-  conferir('Enviar resposta', 'Gravar minha resposta');
-  const css = readFileSync(new URL('../public/navegacao.css', import.meta.url), 'utf8');
-  assert.match(css, /\.pratica-voz-secundaria \.voz:not\(\.voz-ativa\) \.principal,[^{]+\{[^}]*background:\s*var\(--mint\)[^}]*box-shadow:\s*none/);
+}
+
+test('a mesa da prática livre vai de borda a borda e o convite repete a cena do plano', () => {
+  conferir([
+    ['.pratica.conversa', '', 'max-inline-size: none', 'padding: 0 0 2rem'],
+    [`${parada} .mesa > .cena`, celular, 'height: min(60vw, 23rem, 45svh)'],
+    [`${parada} .balao`, celular, 'text-align: center'],
+    [`${parada} .balao > h1 + p`, celular, 'margin-inline: auto'],
+    ['.pratica-convite .balao > .pratica-alternativas', celular, 'justify-content: center'],
+    [`${parada} .balao`, '', 'padding-block-end: .5rem'],
+    [`${parada} .balao > .pratica-meios`, '', 'margin-block-start: 1.25rem'],
+    [`${parada} .balao h1`, computador, 'font-size: clamp(2.5rem, 4.05vw, 4rem)'],
+    ['.pratica-convite .pratica-meios', computador, 'justify-content: flex-start'],
+    ['.pratica-convite .pratica-meios > :empty', '', 'min-inline-size: 12rem'],
+    ['.pratica-convite .balao > [role="status"]', '', 'min-block-size: 1.5em', 'margin-block-start: .25rem']
+  ]);
+  // voz.css e navegacao.css carregam depois, então estas regras precisam de um seletor mais forte.
+  const css = readFileSync(new URL('../public/pratica.css', import.meta.url), 'utf8');
+  for (const seletor of ['.pratica.conversa', '.conversa .pratica-editor', '.pratica-convite .plano-atalhos',
+    '.pratica-convite .balao > h1 + p', '.pratica-convite .balao > [role="status"]', '.pratica-convite .balao > .pratica-alternativas']) {
+    assert.ok(css.includes(`.charles-app ${seletor} {`), seletor);
+    assert.ok(!css.includes(`  ${seletor} {`), seletor);
+  }
+});
+
+test('nenhum pseudo-elemento fica dentro de uma pseudo-classe que o navegador descartaria', () => {
+  const css = readFileSync(new URL('../public/pratica.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /:(?:is|where|has|not)\([^{}]*::[^{}]*\)/);
+});
+
+test('falar e escrever dividem a linha quando cabem e a gravação ocupa a etapa', () => {
+  conferir([
+    ['.pratica-meios > *', '', 'flex: 1 1 100%'],
+    ['.pratica-meios:has(.voz-ativa, .voz-escrever) > .apoio', '', 'display: none'],
+    [`${parada} .pratica-meios > *`, '', 'flex: 0 1 auto'],
+    ['.conversa .pratica-meios:not(:has(.voz-ativa, .voz-escrever)) > *', larga, 'flex: 0 1 auto'],
+    ['.pratica-convite:has(.voz-ativa) .plano-atalhos,\n.pratica-editor:has(> .pratica-meios .voz-ativa) > :not(.pratica-meios, h2, h2 + p)',
+      '', 'display: none']
+  ]);
+});
+
+test('ao escrever, o título acompanha o retrato, a fala perde o destaque e o campo cresce com o texto', () => {
+  conferir([
+    ['.conversa:has(.pratica-folha) .balao > h1', '@container charles (18rem <= width < 54rem)', 'min-block-size: 4rem', 'align-content: center'],
+    ['.conversa:has(.pratica-folha) .balao > p[lang="en"]', '', 'font: inherit'],
+    ['.pratica textarea', '', 'field-sizing: content', 'min-block-size: calc(3lh + 1em)'],
+    ['.pratica-editor > * + :not(:empty)', '', 'margin-block-start: .65rem']
+  ]);
 });

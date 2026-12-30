@@ -1,4 +1,5 @@
-import { avisoClareza, montarRetornoOral, preferirRetornoOral, reservarRotuloDaEscuta, validarRetornoOral } from './retorno-oral.js';
+import { avisoClareza, montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
+import { inserirOnda, montarMesa, rotular } from './mesa-ui.js';
 
 const limiteTema = 400;
 const limiteFala = 600;
@@ -7,6 +8,17 @@ const camposAviso = ['processador', 'finalidade', 'retencao', 'versaoAviso'];
 const camposFala = ['ingles', 'traducao', 'dica', 'exemplo', 'sentido'];
 const indisponivel = 'A conversa livre está indisponível. Você pode praticar com os áudios.';
 const descarte = 'O diálogo e os rascunhos desta prática serão descartados. Quer continuar?';
+const ideias = [
+  { objeto: 1, lugar: 'No café', nome: 'Combinar um horário', id: 'combinar',
+    tema: 'Quero combinar um horário para tomar café com uma amiga.' },
+  { objeto: 2, lugar: 'No hotel', nome: 'Trocar de quarto', id: 'reservas',
+    tema: 'Quero trocar para um quarto mais silencioso no hotel.' },
+  { objeto: 0, lugar: 'No cinema', nome: 'Falar do filme', id: 'conversar',
+    tema: 'Quero conversar sobre um filme que vi no cinema.' }
+];
+// O café recebe os temas sem cena própria, como o hotel.
+const artes = [['cinema', /\b(cinemas?|filmes?|movies?|films?)\b/i], ['viagem', /\b(aeroportos?|airports?|voos?|flights?)\b/i]];
+const arteDoTema = tema => artes.find(([, assunto]) => assunto.test(tema))?.[0] ?? 'cafe';
 
 function textoValido(valor, limite) {
   return typeof valor === 'string' && valor.trim().length > 0 && valor.length <= limite;
@@ -17,7 +29,7 @@ export function livre(ctx, temaInicial = '') {
   const doc = raiz.ownerDocument;
   const janela = doc.defaultView;
   const vida = new AbortController();
-  let aviso, pedido, operacao, gravador, campo, enviar, fala, cartao;
+  let aviso, pedido, operacao, gravador, campo, legenda, enviar, fala, onda;
   let historico = [];
   const confirmados = () => ctx.confirmados ?? ctx.dados;
   let entrada = temaInicial || confirmados().tema || '';
@@ -31,8 +43,9 @@ export function livre(ctx, temaInicial = '') {
   }
   const ingles = texto => Object.assign(criar('p', texto), { lang: 'en' });
 
-  function botao(texto, acao, classe = 'simples') {
-    const no = criar('button', texto, classe);
+  function botao(texto, acao, classe = 'simples', icone) {
+    const no = criar('button', icone ? '' : texto, classe);
+    if (icone) rotular(no, texto, icone);
     no.type = 'button';
     no.onclick = () => {
       if (painel.contains(no)) return acao(no);
@@ -45,11 +58,9 @@ export function livre(ctx, temaInicial = '') {
     return no;
   }
 
-  const painel = criar('section', '', 'pratica');
+  const painel = criar('section');
   const titulo = criar('h1');
   titulo.tabIndex = -1;
-  const conversa = criar('div');
-  const editor = criar('section', '', 'papel pratica-editor');
   const avisoTexto = criar('div', '', 'pratica-aviso');
   const envio = criar('div', '', 'pratica-envio');
   const voz = criar('div');
@@ -59,22 +70,28 @@ export function livre(ctx, temaInicial = '') {
     if (escuta) pararEscuta();
   }, { capture: true, signal: vida.signal });
   const estado = criar('p');
-  estado.setAttribute('role', 'status');
-  const acoes = criar('div', '', 'acoes');
+  const limite = criar('p', '', 'erro');
+  limite.id = 'limite-do-texto';
+  for (const no of [estado, limite]) no.setAttribute('role', 'status');
   const alternativas = criar('div', '', 'pratica-alternativas acoes');
-  const revisao = criar('div');
+  const audios = botao('Praticar com os áudios', guiada);
   const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar());
-  painel.append(titulo, conversa, editor, estado, acoes, alternativas, revisao);
   const mensagem = texto => { estado.textContent = texto; };
   const temaSalvo = 'Tema guardado na sua conta.';
 
+  // Consultar o aviso também usa `pedido`, mas só acontece sem aviso.
+  const enviando = () => Boolean(aviso && pedido);
   function atualizar() {
-    campo.readOnly = Boolean(pedido);
+    const consultando = aviso === undefined && Boolean(pedido);
+    campo.readOnly = enviando();
     enviar.setAttribute('aria-disabled', String(!aviso || Boolean(pedido)));
+    enviar.className = aviso ? 'principal' : 'apoio';
+    audios.className = aviso ? 'apoio' : 'principal';
     privacidade.textContent = aviso || pedido ? 'Bloquear novos envios' : 'Ler aviso e tentar reconectar';
-    destaque();
+    privacidade.className = aviso || pedido ? 'simples' : 'apoio';
+    voz.hidden = !aviso && !consultando;
     avisoTexto.replaceChildren();
-    alternativas.hidden = Boolean(aviso) && !falhou;
+    alternativas.hidden = consultando || (Boolean(aviso) && !falhou);
     if (aviso) {
       const dados = criar('dl');
       for (const [chave, rotulo] of [['processador', 'Destinatário'], ['finalidade', 'Finalidade'],
@@ -89,11 +106,6 @@ export function livre(ctx, temaInicial = '') {
         resumo: 'só o resumo que você conferir' };
       avisoTexto.append(criar('p', `Ao confirmar, você envia ${partes[fase]} para ${aviso.processador}.`), termos);
     }
-  }
-  function destaque() {
-    const escrito = Boolean(campo.value.trim()) || fase === 'resumo';
-    enviar.className = escrito && aviso ? 'principal' : 'apoio';
-    voz.className = escrito ? 'pratica-captura pratica-voz-secundaria' : 'pratica-captura';
   }
   function pararVoz() {
     captura?.abort();
@@ -115,9 +127,8 @@ export function livre(ctx, temaInicial = '') {
         preencher(texto);
         const observacao = fase === 'resposta' ? validarRetornoOral(texto, modo, pronuncia) : null;
         if (observacao) transcricao = { texto, observacao };
-        if (!textoValido(texto, campo.maxLength)) mensagem(`Encurte o texto para até ${campo.maxLength} caracteres.`);
       },
-      aoEscrever: () => { if (!sinal.aborted) campo.focus(); },
+      aoEscrever: () => { if (!sinal.aborted) ir('escrever'); },
       aoExpirar: () => { if (!sinal.aborted) expirar(); }
     });
   }
@@ -125,14 +136,17 @@ export function livre(ctx, temaInicial = '') {
     pedido?.abort();
     pedido = null;
   }
+  const animar = ativa => onda.setAttribute('class', ativa ? 'icone onda onda-ativa' : 'icone onda');
   function pararEscuta() {
-    if (escuta) escuta.legenda.textContent = escuta.rotulo;
+    if (escuta) {
+      escuta.legenda.textContent = escuta.rotulo;
+      animar(false);
+    }
     escuta = null;
     ctx.pararAudio();
   }
   function bloquear() {
     transcricao = null;
-    retornoOral?.ocultar?.();
     cancelarPedido();
     aviso = null;
     pararVoz();
@@ -218,11 +232,8 @@ export function livre(ctx, temaInicial = '') {
   }
   function enviarTexto() {
     if (!aviso || pedido) return;
-    const texto = campo.value.trim();
-    if (!textoValido(texto, campo.maxLength)) {
-      mensagem(`Use de 1 a ${campo.maxLength} caracteres.`);
-      return campo.focus();
-    }
+    const texto = textoPronto();
+    if (!texto) return;
     if (fase === 'tema') entrada = texto;
     const respondendo = fase === 'resposta';
     const proximoTema = respondendo ? resumoConfirmado ?? entrada : texto;
@@ -233,7 +244,6 @@ export function livre(ctx, temaInicial = '') {
       operacao = { body, versao, id: janela.crypto.randomUUID() };
     }
     if (operacao.recebida) return mensagem('Esse envio já foi recebido. Edite o texto ou comece outro tema.');
-    retornoOral?.ocultar?.();
     pararVoz();
     pararEscuta();
     return executar(async (prazo, sinal) => {
@@ -278,18 +288,19 @@ export function livre(ctx, temaInicial = '') {
       fala = dados;
       versaoLida = versao;
       fase = turnos.length === respostasPorRodada * 2 ? 'resumo' : 'resposta';
-      render();
       mensagem('');
-      cartao.focus();
+      render().focus();
     }, 'Enviando…', 'A resposta não chegou. Você pode tentar o mesmo envio de novo.');
   }
 
+  // O recado vale enquanto a pessoa estiver na mesma rodada, mesmo que já tenha mudado de etapa.
   async function guardar(botao, dados, sucesso) {
+    const rodada = campo;
     botao.disabled = true;
     const ok = await dados().catch(() => false);
     botao.disabled = false;
     const avisar = ok ? mensagem : ctx.avisar ?? mensagem;
-    if (painel.contains(botao)) avisar(ok ? sucesso() : 'Ainda não foi salvo. Você pode tentar de novo.');
+    if (campo === rodada && !vida.signal.aborted) avisar(ok ? sucesso() : 'Ainda não foi salvo. Você pode tentar de novo.');
   }
   function guardarFrase(botao, { en, pt }) {
     if (!textoValido(en, limiteTema) || !textoValido(pt, limiteTema)) {
@@ -308,10 +319,8 @@ export function livre(ctx, temaInicial = '') {
     limparDialogo();
     versaoLida = null;
     fase = 'tema';
-    render();
+    render().focus();
     montarVoz();
-    campo.focus();
-    mensagem('');
   }
   function guiada() {
     const id = ctx.sugerirHabilidade({
@@ -324,115 +333,218 @@ export function livre(ctx, temaInicial = '') {
     const cena = candidatas.length ? ctx.recomendar(confirmados(), candidatas).cena : null;
     ctx.ir(cena ? 'cena' : 'catalogo', cena?.id ?? id);
   }
-  function preencher(texto, id) {
-    if (pedido) return;
-    transcricao = null;
-    campo.value = texto;
-    campo.oninput();
-    if (fase === 'tema' && id) atalho = { texto, id };
+  function textoPronto() {
+    const texto = campo.value.trim();
+    if (textoValido(texto, campo.maxLength)) return texto;
+    limite.textContent = `Use de 1 a ${campo.maxLength} caracteres.`;
     campo.focus();
   }
-  function escolhas() {
-    const ideias = criar('div', '', 'acoes');
-    ideias.append(...habilidades.map(item => botao(item.titulo, () => preencher(item.descritor, item.id), 'apoio')));
+  function revisar() {
+    ir(textoValido(campo.value.trim(), campo.maxLength) ? 'conferir' : 'escrever');
+    textoPronto();
+  }
+  function preencher(texto, id) {
+    campo.value = texto;
+    campo.oninput();
+    if (id) atalho = { texto, id };
+    revisar();
+  }
+  // Mudar de etapa interrompe o envio em curso, a escuta e a gravação pendente. O texto continua.
+  function ir(destino) {
+    if (enviando()) cancelarPedido();
+    pararEscuta();
+    if (!gravador || gravador.pendente?.()) montarVoz();
+    if (aviso) mensagem('');
+    mostrar(destino).focus();
+  }
+
+  function outrasIdeias() {
+    const areas = criar('div', '', 'acoes');
+    areas.append(...habilidades.map(item => botao(item.titulo, () => preencher(item.descritor, item.id), 'apoio')));
     const frases = criar('div', '', 'acoes');
     for (const { en } of confirmados().frases ?? []) {
-      frases.append(botao(en, controle => preencher(controle.textContent), 'apoio'));
+      frases.append(botao(en, () => preencher(en), 'apoio'));
       frases.lastChild.lang = 'en';
     }
-    return detalhes('Ver outras ideias', criar('h3', 'Por habilidade'), ideias, criar('h3', 'Do seu caderno'),
+    return detalhes('Ver outras ideias', criar('h3', 'Por habilidade'), areas, criar('h3', 'Do seu caderno'),
       frases.childElementCount ? frases : criar('p', 'As frases que você guardar aparecem aqui.'));
   }
-  function falaAtual() {
-    const frase = { en: fala.ingles, pt: fala.traducao };
+  function verExemplo() {
     const exemplo = { en: fala.exemplo, pt: fala.sentido };
-    cartao = criar('p', fase === 'resumo' ? 'Onde a conversa parou' : 'Charles', 'pratica-orador');
+    return detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo)));
+  }
+  function nomear(texto, lang = 'pt-BR') {
+    titulo.lang = lang;
+    titulo.textContent = texto;
+    return titulo;
+  }
+  function meios() {
+    const linha = criar('div', '', 'pratica-meios');
+    linha.append(voz, botao('Escrever', () => ir('escrever'), 'apoio', 'lapis'));
+    return linha;
+  }
+  const pausar = () => botao('Pausar', () => ir('pausa'), 'simples', 'pausa');
+  const voltar = () => botao('Voltar', () => ir('inicio'));
+
+  function falaDoCharles(balao, contexto) {
+    const frase = { en: fala.ingles, pt: fala.traducao };
+    const cartao = criar('p', contexto, 'fala-contexto');
     cartao.tabIndex = -1;
-    const rotuloParar = 'Parar áudio';
-    function ritmo(rotulo, lento) {
+    function ritmo(rotulo, lento, icone) {
       const controle = botao('', async () => {
         if (escuta?.controle === controle) return pararEscuta();
         if (gravador?.pendente?.()) return mensagem('Conclua ou descarte a gravação para ouvir o Charles.');
-        if (retornoOral?.bloquearEscuta?.('o Charles')) return;
-        retornoOral?.parar?.();
         if (escuta) pararEscuta();
         mensagem('');
         const atual = escuta = { controle, legenda, rotulo };
-        legenda.textContent = rotuloParar;
+        legenda.textContent = 'Parar';
+        animar(true);
         const tocou = await ctx.falar(frase, lento).catch(() => false);
         if (escuta !== atual) return;
         legenda.textContent = rotulo;
+        animar(false);
         escuta = null;
         if (!tocou) mensagem('O áudio não tocou. Você pode ouvir de novo ou ler a fala.');
       }, 'apoio');
-      const legenda = reservarRotuloDaEscuta(controle, rotulo, rotuloParar);
+      const legenda = rotular(controle, rotulo, icone);
       return controle;
     }
-    const controles = criar('div', '', 'acoes');
-    const ritmos = criar('div', '', 'pratica-ritmos');
+    const ritmos = criar('div', '', 'fala-ritmos');
     ritmos.setAttribute('role', 'group');
     ritmos.setAttribute('aria-label', 'Ritmos de escuta');
-    ritmos.append(ritmo('Ouvir', false), ritmo('Devagar', true));
-    controles.append(ritmos, botao('Guardar frase', no => guardarFrase(no, frase)));
-    conversa.replaceChildren(cartao, ingles(frase.en), controles, detalhes('Traduzir', criar('p', frase.pt)),
-      detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo))));
+    ritmos.append(ritmo('Ouvir', false, 'ondas'), ritmo('Devagar', true, 'tartaruga'));
+    const traducao = Object.assign(criar('p', frase.pt), { hidden: true });
+    const traduzir = botao('Traduzir', () => {
+      traducao.hidden = !traducao.hidden;
+      traduzir.setAttribute('aria-expanded', String(!traducao.hidden));
+    }, 'simples', 'traducao');
+    traduzir.setAttribute('aria-expanded', 'false');
+    const acoes = criar('div', '', 'acoes');
+    acoes.append(traduzir, botao('Guardar frase', no => guardarFrase(no, frase), 'simples', 'marcador'));
+    balao.append(cartao, nomear(frase.en, 'en'));
+    onda = inserirOnda(balao);
+    balao.append(ritmos, acoes, traducao);
+    return cartao;
+  }
+
+  // Cada etapa preenche o balão e a seção depois do xadrez e devolve onde o foco começa.
+  const etapas = {
+    tema(balao, turno) {
+      turno.className = 'faixa-xadrez plano-atalhos';
+      balao.append(nomear('O que vamos praticar?'), criar('p', 'Me conte em português ou inglês. Eu começo a conversa.'), meios(),
+        estado, alternativas);
+      const areas = criar('div', '', 'plano-areas');
+      for (const { objeto, lugar, nome, tema, id } of ideias) {
+        const ideia = botao('', () => preencher(tema, id), 'plano-area');
+        const figura = criar('span', '', `object object-${objeto}`);
+        figura.setAttribute('aria-hidden', 'true');
+        const rotulo = criar('span');
+        rotulo.append(criar('strong', lugar), criar('small', nome));
+        ideia.append(figura, rotulo);
+        areas.append(ideia);
+      }
+      turno.append(criar('h2', 'Ideias para começar'), areas);
+      if (campo.value.trim()) turno.append(botao('Retomar meu tema', revisar));
+      turno.append(privacidade);
+      return titulo;
+    },
+    resposta(balao, turno) {
+      turno.append(estado, criar('h2', 'Sua vez'), criar('p', fala.dica), criar('p', 'Responda em português ou inglês.'),
+        meios(), pausar(), verExemplo(), alternativas, privacidade);
+      return falaDoCharles(balao, ideias.find(({ tema }) => tema === entrada)?.lugar ?? 'Charles');
+    },
+    resumo(balao, turno) {
+      const cartao = falaDoCharles(balao, 'Onde a conversa parou');
+      turno.append(criar('h2', 'Conferir e continuar'),
+        criar('p', 'Revise o objetivo, o combinado e o que falta resolver. O diálogo será descartado ao sair.'),
+        legenda, limite, envio, estado, detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
+          papel === 'charles' ? ingles(`Charles: ${texto}`) : criar('p', `Você: ${texto}`))));
+      if (observacaoOral?.tipo === 'dica') balao.append(botao('Ver dica para sua fala', () => ir('dica'), 'apoio', 'ondas'));
+      else if (observacaoOral) retornoOral = montarRetornoOral(ctx, turno, observacaoOral);
+      turno.append(pausar(), alternativas, privacidade);
+      return cartao;
+    },
+    escrever(balao, turno) {
+      const tema = fase === 'tema';
+      balao.append(nomear(tema ? 'O que vamos praticar?' : 'Como você respon\u00ADderia?'),
+        tema ? criar('p', 'Escreva em português ou inglês.') : ingles(fala.ingles));
+      turno.append(estado, legenda, limite, botao('Conferir antes de enviar', revisar, 'principal'), voltar(),
+        tema ? outrasIdeias() : verExemplo());
+      return campo;
+    },
+    conferir(balao, turno) {
+      balao.append(nomear(fase === 'tema' ? 'É esse o tema?' : 'Vamos conferir?'));
+      turno.append(criar('blockquote', campo.value.trim()), botao('Editar texto', () => ir('escrever'), 'apoio', 'lapis'),
+        envio, estado, voltar(), alternativas, privacidade);
+      return titulo;
+    },
+    pausa(balao, turno) {
+      balao.append(nomear('Conversa em pausa'), criar('p', 'Você pode continuar daqui enquanto esta tela estiver aberta.'));
+      turno.append(estado, botao('Retomar a conversa', () => ir('inicio'), 'principal'), botao('Mudar de assunto', trocarTema),
+        botao('Sugerir uma revisão', no => {
+          const sugestao = botao('Abrir uma conversa guiada', guiada, 'apoio');
+          no.replaceWith(criar('p', 'Você pode retomar a dúvida em uma conversa do seu plano.'), sugestao);
+          sugestao.focus();
+        }), botao('Encerrar', () => ctx.ir('inicio')));
+      return titulo;
+    },
+    dica(balao, turno) {
+      retornoOral = montarRetornoOral(ctx, balao, observacaoOral, pararEscuta, 'h1', turno);
+      turno.append(botao('Voltar à conversa', () => ir('inicio')));
+      const trecho = balao.querySelector('h1');
+      trecho.tabIndex = -1;
+      return trecho;
+    }
+  };
+  function mostrar(passo) {
+    retornoOral?.remover();
+    retornoOral = null;
+    limite.textContent = '';
+    const convite = fase === 'tema' && passo === 'inicio';
+    const folha = ['escrever', 'conferir', 'pausa'].includes(passo);
+    painel.className = convite ? 'pratica conversa pratica-convite' : 'pratica conversa';
+    painel.replaceChildren();
+    alternativas.replaceChildren(...convite ? [] : [criar('p', 'Se você escolher guardar o tema, ele ficará na sua conta.'),
+      botao('Guardar tema na conta', guardarTema, 'apoio')], audios, botao('Ver outras conversas', () => ctx.ir('catalogo')));
+    const balao = montarMesa(painel, convite ? 'cafe' : arteDoTema(fase === 'tema' ? campo.value : entrada));
+    const turno = criar('section', '', folha ? 'faixa-xadrez pratica-editor pratica-folha' : 'faixa-xadrez pratica-editor');
+    painel.append(turno);
+    const foco = etapas[passo === 'inicio' ? fase : passo](balao, turno);
+    atualizar();
+    janela.scrollTo?.(0, 0);
+    return foco;
   }
   function render() {
-    titulo.textContent = { tema: 'O que você quer praticar?', resposta: 'Prática livre', resumo: 'Conferir e continuar' }[fase];
-    if (fala) falaAtual();
-    else conversa.replaceChildren();
-    const rotulos = { tema: ['Seu tema', 'Começar a conversa'],
-      resposta: ['Sua resposta', 'Enviar resposta'],
-      resumo: ['Resumo da rodada', 'Confirmar resumo e continuar'] };
-    const [rotulo, acao] = rotulos[fase];
+    const [rotulo, acao] = { tema: ['Seu tema', 'Começar a conversa'], resposta: ['Sua resposta', 'Enviar resposta'],
+      resumo: ['Resumo da rodada', 'Confirmar resumo e continuar'] }[fase];
     campo = criar('textarea');
     campo.oninput = () => {
       transcricao = null;
+      limite.textContent = '';
       if (fase === 'tema') atalho = undefined;
       if (estado.textContent === temaSalvo) mensagem('');
-      destaque();
     };
     campo.rows = fase === 'resumo' ? 6 : 3;
     campo.maxLength = fase === 'resposta' ? limiteFala : limiteTema;
-    const legenda = criar('label', rotulo);
+    campo.setAttribute('aria-describedby', limite.id);
+    legenda = criar('label', rotulo);
     legenda.append(campo);
     if (fase === 'tema') campo.value = entrada;
     if (fase === 'resumo') campo.value = ctx.sugerirResumo({
       contexto: resumoConfirmado ?? entrada, falas: historico, ultimaFala: fala.ingles
     });
     enviar = botao(acao, enviarTexto, 'principal');
-    editor.replaceChildren();
-    if (fase === 'tema') editor.append(criar('p', 'Você pode falar ou escrever em português ou inglês.'));
-    if (fase === 'resposta') editor.append(criar('h2', 'Sua vez'), criar('p', fala.dica), criar('p', 'Responda em português ou inglês.'));
-    if (fase === 'resumo') editor.append(criar('p', 'Revise o objetivo, o combinado e o que falta resolver. O diálogo será descartado ao sair.'));
     envio.replaceChildren(avisoTexto, enviar);
-    editor.append(legenda, voz, envio);
-    if (fase === 'tema') editor.append(escolhas());
-    if (fase === 'resumo') editor.append(detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
-      papel === 'charles' ? ingles(`Charles: ${texto}`) : criar('p', `Você: ${texto}`))));
-    if (fase === 'resumo' && observacaoOral) retornoOral = montarRetornoOral(ctx, editor, observacaoOral, pararEscuta, 'h2');
-    acoes.replaceChildren(botao(fase === 'tema' ? 'Pausar' : 'Encerrar', () => ctx.ir('inicio')));
-    if (fase !== 'tema') acoes.append(botao('Mudar de assunto', trocarTema));
-    acoes.append(privacidade);
-    alternativas.replaceChildren(criar('p', 'Se você escolher guardar o tema, ele ficará na sua conta.'),
-      botao('Guardar tema na conta', guardarTema, 'apoio'), botao('Praticar com os áudios', guiada, 'principal'),
-      botao('Ver outras conversas', () => ctx.ir('catalogo')));
-    revisao.replaceChildren();
-    if (fase !== 'tema') {
-      revisao.append(botao('Sugerir uma revisão', no => {
-        const sugestao = botao('Abrir uma conversa guiada', guiada, 'apoio');
-        no.replaceWith(criar('p', 'Você pode retomar a dúvida em uma conversa do seu plano.'), sugestao);
-        sugestao.focus();
-      }));
-    }
-    atualizar();
+    return mostrar('inicio');
   }
 
   raiz.append(painel);
-  render();
-  titulo.focus();
+  render().focus();
+  if (temaInicial) revisar();
+  // O tema que já está na conta não se perde ao sair.
+  const rascunho = () => campo.value.trim() && campo.value.trim() !== confirmados().tema?.trim();
   ctx.aoSair(() =>
-    vida.signal.aborted || !(fala || campo.value.trim() || gravador?.pendente?.()) || janela.confirm(descarte));
+    vida.signal.aborted || !(fala || rascunho() || gravador?.pendente?.()) || janela.confirm(descarte));
   function ocultar() {
     if (pedido) mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
     cancelarPedido();
