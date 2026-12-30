@@ -48,8 +48,11 @@ class Texto {
 }
 
 function combina(no, seletor) {
-  const partes = seletor.match(/^[\w-]+|\.[\w-]+|#[\w-]+|\[[\w-]+(?:="[^"]*")?\]/g);
-  assert.equal(partes?.join(''), seletor, 'Seletor sem suporte na tela de teste: ' + seletor);
+  const niveis = seletor.split(' > ');
+  const proprio = niveis.pop();
+  const partes = proprio.match(/^[\w-]+|\.[\w-]+|#[\w-]+|\[[\w-]+(?:="[^"]*")?\]/g);
+  assert.equal(partes?.join(''), proprio, 'Seletor sem suporte na tela de teste: ' + seletor);
+  if (niveis.length && !(no.pai && combina(no.pai, niveis.join(' > ')))) return false;
   return partes.every(parte => {
     if (parte.startsWith('.')) return no.classList.contains(parte.slice(1));
     if (parte.startsWith('#')) return no.id === parte.slice(1);
@@ -305,7 +308,7 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
     }
 
     Object.assign(janela, {
-      location: { pathname: '/', reload() {} }, crypto, scrollTo() {},
+      location: { pathname: '/', reload() {} }, crypto, scrollY: 0, scrollTo(_, topo) { this.scrollY = topo; },
       confirm(pergunta) { navegador.perguntas.push(pergunta); return navegador.aceitar; },
       fetch: seguir,
       MutationObserver: class {
@@ -389,6 +392,20 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
       get titulo() { return limpar(doc.getElementById('app').querySelector('h1')?.textContent ?? ''); },
       get foco() { return doc.activeElement; },
       get saiu() { return saiu; },
+      get rolagem() { return janela.scrollY; },
+      rolar(topo) { janela.scrollY = topo; },
+      // Como ao trocar de aplicativo no aparelho: a página avisa que foi ocultada e depois que voltou.
+      alternar(oculta) {
+        doc.hidden = oculta;
+        doc.dispatchEvent(new Event('visibilitychange'));
+        // O navegador tira o foco do que deixa de ser exibido.
+        if (oculta) doc.focado = undefined;
+      },
+      focar(rotulo) {
+        const [controle] = controles(rotulo);
+        assert.ok(controle, 'Controle ausente: ' + rotulo);
+        controle.focus();
+      },
       tem: rotulo => controles(rotulo).length > 0,
       ate: esperar,
       ver: trecho => esperar(() => texto().includes(trecho), () => 'Não apareceu: ' + trecho),

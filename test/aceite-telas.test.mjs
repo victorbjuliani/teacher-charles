@@ -133,6 +133,41 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('voltar de outro aplicativo na guiada devolve o recado, o lugar e o foco', async t => {
+    const { navegador } = preparar(t);
+    const tela = await entrar(navegador);
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    const recado = 'A gravação foi descartada ao ocultar a página.';
+    await tela.tocar('Começar a conversa');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+    await tela.tocar('Gravar minha resposta');
+    await tela.ver('Gravando no aparelho');
+    const envios = navegador.enviados('/api/').length;
+
+    // Com a tela escondida, o aparelho pode perder a rolagem e o foco.
+    tela.rolar(120);
+    tela.alternar(true);
+    assert.equal(navegador.trilhasVivas, 0, 'Ocultar a página desliga o microfone');
+    tela.rolar(0);
+    tela.alternar(false);
+    await tela.ver(recado);
+    assert.equal(tela.rolagem, 120, 'A volta devolve a posição');
+    assert.equal(tela.foco.tagName, 'H1', 'Sem “Parar gravação”, o foco vai para o título');
+    assert.equal(tela.tem('Parar gravação') || tela.tem('Ouvir minha gravação'), false, 'A captura foi descartada');
+    assert.equal(navegador.enviados('/api/').length, envios, 'Nada é enviado');
+
+    tela.focar('Gravar minha resposta');
+    tela.rolar(80);
+    tela.alternar(true);
+    tela.rolar(0);
+    tela.alternar(false);
+    await tela.ver(recado);
+    assert.equal(tela.rolagem, 80, 'A volta devolve a posição');
+    assert.equal(tela.foco.rotulo, 'Gravar minha resposta', 'O foco volta ao controle');
+    tela.fechar();
+  });
+
   await t.test('o ensaio local e a escrita levam a conversa ao progresso e ao caderno sem envio de áudio', async t => {
     const { navegador, conta } = preparar(t);
     const tela = await entrar(navegador);
