@@ -398,7 +398,9 @@ export function guiada(ctx, cena) {
     prepararResposta(etapa);
     turno.append(resposta, botao('Pausar', async controle => {
       if (!confirmarSaida()) return;
-      ocultar();
+      parar();
+      pararVoz();
+      montarVoz(etapa);
       campo.value = '';
       resposta.inert = pausando = true;
       controle.setAttribute('aria-disabled', 'true');
@@ -470,11 +472,6 @@ export function guiada(ctx, cena) {
     painel.append(turno);
     foco(balao.querySelector('h1'));
   }
-  function ocultar() {
-    parar();
-    pararVoz();
-    if (!estado.encerrada) montarVoz(estado.etapa);
-  }
   function desmontar() {
     if (vida.signal.aborted) return;
     vida.abort();
@@ -497,8 +494,9 @@ export function guiada(ctx, cena) {
   });
   ctx.aoConfirmarDados?.(conferir);
   signal.addEventListener('abort', desmontar, { signal: vida.signal });
-  doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
-  doc.defaultView.addEventListener('pagehide', ocultar, { signal: vida.signal });
+  // Ao ocultar a página, o gravador descarta a captura e deixa o recado. Refazê-lo aqui apagaria esse recado.
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) parar(); }, { signal: vida.signal });
+  doc.defaultView.addEventListener('pagehide', () => parar(), { signal: vida.signal });
   if (signal.aborted) desmontar();
   else { raiz.append(painel); montar(); }
   return desmontar;
