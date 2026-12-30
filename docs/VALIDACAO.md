@@ -1,6 +1,6 @@
 # Validação
 
-Cada linha traz um requisito dos planos de ensino e de interface ou das issues #68 a #84, a prova que rodou nesta versão e até onde ela vale. PASS e FAIL são resultados de provas executadas. NOT_RUN é o que ainda não rodou, mesmo quando há uma prova parecida em outra linha.
+Cada linha traz um requisito dos planos de ensino e de interface ou das issues de #68 a #87, a prova que rodou nesta versão e até onde ela vale. PASS e FAIL são resultados de provas executadas. NOT_RUN é o que ainda não rodou, mesmo quando há uma prova parecida em outra linha.
 
 As provas usam dados sintéticos e provedores simulados.
 
@@ -30,7 +30,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Revisão em 1, 3, 7 e 14 dias, sem alongar por repetição nem reduzir por falha técnica | `evolucao`, Pacote | PASS | Datas simuladas |
 | Pedir repetição conta como estratégia | Pacote, `cenas` | PASS | |
 | Ajuda ajustada em escuta e resposta, pela preferência e pelo histórico | `guiada` | PASS | |
-| Orientação coerente depois de resolver por escrito, sem ajuda | Telas, leitura do resultado | FAIL | A tela pede para confirmar antes de abrir o exemplo, o que a pessoa acabou de fazer |
+| Orientação coerente depois de resolver sem ajuda, por escrito ou com a transcrição editada | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | Convida a falar na próxima revisão. No pacote, o caso por escrito; a transcrição editada, na suíte |
 | Revisão bilíngue das situações e escuta das 144 gravações nos dois ritmos | Pessoa | NOT_RUN | O pacote confere bytes e endereços, sem julgar o som |
 
 ## Prática livre
@@ -42,7 +42,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Sexta resposta com resumo editável, e rodada nova só com o resumo | Pacote, Telas, Chrome | PASS | Professor simulado |
 | Mudar de assunto, encerrar e sair com confirmação de descarte | `pratica`, Telas, Chrome | PASS | |
 | Sugerir uma revisão do plano sem mudar a autonomia | `pratica`, `tema-livre` | PASS | |
-| Bloquear novos envios em qualquer etapa | `interface-pratica`, Telas, Chrome | PASS | A etapa da dica está na linha da #74 |
+| Bloquear novos envios em qualquer etapa | `interface-pratica`, `pratica`, Telas, Chrome | PASS | Na dica, o ensaio é descartado e o microfone é desligado |
 | Qualidade da conversa, da transcrição e da análise de clareza | Provedores reais | NOT_RUN | |
 | Fala com ruído e números | Provedores reais | NOT_RUN | |
 
@@ -75,7 +75,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Exportação igual ao que está na conta | Telas, Chrome | PASS | |
 | Exclusão confirmada, que persiste e não traz de volta os registros antigos | Pacote, Telas, Chrome | PASS | SQLite |
 | Edição em duas abas e resposta de salvamento perdida | `sessao`, Pacote | PASS | |
-| Volta à versão anterior e retorno, com pausa, frase e exclusão preservadas | Dois Workers sobre a mesma base | PASS | SQLite, com a `main` e com a versão anterior à #76 |
+| Volta à versão anterior e retorno, com pausa, frase e exclusão preservadas | Dois Workers sobre a mesma base | PASS | SQLite, com as versões anteriores à #87, à #84 e à #76 |
 | A mesma troca de versão e a recuperação de backup | D1 remoto | NOT_RUN | |
 | Continuar em outro aparelho | Aparelho físico | NOT_RUN | |
 | Convite com permissão de uso e sem edição | Hospedagem de destino | NOT_RUN | |
@@ -113,7 +113,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | TalkBack e outros leitores de tela, com os dois idiomas | Leitor de tela | NOT_RUN | |
 | Teclado virtual, rotação, gesto de voltar e fonte do sistema | Aparelho físico | NOT_RUN | |
 
-## Issues #68 a #84
+## Issues de #68 a #87
 
 | Issue | Prova nesta versão | Resultado | Alcance |
 | --- | --- | --- | --- |
@@ -122,13 +122,27 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | #71 Caderno no progresso, nas frases e na conta | `interface-perfil`, Telas, Chrome | PASS | |
 | #72 Prática guiada e dica na mesa | `guiada`, `retorno-oral`, Telas, Chrome | PASS | |
 | #73 Tema e conversa na prática livre | `interface-pratica`, Telas, Chrome | PASS | |
-| #74 Simplicidade e acabamento | `pratica` | FAIL | Um teste do bloqueio de envios durante a dica falha nesta versão |
-| #74 Tempo da primeira visita e da recarga | Medição no Chrome | NOT_RUN | Medido só na entrega da #74 |
-| #75 Foco em “Revisar registros” depois de falha | `sessao` | PASS | O anúncio no TalkBack está no roteiro do aparelho |
-| #77 Memória dos testes com tela simulada | Comparação forçada a falhar em Telas, com 1 GB | PASS | Falhou pela asserção em menos de 1 s |
+| #74 Simplicidade e acabamento | `pratica`, `voz`, Telas, Chrome | PASS | Toque e tamanhos emulados. A comparação com os desenhos originais é visual e foi feita à parte |
+| #74 Medir a primeira visita e a recarga | Medição no Chrome | PASS | Valores abaixo. Não há limite definido, e a maior pintura ficou cerca de 0,3 s mais lenta a frio |
+| #75 Foco em “Revisar registros” depois de falha | `sessao`, Chrome | PASS | O anúncio no TalkBack está no roteiro do aparelho |
+| #77 Memória dos testes com tela simulada | Comparação forçada a falhar em Telas e nos testes de tela da suíte, com 1 GB | PASS | Falharam pela asserção em menos de 1 s |
 | #81 Voltar uma etapa por vez | `pratica`, `interface-ciclo`, Telas, Chrome | PASS | Voltar do navegador. O gesto do Android é NOT_RUN |
+| #85 Orientar para a fala quem resolveu por escrito ou editando | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | No resultado e no progresso |
 
-As #69, #76, #78, #79, #80, #82, #83 e #84 são as entregas dessas issues e do polimento anterior.
+As #69, #76, #78, #79, #80, #82, #83, #84, #86 e #87 são as entregas dessas issues e do polimento anterior.
+
+### Primeira visita e recarga
+
+Chrome para Linux em 390 × 844 com densidade 2, processador quatro vezes mais lento, 1,6 Mbps de descida e 100 ms de latência, servidor local e conta sintética. Mediana de três perfis novos. A comparação é com a versão anterior à #76.
+
+| Medida | Anterior à #76 | Esta versão |
+| --- | --- | --- |
+| Maior pintura (LCP) na primeira visita | 3,40 s | 3,70 s |
+| LCP na recarga | 2,06 s | 2,24 s |
+| Mudança de leiaute (CLS) | 0,0002 | 0,0002 |
+| Transferido na primeira visita | 499 kB | 543 kB |
+| Transferido na recarga | 295 kB | 324 kB |
+| Áudios baixados antes do toque | 0 | 0 |
 
 ## Piloto
 

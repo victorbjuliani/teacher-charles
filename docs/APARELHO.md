@@ -23,7 +23,7 @@ Anote em cada passo PASS, FAIL ou NOT_RUN, com o modelo do aparelho, a versão d
 1. Em “Mudança de planos”, toque em **Ouvir**, depois em **Gravar minha resposta** e negue o acesso. A tela oferece **Ver instruções** e **Prefiro escrever**.
 2. Libere o microfone nas permissões do site e grave de novo. O indicador de microfone do Android acende ao gravar e apaga em **Parar gravação**.
 3. Toque em **Ouvir minha gravação**. O som sai audível.
-4. Comece outra gravação e troque de aplicativo. Ao voltar, a gravação foi descartada e o microfone está desligado.
+4. Toque em **Gravar de novo** e troque de aplicativo. Ao voltar, a gravação foi descartada e o microfone está desligado.
 5. Se a transcrição estiver ligada, grave uma frase com um número, toque em **Ver como transcrever**, leia o aviso e envie. Confira o texto. Repita com uma televisão ou rua ao fundo.
 
 ## 4. Voltar por gesto
