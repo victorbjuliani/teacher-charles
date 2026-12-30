@@ -59,6 +59,24 @@ test('em janela baixa, a etapa de escrever encurta, e a transcrição só parece
   assert.ok(css.lastIndexOf('.conversa textarea {') > css.indexOf('.voz textarea {'));
 });
 
+test('em janela baixa, quem grava fica com “Parar gravação” à vista, a tarefa e a dica', () => {
+  const regras = lerRegras('voz.css');
+  const baixa = '@media (max-height: 30rem)';
+  const gravando = '.conversa:has(.voz-parar) ';
+  const apoio = `${gravando}.faixa-xadrez h2,\n  ${gravando}:is(.guiada-turno > p, .dica-ensaio > p, .dica .fala-contexto)`;
+  // Abaixo de 54rem vale a mesa do celular deitado, com o retrato no lugar da cena.
+  assert.deepEqual(regras('main:has(.voz-parar)', baixa), ['max-inline-size: 53.9rem', 'margin-inline: auto']);
+  assert.deepEqual(regras(`${gravando}.balao h1`, baixa), ['font-size: 1.25rem']);
+  // O título reserva a altura do retrato para ele não cobrir a frase seguinte.
+  assert.deepEqual(regras(`${gravando}.balao h1:has(+ p)`, baixa), ['min-block-size: 3.25rem', 'align-content: center']);
+  assert.deepEqual(regras(`${gravando}.voz > p[role="status"]`, baixa), ['margin-block-end: .25rem']);
+  assert.deepEqual(regras(apoio, baixa), ['display: none']);
+  // Em pé e no computador, nenhuma dessas regras vale.
+  for (const seletor of ['main:has(.voz-parar)', `${gravando}.balao h1`, `${gravando}.balao h1:has(+ p)`, `${gravando}.voz > p[role="status"]`, apoio]) {
+    assert.deepEqual(regras(seletor), []);
+  }
+});
+
 test('as folhas das telas só citam classes que alguma tela usa', () => {
   const ler = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
   const telas = ['charles', 'plano-ui', 'perfil-ui', 'guiada', 'pratica', 'voz', 'retorno-oral', 'mesa-ui', 'sessao']
@@ -134,6 +152,10 @@ test('ao gravar ou escrever no celular, o retrato substitui a cena sem cobrir o 
     [`${recolhida} .mesa > .cena`, estreita, 'position: relative', 'inset: auto'],
     [`${recolhida} .balao :is(.fala-contexto, h1)`, estreita, 'margin-inline-start: 0']
   ]);
+});
+
+test('o recado trazido para a tela guarda distância da borda', () => {
+  conferir(fala, [['.voz > p[role="status"]:not(:empty)', '', 'scroll-margin-block: 1rem']]);
 });
 
 test('com letra ampliada, os ritmos e os ícones empilham sem partir palavras', () => {

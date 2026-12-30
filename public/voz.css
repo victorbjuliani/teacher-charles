@@ -1,5 +1,5 @@
 .voz > div { display: grid; justify-items: start; gap: .75rem; }
-.voz > p[role="status"]:not(:empty) { margin-block: 0 .75rem; }
+.voz > p[role="status"]:not(:empty) { margin-block: 0 .75rem; scroll-margin-block: 1rem; }
 .voz:has(.voz-parar) > p[role="status"] { color: var(--rust); font-weight: 800; }
 .voz > div > :is(h2, dl) { margin-block: 0; }
 .voz button { min-height: 2.75rem; max-width: 100%; }
@@ -106,4 +106,15 @@
 @media (max-height: 30rem) {
   .conversa .faixa-xadrez { padding-top: 1rem; }
   .conversa textarea { min-block-size: calc(2lh + 1em); }
+}
+
+/* Em janela baixa, o título encolhe e o texto de apoio sai para “Parar gravação” caber. A tarefa e a dica ficam. */
+@media (max-height: 30rem) {
+  /* Abaixo de 54rem a mesa troca a cena pelo retrato. A tela larga e baixa passa a usar essa mesma mesa. */
+  .charles-app main:has(.voz-parar) { max-inline-size: 53.9rem; margin-inline: auto; }
+  .conversa:has(.voz-parar) .balao h1 { font-size: 1.25rem; }
+  .conversa:has(.voz-parar) .balao h1:has(+ p) { min-block-size: 3.25rem; align-content: center; }
+  .conversa:has(.voz-parar) .voz > p[role="status"] { margin-block-end: .25rem; }
+  .conversa:has(.voz-parar) .faixa-xadrez h2,
+  .conversa:has(.voz-parar) :is(.guiada-turno > p, .dica-ensaio > p, .dica .fala-contexto) { display: none; }
 }

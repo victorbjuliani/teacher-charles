@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { guiada } from '../public/guiada.js';
 import { montarRetornoOral } from '../public/retorno-oral.js';
+import { montarVoz } from '../public/voz.js';
 import { resumir } from '../public/evolucao.js';
 import { cenas } from '../public/cenas.js';
 import { avaliar as avaliarCatalogo } from '../public/avaliar.js';
@@ -111,7 +112,8 @@ function avaliar(cena, etapa, texto) {
 }
 
 function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, catalogo = [cenaAtual], signal,
-  decidir, comCatalogo = true, persistidos = dados, conta = 'conta-sintetica', avaliarResposta = avaliar } = {}) {
+  decidir, comCatalogo = true, persistidos = dados, conta = 'conta-sintetica', avaliarResposta = avaliar,
+  gravadorReal } = {}) {
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
   const observadores = new Set();
@@ -161,6 +163,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     },
     pararAudio() { parado++; },
     montarVoz(container, opcoes) {
+      if (gravadorReal) return montarVoz(container, opcoes);
       const voz = { container, opcoes, aberta: false, desmontada: false };
       vozes.push(voz);
       const gravar = doc.createElement('button');
@@ -683,8 +686,11 @@ test('ocultar ou expirar invalida callbacks da voz e interrompe a reprodução',
   tela.doc.hidden = true;
   tela.doc.dispatchEvent(new Event('visibilitychange'));
   assert.equal(tela.parado, 1);
+  assert.ok(tela.no('button', 'Ouvir o Charles'));
+  assert.equal(tela.vozes.length, 1);
   tela.audios[0].resolve(true);
   await espera;
+  await tela.clique('Pausar');
   const anterior = tela.vozes[0];
   const nova = tela.vozes[1];
   assert.equal(anterior.desmontada, true);
@@ -698,7 +704,7 @@ test('ocultar ou expirar invalida callbacks da voz e interrompe a reprodução',
   assert.equal(tela.no('textarea'), undefined);
   assert.doesNotMatch(tela.visivel, /Você praticou em voz alta/);
   tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
-  assert.equal(nova.desmontada, true);
+  assert.equal(nova.desmontada, false);
   tela.vozes.at(-1).opcoes.aoExpirar();
   assert.equal(tela.expirou, 1);
   assert.equal(tela.raiz.children.length, 0);
@@ -2011,10 +2017,9 @@ test('retorno oral guiado ignora callback do gravador descartado na mesma etapa'
   const tela = fixture();
   await abrir(tela);
   const descartado = tela.vozes[0].opcoes;
-  tela.doc.hidden = true;
-  tela.doc.dispatchEvent(new Event('visibilitychange'));
+  await tela.clique('Pausar');
   descartado.aoConfirmar(frases.abertura, 'fala', dicaCorredor);
-  assert.equal(tela.marcado.textContent, 'Sua vez');
+  assert.equal(tela.no('h1').textContent, cena.escuta.pergunta);
   await tela.texto(frases.abertura);
   await tela.tocar('Ouvir');
   await tela.texto(frases.virada);
@@ -2320,3 +2325,163 @@ for (const [modo, convite] of [
     assert.deepEqual(lidas, [...new Set(lidas)]);
   });
 }
+
+// Da captura à tela, o gravador abaixo é o de voz.js; só o aparelho e a rede são falsos.
+function aparelho(t, { permissao, resposta } = {}) {
+  const trilhas = [], gravadores = [], pedidos = [];
+  let permissoes = 0;
+  const substituir = (nome, value) => {
+    const anterior = Object.getOwnPropertyDescriptor(globalThis, nome);
+    Object.defineProperty(globalThis, nome, { configurable: true, writable: true, value });
+    t.after(() => {
+      if (anterior) Object.defineProperty(globalThis, nome, anterior);
+      else delete globalThis[nome];
+    });
+  };
+  substituir('navigator', { mediaDevices: { async getUserMedia() {
+    permissoes++;
+    await permissao;
+    const trilha = { paradas: 0, stop() { this.paradas++; } };
+    trilhas.push(trilha);
+    return { getTracks: () => [trilha] };
+  } } });
+  substituir('MediaRecorder', class {
+    constructor() {
+      Object.assign(this, { state: 'inactive', mimeType: 'audio/webm' });
+      gravadores.push(this);
+    }
+    start() { this.state = 'recording'; }
+    stop() {
+      this.state = 'inactive';
+      queueMicrotask(() => {
+        this.ondataavailable?.({ data: new Blob(['áudio sintético']) });
+        this.onstop?.();
+      });
+    }
+  });
+  substituir('fetch', async (rota, opcoes) => {
+    pedidos.push({ rota, ...opcoes });
+    return resposta;
+  });
+  return { trilhas, gravadores, pedidos, get permissoes() { return permissoes; } };
+}
+
+async function acionar(tela, rotulo) {
+  tela.clique(rotulo);
+  await setImmediate();
+}
+
+const sair = {
+  'troca de aplicativo': tela => {
+    tela.doc.hidden = true;
+    tela.doc.dispatchEvent(new Event('visibilitychange'));
+    tela.doc.hidden = false;
+    tela.doc.dispatchEvent(new Event('visibilitychange'));
+  },
+  'saída da página': tela => tela.doc.defaultView.dispatchEvent(new Event('pagehide'))
+};
+
+const recado = 'A gravação foi descartada ao ocultar a página.';
+const aviso = tela => tela.raiz.querySelector('.voz').children[0];
+
+for (const [saida, ocultar] of Object.entries(sair)) {
+  for (const momento of ['pedido de microfone', 'gravação em curso', 'gravação pronta']) {
+    test(`${saida} com ${momento}: o recado fica na tela, o microfone desliga e nada é enviado`, async t => {
+      const concessao = Promise.withResolvers();
+      const voz = aparelho(t, { permissao: momento === 'pedido de microfone' ? concessao.promise : undefined });
+      const tela = fixture({ gravadorReal: true });
+      await abrir(tela);
+      tela.clique('Escrever');
+      tela.no('textarea').value = 'Near the window';
+      await acionar(tela, 'Gravar minha resposta');
+      if (momento === 'gravação pronta') await acionar(tela, 'Parar gravação');
+      const regiao = aviso(tela);
+      const escritas = tela.escritas.length;
+
+      ocultar(tela);
+      await setImmediate();
+      concessao.resolve();
+      await setImmediate();
+
+      // A mesma região viva troca de texto; uma região nova não seria anunciada.
+      assert.equal(aviso(tela), regiao);
+      assert.equal(regiao.getAttribute('role'), 'status');
+      assert.equal(regiao.textContent, recado);
+      assert.ok(regiao.visivel);
+      assert.equal(voz.permissoes, 1);
+      assert.equal(voz.trilhas.length, 1);
+      assert.equal(voz.trilhas[0].paradas, 1);
+      assert.ok(voz.gravadores.every(gravador => gravador.state === 'inactive'));
+      assert.deepEqual(voz.pedidos, []);
+      for (const rotulo of ['Parar gravação', 'Ouvir minha gravação', 'Cancelar']) {
+        assert.equal(tela.no('button', rotulo, false), undefined);
+      }
+      assert.ok(tela.no('button', 'Gravar minha resposta'));
+      assert.equal(tela.no('textarea').value, 'Near the window');
+      assert.equal(tela.no('h1').textContent, cena.escuta.pergunta);
+      assert.equal(tela.escritas.length, escritas);
+      assert.equal(tela.avaliacoes.length, 0);
+    });
+  }
+
+  test(`${saida} sem gravação pendente não mostra recado`, async t => {
+    const voz = aparelho(t);
+    const tela = fixture({ gravadorReal: true });
+    await abrir(tela);
+    ocultar(tela);
+    await setImmediate();
+    assert.equal(aviso(tela).textContent, '');
+    assert.equal(voz.permissoes, 0);
+    assert.ok(tela.no('button', 'Gravar minha resposta'));
+  });
+}
+
+test('saída da página também interrompe a escuta', () => {
+  const tela = fixture();
+  tela.clique('Ouvir o Charles');
+  tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
+  assert.equal(tela.parado, 1);
+  assert.ok(tela.no('button', 'Ouvir o Charles'));
+});
+
+test('a transcrição que chega depois da ocultação não vira resposta', async t => {
+  const chegada = Promise.withResolvers();
+  const voz = aparelho(t, { resposta: chegada.promise });
+  const tela = fixture({ gravadorReal: true });
+  await abrir(tela);
+  await acionar(tela, 'Gravar minha resposta');
+  await acionar(tela, 'Parar gravação');
+  await acionar(tela, 'Ver como transcrever');
+  assert.equal(voz.pedidos.length, 1);
+  const escritas = tela.escritas.length;
+  sair['troca de aplicativo'](tela);
+  chegada.resolve({ ok: true, status: 200, json: async () => ({ ativo: true }) });
+  await setImmediate();
+  assert.ok(voz.pedidos[0].signal.aborted);
+  assert.equal(aviso(tela).textContent, recado);
+  assert.equal(voz.pedidos.length, 1);
+  assert.equal(tela.escritas.length, escritas);
+  assert.equal(tela.avaliacoes.length, 0);
+});
+
+test('Pausar que não salva descarta a gravação em curso e deixa o gravador pronto', async t => {
+  const voz = aparelho(t);
+  const tela = fixture({ gravadorReal: true, salvar: () => false });
+  await abrir(tela);
+  await acionar(tela, 'Gravar minha resposta');
+  await tela.clique('Pausar');
+  await setImmediate();
+  assert.equal(voz.trilhas[0].paradas, 1);
+  assert.equal(voz.gravadores[0].state, 'inactive');
+  assert.equal(tela.no('button', 'Parar gravação', false), undefined);
+  assert.ok(tela.no('button', 'Gravar minha resposta'));
+  assert.deepEqual(tela.rotas, []);
+});
+
+test('Pausar que não salva interrompe a escuta em curso', async () => {
+  const tela = fixture({ salvar: () => false });
+  tela.clique('Ouvir o Charles');
+  await tela.clique('Pausar');
+  assert.equal(tela.parado, 1);
+  assert.ok(tela.no('button', 'Ouvir o Charles'));
+});

@@ -699,3 +699,30 @@ test('repetir mantém foco no controle, no título atual ou no destino escolhido
   await f.elementos.repetir.onclick();
   assert.equal(f.documento.activeElement, destino);
 });
+
+test('Tentar de novo sem controle em foco mantém a posição da tela', async () => {
+  const f = fixture();
+  let topo = 500, botaoInteiro = false;
+  // Como no navegador, o foco sem preventScroll leva a rolagem até o controle.
+  const focavel = (alvo, rolar) => Object.assign(alvo, {
+    focus(opcoes) {
+      f.documento.activeElement = this;
+      if (!opcoes?.preventScroll) rolar();
+    }
+  });
+  const titulo = focavel(f.tituloFocalizavel(), () => { topo = 0; });
+  // A faixa de avisos fica presa no alto e rola por dentro, sem mover a página.
+  const repetir = focavel(f.elementos.repetir, () => { botaoInteiro = true; });
+  f.montarTitulo(titulo);
+  for (const [estado, destino] of [
+    [{ erro: { mensagem: 'Sem conexão.', repetivel: true } }, repetir],
+    [{}, titulo]
+  ]) {
+    f.exibir(estado);
+    f.documento.activeElement = f.documento.body;
+    await repetir.onclick();
+    assert.equal(f.documento.activeElement, destino);
+    assert.equal(topo, 500);
+    assert.equal(botaoInteiro, true);
+  }
+});
