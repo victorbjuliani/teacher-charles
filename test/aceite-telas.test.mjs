@@ -182,6 +182,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.ok(tela.texto().includes(abertura.pt));
     navegador.tocados.length = 0;
     await tela.tocar('Devagar');
+    await tela.ate(() => navegador.tocados.length, () => 'O áudio não tocou');
     assert.deepEqual(navegador.tocados, [['/audio/cenas/aeroporto-abertura.mp3', 0.78]]);
     await tela.tocar('Retirar das frases');
     await tela.ver('Frase retirada.');

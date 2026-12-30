@@ -38,7 +38,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Requisito | Prova | Resultado | Alcance |
 | --- | --- | --- | --- |
 | Convite para falar ou escrever, ideias, conferência e conversa | Telas, Chrome | PASS | Professor simulado |
-| Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica` | PASS | Contrato do pedido e resposta simulada. A instrução ao modelo para aceitar os dois idiomas não tem asserção |
+| Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica`, Pacote | PASS | Contrato do pedido e resposta simulada |
 | Sexta resposta com resumo editável, e rodada nova só com o resumo | Pacote, Telas, Chrome | PASS | Professor simulado |
 | Mudar de assunto, encerrar e sair com confirmação de descarte | `pratica`, Telas, Chrome | PASS | |
 | Sugerir uma revisão do plano sem mudar a autonomia | `pratica`, `tema-livre` | PASS | |
@@ -61,7 +61,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Microfone negado, gravação vazia, demora, conta expirada e envio repetido | `voz`, `pratica`, Telas | PASS | |
 | Áudio, transcrição e diálogo fora da conta e da exportação | Pacote, Telas, Chrome | PASS | |
 | Conteúdo e chaves fora dos registros técnicos do aplicativo | `servicos`, `pronuncia` | PASS | Registros do Worker |
-| Recado do descarte visto ao voltar para o aplicativo, depois de ocultar a página durante a gravação | Chrome | FAIL | Na conversa guiada o recado some, porque a tela recria o gravador. O áudio é descartado e o microfone desligado. Na dica ele é escrito, mas o aplicativo reaparece no topo e o recado pode ficar abaixo da borda. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
+| Recado do descarte visto ao voltar para o aplicativo, depois de ocultar a página durante a gravação | Chrome | FAIL | Na conversa guiada o recado some, porque a tela recria o gravador. O áudio é descartado e o microfone desligado. A #89 registra ainda que o aplicativo reaparece no topo; nas outras gravações isso não foi medido aqui. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
 | Captura, alto-falante e voz inglesa do aparelho | Aparelho físico | NOT_RUN | |
 
 ## Conta e continuidade

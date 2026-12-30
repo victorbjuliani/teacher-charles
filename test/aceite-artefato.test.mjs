@@ -380,6 +380,7 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
     await json(await enviar('pratica', { dados: { tema: resumo, historico: [] } }));
     assert.deepEqual(JSON.parse(atendidas[2].body).messages.map(({ role }) => role),
       ['user', ...Array.from({ length: 6 }, () => ['assistant', 'user']).flat()]);
+    assert.match(JSON.parse(atendidas[2].body).system, /Aceite português e inglês misturados/);
     assert.deepEqual(JSON.parse(atendidas[4].body).messages, [{ role: 'user', content: resumo }]);
 
     await json(await enviar('transcricao', { papel: 'aluna', conta: aluna }), 429);

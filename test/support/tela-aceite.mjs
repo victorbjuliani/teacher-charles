@@ -283,23 +283,31 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
       }
     };
 
+    async function atender(destino, opcoes = {}) {
+      if (/^https:/.test(destino)) {
+        navegador.externos.push({ destino, ...opcoes });
+        return provedor(destino, opcoes);
+      }
+      const { method: metodo = 'GET', body: corpo, headers } = opcoes;
+      navegador.pedidos.push({ metodo, url: destino, corpo, headers });
+      opcoes.signal?.throwIfAborted();
+      const resposta = await requisitar(destino, { ...opcoes, papel: navegador.papel });
+      opcoes.signal?.throwIfAborted();
+      return resposta;
+    }
+    // A chamada entra na lista já na entrada, antes de qualquer espera dentro dela.
+    function seguir(destino, opcoes) {
+      const pedido = atender(destino, opcoes);
+      const sair = () => emCurso.delete(pedido);
+      emCurso.add(pedido);
+      pedido.then(sair, sair);
+      return pedido;
+    }
+
     Object.assign(janela, {
       location: { pathname: '/', reload() {} }, crypto, scrollTo() {},
       confirm(pergunta) { navegador.perguntas.push(pergunta); return navegador.aceitar; },
-      async fetch(destino, opcoes = {}) {
-        if (/^https:/.test(destino)) {
-          navegador.externos.push({ destino, ...opcoes });
-          return provedor(destino, opcoes);
-        }
-        const { method: metodo = 'GET', body: corpo, headers } = opcoes;
-        navegador.pedidos.push({ metodo, url: destino, corpo, headers });
-        opcoes.signal?.throwIfAborted();
-        const pedido = requisitar(destino, { ...opcoes, papel: navegador.papel });
-        emCurso.add(pedido);
-        const resposta = await pedido.finally(() => emCurso.delete(pedido));
-        opcoes.signal?.throwIfAborted();
-        return resposta;
-      },
+      fetch: seguir,
       MutationObserver: class {
         constructor(fn) { this.fn = fn; }
         observe(raiz) {
