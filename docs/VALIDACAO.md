@@ -1,6 +1,6 @@
 # Validação
 
-Cada linha traz um requisito dos planos de ensino e de interface ou das issues de #68 a #87, a prova que rodou nesta versão e até onde ela vale. PASS e FAIL são resultados de provas executadas. NOT_RUN é o que ainda não rodou, mesmo quando há uma prova parecida em outra linha.
+Cada linha traz um requisito dos planos de ensino e de interface ou das issues de #68 a #90, a prova que rodou nesta versão e até onde ela vale. PASS e FAIL são resultados de provas executadas. NOT_RUN é o que ainda não rodou, mesmo quando há uma prova parecida em outra linha.
 
 As provas usam dados sintéticos e provedores simulados.
 
@@ -61,7 +61,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Microfone negado, gravação vazia, demora, conta expirada e envio repetido | `voz`, `pratica`, Telas | PASS | |
 | Áudio, transcrição e diálogo fora da conta e da exportação | Pacote, Telas, Chrome | PASS | |
 | Conteúdo e chaves fora dos registros técnicos do aplicativo | `servicos`, `pronuncia` | PASS | Registros do Worker |
-| Recado do descarte visto ao voltar para o aplicativo, depois de ocultar a página durante a gravação | Chrome | FAIL | Na conversa guiada o recado some, porque a tela recria o gravador. O áudio é descartado e o microfone desligado. A #89 registra ainda que o aplicativo reaparece no topo; nas outras gravações isso não foi medido aqui. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
+| Recado do descarte visto ao voltar para o aplicativo, depois de ocultar a página durante a gravação | Chrome, Telas, `guiada`, `voz` | PASS | Guiada, ensaio da dica, tema e resposta livres em 390 × 844, 740 × 360 e 915 × 412, com a ocultação disparada no navegador. Nas Telas, só a guiada |
 | Captura, alto-falante e voz inglesa do aparelho | Aparelho físico | NOT_RUN | |
 
 ## Conta e continuidade
@@ -76,7 +76,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Exportação igual ao que está na conta | Telas, Chrome | PASS | |
 | Exclusão confirmada, que persiste e não traz de volta os registros antigos | Pacote, Telas, Chrome | PASS | SQLite |
 | Edição em duas abas e resposta de salvamento perdida | `sessao`, Pacote | PASS | |
-| Volta à versão anterior e retorno, com pausa, frase e exclusão preservadas | Dois Workers sobre a mesma base | PASS | SQLite, com as versões anteriores à #87, à #84 e à #76 |
+| Volta à versão anterior e retorno, com pausa, frase e exclusão preservadas | Dois Workers sobre a mesma base | PASS | SQLite, com as versões anteriores à #90, à #87, à #84 e à #76 |
 | A mesma troca de versão e a recuperação de backup | D1 remoto | NOT_RUN | |
 | Continuar em outro aparelho | Aparelho físico | NOT_RUN | |
 | Convite com permissão de uso e sem edição | Hospedagem de destino | NOT_RUN | |
@@ -106,7 +106,8 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Sem internet: aviso, “Ainda não foi salvo.” e nova tentativa | Chrome, `interface-entrada`, `interface-ciclo` | PASS | Rede cortada no navegador |
 | Sem rolagem lateral, texto cortado, sobreposição ou alvo menor que 44 px | Chrome | PASS | 42 telas em 12 combinações |
 | Palavras inteiras nos títulos das 24 conversas | Chrome | FAIL | “Caminhada” e “plataforma” se partem em 320 px com letra a 200%. As outras 11 combinações passaram |
-| “Parar gravação” inteiro sem rolar com o celular deitado | Chrome | FAIL | Na conversa guiada, fica 30 px abaixo da borda em 740 × 360 e 228 px em 915 × 412. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
+| “Parar gravação” inteiro sem rolar com o celular deitado | Chrome, `interface-conversa` | PASS | Guiada, ensaio da dica, tema e resposta livres em 740 × 360, 844 × 390 e 915 × 412, com folga de 55 px ou mais. Cena do aeroporto e tema do hotel; textos mais longos não foram medidos aqui |
+| Posição e foco mantidos ao voltar de outro aplicativo | Chrome, Telas, `interface-ciclo`, `interface-entrada` | PASS | No Chrome, plano e Conta, com a conta conferida na hora, em 300 ms e depois de “Tentar de novo”. Outra conta e sessão encerrada não mostram a tela anterior. Nas Telas, a guiada, com rolagem e foco simulados. Troca de aplicativo no aparelho é NOT_RUN |
 | Contraste de 4,5 para 1 no texto e 3 para 1 no texto grande | Chrome | PASS | 42 telas em 390 px |
 | Contraste de 3 para 1 no foco e na borda dos campos | Chrome | PASS | Seis telas |
 | Uso por teclado, com foco visível, Esc no menu e foco no título da etapa | Chrome | PASS | Plano, guiada e prática livre em 390 e 1280 px |
@@ -115,7 +116,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | TalkBack e outros leitores de tela, com os dois idiomas | Leitor de tela | NOT_RUN | |
 | Teclado virtual, rotação, gesto de voltar e fonte do sistema | Aparelho físico | NOT_RUN | |
 
-## Issues de #68 a #87
+## Issues de #68 a #90
 
 | Issue | Prova nesta versão | Resultado | Alcance |
 | --- | --- | --- | --- |
@@ -125,19 +126,20 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | #72 Prática guiada e dica na mesa | `guiada`, `retorno-oral`, Telas, Chrome | PASS | |
 | #73 Tema e conversa na prática livre | `interface-pratica`, Telas, Chrome | PASS | |
 | #74 Simplicidade e acabamento | `pratica`, `voz`, Telas, Chrome | PASS | Toque e tamanhos emulados. A comparação com os desenhos originais é visual e foi feita à parte |
-| #74 Medir a primeira visita e a recarga | Medição no Chrome | PASS | Valores abaixo. Não há limite definido, e a maior pintura ficou cerca de 0,3 s mais lenta a frio |
+| #74 Medir a primeira visita e a recarga | Medição no Chrome | PASS | Valores abaixo, medidos com a #87. Não há limite definido, e a maior pintura ficou cerca de 0,3 s mais lenta a frio |
 | #75 Foco em “Revisar registros” depois de falha | `sessao`, Chrome | PASS | O anúncio no TalkBack está no roteiro do aparelho |
 | #77 Memória dos testes com tela simulada | Comparação forçada a falhar em Telas e em nove arquivos de tela da suíte, com 1 GB | PASS | Falharam pela asserção em menos de 1 s |
 | #81 Voltar uma etapa por vez | `pratica`, `interface-ciclo`, Telas, Chrome | PASS | Voltar do navegador. O gesto do Android é NOT_RUN |
 | #85 Orientar para a fala quem resolveu por escrito ou editando | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | No resultado e no progresso |
+| #89 Recado e lugar ao voltar, e “Parar gravação” com o celular deitado | Chrome, Telas, `guiada`, `interface-ciclo`, `interface-conversa` | PASS | Alcance nas linhas de voz e de interface. No aparelho é NOT_RUN |
 
-As #69, #76, #78, #79, #80, #82, #83, #84, #86 e #87 são as entregas dessas issues e do polimento anterior.
+As #69, #76, #78, #79, #80, #82, #83, #84, #86, #87 e #90 são as entregas dessas issues e do polimento anterior.
 
 ### Primeira visita e recarga
 
-Chrome para Linux em 390 × 844 com densidade 2, processador quatro vezes mais lento, 1,6 Mbps de descida e 100 ms de latência, servidor local e conta sintética. Mediana de três perfis novos. A comparação é com a versão anterior à #76.
+Chrome para Linux em 390 × 844 com densidade 2, processador quatro vezes mais lento, 1,6 Mbps de descida e 100 ms de latência, servidor local e conta sintética. Mediana de três perfis novos. A comparação é entre a versão anterior à #76 e a da #87. A #90 acrescentou cerca de 2 kB aos arquivos da página, e a medição não foi repetida.
 
-| Medida | Anterior à #76 | Esta versão |
+| Medida | Anterior à #76 | Com a #87 |
 | --- | --- | --- |
 | Maior pintura (LCP) na primeira visita | 3,40 s | 3,70 s |
 | LCP na recarga | 2,06 s | 2,24 s |
