@@ -59,6 +59,20 @@ test('em janela baixa, a etapa de escrever encurta, e a transcrição só parece
   assert.ok(css.lastIndexOf('.conversa textarea {') > css.indexOf('.voz textarea {'));
 });
 
+test('em janela baixa, quem grava fica com “Parar gravação” à vista, a tarefa e a dica', () => {
+  const regras = lerRegras('voz.css');
+  const baixa = '@media (max-height: 30rem)';
+  const gravando = '.conversa:has(.voz-parar) ';
+  const apoio = `${gravando}.faixa-xadrez h2,\n  ${gravando}:is(.guiada-turno > p, .dica-ensaio > p, .dica .fala-contexto)`;
+  assert.deepEqual(regras(`${gravando}.balao h1`, baixa), ['font-size: 1.25rem']);
+  assert.deepEqual(regras(`${gravando}.voz > p[role="status"]`, baixa), ['margin-block-end: .25rem']);
+  assert.deepEqual(regras(apoio, baixa), ['display: none']);
+  // Em pé e no computador, nenhuma dessas regras vale.
+  for (const seletor of [`${gravando}.balao h1`, `${gravando}.voz > p[role="status"]`, apoio]) {
+    assert.deepEqual(regras(seletor), []);
+  }
+});
+
 test('as folhas das telas só citam classes que alguma tela usa', () => {
   const ler = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
   const telas = ['charles', 'plano-ui', 'perfil-ui', 'guiada', 'pratica', 'voz', 'retorno-oral', 'mesa-ui', 'sessao']
