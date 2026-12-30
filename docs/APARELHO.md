@@ -2,7 +2,13 @@
 
 Este roteiro serve para uma pessoa com um celular Android e o Chrome atualizado. Siga na ordem, porque um passo prepara o seguinte. Use uma conta de teste com permissão de uso e sem permissão de edição. Fale só frases de exemplo, sem nomes nem dados de ninguém.
 
-Anote em cada passo PASS, FAIL ou NOT_RUN, com o modelo do aparelho, a versão do Android, a do Chrome e a do aplicativo. Um passo que depende de um serviço desligado fica como NOT_RUN.
+Anote um resultado em cada passo:
+
+- PASS, quando aconteceu o que o passo descreve.
+- FAIL, quando aconteceu outra coisa. Escreva o que apareceu na tela.
+- NOT_RUN, quando não deu para fazer o passo. Um passo que depende de um serviço desligado fica assim.
+
+Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do aplicativo, que quem pediu o teste informa. Os nomes dos menus do Android mudam um pouco de um aparelho para outro.
 
 ## 1. Entrar e escolher
 
@@ -21,9 +27,9 @@ Anote em cada passo PASS, FAIL ou NOT_RUN, com o modelo do aparelho, a versão d
 ## 3. Microfone
 
 1. Em “Mudança de planos”, toque em **Ouvir**, depois em **Gravar minha resposta** e negue o acesso. A tela oferece **Ver instruções** e **Prefiro escrever**.
-2. Libere o microfone nas permissões do site e grave de novo. O indicador de microfone do Android acende ao gravar e apaga em **Parar gravação**.
+2. Libere o microfone. No Chrome, toque nos três pontos ao lado do endereço e depois em **Configurações**, **Configurações do site** e **Microfone**. Toque no endereço do aplicativo na lista de bloqueados e escolha **Permitir**. Se o próprio Chrome estiver sem acesso ao microfone, libere nas configurações do Android, nas permissões do app Chrome. Volte ao aplicativo e grave de novo. O indicador de microfone do Android acende ao gravar e apaga em **Parar gravação**.
 3. Toque em **Ouvir minha gravação**. O som sai audível.
-4. Toque em **Gravar de novo** e troque de aplicativo. Ao voltar, a gravação foi descartada e o microfone está desligado.
+4. Toque em **Gravar de novo** e troque de aplicativo. Ao voltar, a gravação foi descartada, o microfone está desligado e a tela diz “A gravação foi descartada ao ocultar a página.”. Há uma falha conhecida ([#89](https://github.com/victorbjuliani/teacher-charles/issues/89)): na conversa guiada o recado não aparece. Se ele faltar, marque FAIL e confira mesmo assim o microfone.
 5. Se a transcrição estiver ligada, grave uma frase com um número, toque em **Ver como transcrever**, leia o aviso e envie. Confira o texto. Repita com uma televisão ou rua ao fundo.
 
 ## 4. Voltar por gesto
@@ -37,17 +43,17 @@ Anote em cada passo PASS, FAIL ou NOT_RUN, com o modelo do aparelho, a versão d
 ## 5. Teclado virtual e celular deitado
 
 1. Na prática livre, com o teclado aberto, veja se **Conferir antes de enviar** fica à vista ou aparece com uma rolagem curta.
-2. Deite o celular no plano, na escuta e na gravação. Os óculos do Charles continuam visíveis no plano e na escuta, e a primeira ação fica ao alcance nas três telas.
+2. Deite o celular no plano, na escuta e na gravação. Os óculos do Charles continuam visíveis no plano e na escuta, e a primeira ação fica ao alcance nas três telas. Há uma falha conhecida ([#89](https://github.com/victorbjuliani/teacher-charles/issues/89)): na gravação, **Parar gravação** pode ficar um pouco abaixo da tela e pedir uma rolagem curta. Nesse caso, marque FAIL.
 3. Nas configurações do Android, aumente a fonte e o tamanho de exibição ao máximo. Repita o plano, a escuta e a conferência. Nenhum botão some nem fica coberto.
 
 ## 6. TalkBack
 
-1. Ligue o TalkBack e abra o plano. O cabeçalho é lido na ordem marca, **Letra maior**, **Menu** e abas.
+1. Ligue o TalkBack, o leitor de tela do Android: abra as configurações do aparelho, toque em **Acessibilidade**, em **TalkBack** e ative **Usar o TalkBack**. Com ele ligado, um toque seleciona um item e dois toques seguidos acionam. Para desligar, volte ao mesmo lugar e desative a opção. Se o atalho do TalkBack estiver ativo, segurar as duas teclas de volume por alguns segundos também liga e desliga. Abra o plano. O cabeçalho é lido na ordem marca, **Letra maior**, **Menu** e abas.
 2. Na escuta, percorra a tela antes de tocar no áudio. A frase em inglês não é lida até você pedir **Ver texto**.
 3. Toque em **Ouvir o Charles**. A leitura do TalkBack não cobre a fala.
 4. Abra **Ver texto** e **Traduzir**. O inglês é lido com pronúncia inglesa e a tradução com pronúncia brasileira.
 5. Escolha uma alternativa errada. O recado é anunciado sem você procurar por ele.
-6. Só na conta proprietária que ainda não importou nem ignorou os registros antigos, abra **Conta e privacidade**, ligue o modo avião e toque em **Revisar registros**. O foco volta ao botão. Veja se o anúncio do erro é cortado por essa volta.
+6. Este passo só vale para a conta proprietária, que é a conta definida na instalação como dona do aplicativo, e só enquanto ela não importou nem ignorou os registros da versão anterior. Com a conta de teste, marque NOT_RUN. Abra **Conta e privacidade**, ligue o modo avião e toque em **Revisar registros**. O foco volta ao botão. Veja se o anúncio do erro é cortado por essa volta. Ao terminar, desligue o modo avião e o TalkBack.
 
 ## 7. Sem internet
 

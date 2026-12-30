@@ -38,7 +38,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Requisito | Prova | Resultado | Alcance |
 | --- | --- | --- | --- |
 | Convite para falar ou escrever, ideias, conferência e conversa | Telas, Chrome | PASS | Professor simulado |
-| Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica` | PASS | Contrato do pedido e resposta simulada |
+| Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica` | PASS | Contrato do pedido e resposta simulada. A instrução ao modelo para aceitar os dois idiomas não tem asserção |
 | Sexta resposta com resumo editável, e rodada nova só com o resumo | Pacote, Telas, Chrome | PASS | Professor simulado |
 | Mudar de assunto, encerrar e sair com confirmação de descarte | `pratica`, Telas, Chrome | PASS | |
 | Sugerir uma revisão do plano sem mudar a autonomia | `pratica`, `tema-livre` | PASS | |
@@ -52,7 +52,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | --- | --- | --- | --- |
 | Ensaio local, com ouvir, repetir e descartar, sem envio | `voz`, Telas, Chrome | PASS | Microfone simulado |
 | Microfone desligado ao parar, sair ou ocultar a página | `voz`, Telas | PASS | Trilha simulada |
-| Aviso com destinatário, finalidade e prazo antes de enviar áudio ou texto | Telas, Chrome | PASS | |
+| Aviso com destinatário, finalidade e prazo antes de enviar áudio ou texto | `voz`, `pratica`, Telas, Chrome | PASS | |
 | Avisos próprios para texto, transcrição e análise, com versão conferida no servidor | Serviços | PASS | |
 | Transcrição conferida, editada, regravada ou descartada antes do uso | `voz`, Telas | PASS | |
 | Análise de clareza: sem permissão, sem configuração, piloto, ensaio e ativo | Serviços, `pronuncia` | PASS | Provedor simulado |
@@ -60,7 +60,8 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Dica depois do resultado, com escuta e ensaio, fora da conta e do professor | Telas, Chrome | PASS | |
 | Microfone negado, gravação vazia, demora, conta expirada e envio repetido | `voz`, `pratica`, Telas | PASS | |
 | Áudio, transcrição e diálogo fora da conta e da exportação | Pacote, Telas, Chrome | PASS | |
-| Conteúdo e chaves fora dos registros técnicos do aplicativo | `servicos`, Serviços | PASS | Registros do Worker |
+| Conteúdo e chaves fora dos registros técnicos do aplicativo | `servicos`, `pronuncia` | PASS | Registros do Worker |
+| Recado do descarte ao voltar, depois de ocultar a página durante a gravação | Chrome | FAIL | Na conversa guiada o recado some, porque a tela recria o gravador. O áudio é descartado e o microfone desligado. Na dica o recado aparece. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
 | Captura, alto-falante e voz inglesa do aparelho | Aparelho físico | NOT_RUN | |
 
 ## Conta e continuidade
@@ -88,7 +89,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Limites por dia, por conta e por minuto, e envio repetido sem nova reserva | `servicos`, `pronuncia`, Serviços | PASS | |
 | Falha, recusa, limite e rede do provedor, sem repetir o envio | Serviços, `servicos` | PASS | Respostas simuladas |
 | Desligar cada serviço em separado e manter plano, escrita e ensaio | Serviços, Telas | PASS | |
-| 144 MP3 das situações e 27 da versão anterior com os mesmos bytes, e leitura por faixa | Pacote | PASS | |
+| 144 MP3 das situações e 27 da versão anterior com os mesmos bytes, e leitura por faixa | Pacote, `voz-acervo` | PASS | SHA-256 das 144 em `voz-acervo` e das 27 no Pacote |
 | Cenas, versões para celular, objetos, fontes e ícones servidos | Pacote, Telas | PASS | |
 | Pacote sem credencial conhecida, arquivo de ambiente ou página de piloto | Pacote, Serviços | PASS | Busca por formatos conhecidos de chave |
 | Pacote de piloto com as mesmas telas e só as páginas de teste a mais | Serviços, `piloto-build` | PASS | |
@@ -102,9 +103,10 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Catálogo por área, com foco na área escolhida | Telas, Chrome | PASS | |
 | Fala em inglês oculta até o pedido, na tela e na árvore de acessibilidade | Telas, Chrome | PASS | |
 | Caderno: guardar, ouvir, traduzir, usar, retirar e desfazer | Telas, Chrome | PASS | |
-| Sem internet: aviso, “Ainda não foi salvo.” e nova tentativa | Chrome, `interface-ciclo` | PASS | Rede cortada no navegador |
+| Sem internet: aviso, “Ainda não foi salvo.” e nova tentativa | Chrome, `interface-entrada`, `interface-ciclo` | PASS | Rede cortada no navegador |
 | Sem rolagem lateral, texto cortado, sobreposição ou alvo menor que 44 px | Chrome | PASS | 42 telas em 12 combinações |
 | Palavras inteiras nos títulos das 24 conversas | Chrome | FAIL | “Caminhada” e “plataforma” se partem em 320 px com letra a 200%. As outras 11 combinações passaram |
+| “Parar gravação” inteiro sem rolar com o celular deitado | Chrome | FAIL | Na conversa guiada em 740 × 360, fica 30 px abaixo da borda. [#89](https://github.com/victorbjuliani/teacher-charles/issues/89) |
 | Contraste de 4,5 para 1 no texto e 3 para 1 no texto grande | Chrome | PASS | 42 telas em 390 px |
 | Contraste de 3 para 1 no foco e na borda dos campos | Chrome | PASS | Seis telas |
 | Uso por teclado, com foco visível, Esc no menu e foco no título da etapa | Chrome | PASS | Plano, guiada e prática livre em 390 e 1280 px |
