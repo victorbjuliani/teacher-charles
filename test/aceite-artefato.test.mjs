@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { cenas as cenasDoProjeto } from '../public/cenas.js';
 import { exemploDaEtapa as exemploDoProjeto } from '../public/exemplos.js';
 import { avisoPratica, avisoTranscricao, configurarFixture, modeloCharles } from './servicos-fixture.mjs';
-import { empacotarParaAceite } from './support/artefato-aceite.mjs';
+import { empacotarParaAceite, segredo } from './support/artefato-aceite.mjs';
 
 async function json(resposta, status = 200) {
   assert.equal(resposta.status, status);
@@ -29,6 +30,13 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
 
   await t.test('serve as referências do site e o acervo sem expor arquivos de operação', async t => {
     const { requisitar } = pacote.abrir(t);
+    const publico = fileURLToPath(new URL('../public/', import.meta.url));
+    const doProjeto = readdirSync(publico, { recursive: true, withFileTypes: true })
+      .filter(item => item.isFile()).map(item => '/' + relative(publico, join(item.parentPath, item.name)));
+    const caminhos = Object.keys(pacote.estaticos);
+    assert.deepEqual(caminhos.toSorted(), doProjeto.toSorted());
+    assert.equal(caminhos.filter(nome => /^\/audio\/cenas\/[\w-]+\.mp3$/.test(nome)).length, 144);
+    assert.equal(caminhos.filter(nome => /^\/audio\/\d+\.mp3$/.test(nome)).length, 27);
     const servidos = new Set();
     const tipos = {
       html: 'text/html', js: 'text/javascript', css: 'text/css',
@@ -39,9 +47,7 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
       css: /\burl\(["']?([^"')]+)["']?\)/g,
       js: /\b(?:from\s+|import\s+)['"](\.\.?\/[^'"]+)['"]/g
     };
-    const segredo = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-ant-|sk-proj-|sk-svcacct-|sk-)[A-Za-z0-9_-]{24,}/;
-
-    const lerAudio = caminho => readFileSync(new URL('../public' + caminho, import.meta.url));
+    const lerDoProjeto = caminho => readFileSync(join(publico, caminho === '/' ? 'index.html' : caminho));
 
     async function conferir(caminho) {
       if (servidos.has(caminho)) return;
@@ -52,9 +58,7 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
       assert.equal(resposta.headers.get('content-type')?.split(';')[0], tipos[extensao], caminho);
       const bytes = Buffer.from(await resposta.arrayBuffer());
       assert.ok(bytes.length > 0, caminho);
-      if (extensao === 'mp3') {
-        assert.ok(bytes.equals(lerAudio(caminho)), caminho + ' difere do MP3 no projeto');
-      }
+      assert.ok(bytes.equals(lerDoProjeto(caminho)), caminho + ' difere do arquivo no projeto');
       const texto = bytes.toString();
       assert.equal(segredo.test(texto), false, caminho);
       if (!Object.hasOwn(referencias, extensao)) return;
@@ -67,7 +71,9 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
 
     await conferir('/');
     for (const caminho of ['/charles.js', '/interface.css', '/fontes/fraunces.woff2',
-      '/fontes/nunito.woff2', '/img/oculos.svg', '/img/cafe-e-aeroporto.webp']) {
+      '/fontes/nunito.woff2', '/img/oculos.svg', '/img/icones.svg', '/img/objetos.webp',
+      '/img/cafe-e-aeroporto.webp', '/img/cinema.webp', '/img/charles.webp', '/img/cafe-celular.webp',
+      '/img/aeroporto-celular.webp', '/img/cinema-celular.webp', '/img/charles-celular.webp']) {
       assert.ok(servidos.has(caminho), caminho);
     }
     assert.equal(habilidades.length, 6);
@@ -91,7 +97,7 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
       await conferir(arquivo);
     }
     const caminho = '/audio/cenas/cafe-exemplo-virada.mp3';
-    const original = lerAudio(caminho);
+    const original = lerDoProjeto(caminho);
     const trecho = await requisitar(caminho, { headers: { range: 'bytes=32-63' } });
     assert.equal(trecho.status, 206);
     assert.equal(trecho.headers.get('content-range'), 'bytes 32-63/' + original.length);

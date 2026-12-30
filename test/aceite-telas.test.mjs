@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { avisoPratica, avisoPronuncia, avisoTranscricao, configurarFixture, configPronuncia, fala, modeloCharles,
+  modeloPronuncia } from './servicos-fixture.mjs';
+import { empacotarParaAceite } from './support/artefato-aceite.mjs';
+import { criarNavegador, icones } from './support/tela-aceite.mjs';
+
+const envioComAnalise = 'Enviar áudio para transcrever e conferir a clareza';
+const dicaAisle = { tipo: 'dica', trecho: 'aisle', dica: 'Em “aisle”, o “s” não tem som.' };
+const comServicos = () => ({ ...configurarFixture(), CHARLES_PRONUNCIA: JSON.stringify(configPronuncia) });
+
+test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
+  const pacote = await empacotarParaAceite(t);
+  const { cenas, habilidades } = await pacote.modulo('cenas');
+
+  function preparar(t, config = comServicos(), escutado = []) {
+    const base = pacote.abrir(t, config);
+    const navegador = criarNavegador(t, {
+      pacote, requisitar: base.requisitar,
+      provedor: async destino => {
+        if (destino.includes('anthropic')) return modeloCharles();
+        assert.ok(destino.endsWith('/v1/responses'), 'Destino inesperado: ' + destino);
+        assert.ok(escutado.length, 'Análise de áudio sem resposta simulada');
+        return modeloPronuncia(...escutado.shift());
+      }
+    });
+    return { base, navegador, conta: async papel => (await base.requisitar('/api/conta', { papel })).json() };
+  }
+  async function entrar(navegador) {
+    const tela = await navegador.abrir();
+    await tela.ver('Boas-vindas!');
+    await tela.tocar('Ir para meu plano');
+    await tela.ver('Seu plano de conversas');
+    return tela;
+  }
+
+  await t.test('o plano recebe a pessoa, leva às áreas do catálogo e conduz a guiada até a dica e o ensaio', async t => {
+    const { navegador, conta } = preparar(t, comServicos(), [
+      ['An aisle seat, please.', dicaAisle], ['Yes, that works for me.'], ['An aisle seat near the front, please.']
+    ]);
+    const tela = await navegador.abrir();
+    assert.equal(tela.titulo, 'Boas-vindas!');
+    await tela.tocar('Testar o som');
+    await tela.ver('O teste terminou.');
+    assert.deepEqual(navegador.tocados, [['/audio/3.mp3', 1]]);
+    await tela.escolher('grande', 'grande');
+    await tela.escolher('interesse', 'transporte');
+    await tela.tocar('Ir para meu plano');
+    await tela.ver('Seu plano de conversas');
+    assert.equal(tela.doc.documentElement.classList.contains('large'), true);
+    assert.deepEqual((await conta('dona')).dados.preferencias,
+      { grande: true, ajuda: 'normal', boasVindas: true, interesse: 'transporte' });
+    assert.equal(cenas.find(({ titulo }) => titulo === tela.titulo).habilidade, 'transporte');
+
+    for (const area of new Set(habilidades.map(({ grupo }) => grupo))) {
+      await tela.tocar(area);
+      assert.equal(tela.titulo, 'O que você quer fazer?');
+      assert.equal(tela.foco.textContent, area, 'A área escolhida recebe o foco');
+      for (const { id, titulo, grupo } of habilidades) {
+        assert.ok(tela.tem(titulo), titulo);
+        if (grupo !== area) continue;
+        await tela.tocar(titulo);
+        assert.equal(tela.titulo, titulo);
+        const daHabilidade = cenas.filter(({ habilidade }) => habilidade === id);
+        assert.equal(daHabilidade.length, 4);
+        for (const cena of daHabilidade) assert.ok(tela.tem(cena.titulo), cena.titulo);
+        await tela.tocar('Voltar');
+        assert.equal(tela.foco.textContent, area, 'Voltar retorna à área da habilidade');
+      }
+      await tela.tocar('Voltar');
+      await tela.ver('Seu plano de conversas');
+    }
+
+    const cena = cenas.find(({ id }) => id === 'aeroporto');
+    await tela.tocar('Viagens');
+    await tela.tocar('Usar transporte');
+    await tela.tocar(cena.titulo);
+    assert.equal(tela.titulo, cena.escuta.pergunta);
+    assert.ok(!tela.texto().includes(cena.abertura.en), 'A fala em inglês só aparece a pedido');
+    assert.equal(tela.tem('Gravar minha resposta'), false, 'A resposta vem depois da escuta');
+    await tela.tocar('Ouvir o Charles');
+    await tela.ver(cena.escuta.opcoes[0]);
+    const errada = cena.escuta.opcoes.find((_, i) => i !== cena.escuta.correta);
+    await tela.tocar(errada);
+    await tela.ver('Ainda não. Ouça ou leia de novo');
+    await tela.tocar('Devagar');
+    await tela.ver(cena.escuta.opcoes[0]);
+    await tela.tocar(cena.escuta.opcoes[cena.escuta.correta]);
+    await tela.ver('Sua vez');
+    assert.deepEqual(navegador.tocados.slice(1),
+      [['/audio/cenas/aeroporto-abertura.mp3', 1], ['/audio/cenas/aeroporto-abertura.mp3', 0.78]]);
+    await tela.tocar('Guardar frase');
+    await tela.ver('Frase guardada.');
+
+    for (const [i, titulo] of ['Mudança de planos', 'Confirme o combinado', cena.desfecho].entries()) {
+      if (i) {
+        await tela.tocar('Ouvir');
+        await tela.ver('Sua vez');
+      }
+      await tela.gravar('Gravar minha resposta');
+      assert.equal(navegador.enviados('/api/pronuncia').length, i, 'Gravar não envia o áudio');
+      await tela.tocar('Ver como transcrever');
+      await tela.ver(avisoPronuncia.finalidade);
+      assert.ok(tela.texto().includes(avisoPronuncia.retencao));
+      assert.equal(navegador.enviados('/api/pronuncia').length, i, 'Ler o aviso não envia o áudio');
+      await tela.tocar(envioComAnalise);
+      await tela.tocar('Confirmar resposta');
+      await tela.ver(titulo);
+    }
+    assert.equal(navegador.enviados('/api/pronuncia').length, 3);
+    assert.equal(navegador.enviados('/api/transcricao').length, 0);
+
+    await tela.ver('Ver dica para sua fala');
+    assert.ok(tela.texto().includes('Você entendeu após ouvir de novo ou devagar.'));
+    const envios = navegador.enviados('/api/').length;
+    await tela.tocar('Ver dica para sua fala');
+    assert.equal(tela.titulo, dicaAisle.trecho);
+    assert.ok(tela.texto().includes(dicaAisle.dica));
+    await tela.tocar('Ouvir trecho');
+    assert.deepEqual(navegador.falados, [['aisle', 1]]);
+    await tela.gravar('Gravar meu ensaio');
+    assert.equal(tela.tem('Ver como transcrever'), false, 'O ensaio da dica não oferece envio');
+    await tela.tocar('Ouvir minha gravação');
+    assert.equal(navegador.enviados('/api/').length, envios, 'O ensaio fica no aparelho');
+    await tela.voltar();
+    assert.equal(tela.titulo, cena.desfecho, 'O voltar do aparelho fecha a dica');
+
+    const { dados } = await conta('dona');
+    const [resultado] = dados.progresso;
+    assert.deepEqual([resultado.id, resultado.escuta, resultado.modo, resultado.resolveu],
+      ['aeroporto', 'repetida', 'fala', true]);
+    assert.doesNotMatch(JSON.stringify(dados), /aisle seat|som|trecho|dica/, 'Áudio, resposta e dica ficam fora da conta');
+    tela.fechar();
+  });
+
+  await t.test('o ensaio local e a escrita levam a conversa ao progresso e ao caderno sem envio de áudio', async t => {
+    const { navegador, conta } = preparar(t);
+    const tela = await entrar(navegador);
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    assert.equal(tela.titulo, cafe.titulo);
+    await tela.tocar('Meu progresso');
+    await tela.ver('Quando concluir uma conversa do plano');
+    await tela.tocar('Voltar ao meu plano');
+    await tela.tocar('Começar a conversa');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+    await tela.gravar('Gravar minha resposta');
+    await tela.tocar('Concluir ensaio local');
+    await tela.ver('Você praticou em voz alta.');
+    for (const resposta of ['Friday at ten is great.', 'Eleven is fine.', 'See you on Friday at eleven.']) {
+      if (!tela.tem('Escrever')) await tela.tocar('Ouvir');
+      await tela.tocar('Escrever');
+      await tela.escrever(resposta);
+      await tela.tocar('Responder');
+    }
+    await tela.ver(cafe.desfecho);
+    assert.ok(tela.texto().includes('Você confirmou o combinado por escrito.'));
+    assert.deepEqual(navegador.externos, []);
+
+    await tela.tocar('Menu');
+    await tela.tocar('Meu progresso');
+    await tela.ver('Entendeu de primeira.');
+    for (const trecho of ['Combinar horários', 'Respondeu por escrito.', 'Resolveu a situação em inglês.', 'Rever em 3 dias.']) {
+      assert.ok(tela.texto().includes(trecho), trecho);
+    }
+    assert.equal(tela.tem('Revisar: Usar transporte'), false, 'Só aparece o que a pessoa praticou');
+
+    await tela.tocar('Frases');
+    await tela.ver('Durante uma conversa, toque em “Guardar frase”');
+    await tela.tocar('Escolher uma conversa');
+    await tela.tocar('Usar transporte');
+    await tela.tocar('Janela ou corredor?');
+    await tela.tocar('Guardar frase');
+    await tela.ver('Frase guardada.');
+    await tela.tocar('Frases');
+    const { abertura } = cenas.find(({ id }) => id === 'aeroporto');
+    assert.ok(tela.texto().includes(abertura.en) && !tela.texto().includes(abertura.pt));
+    await tela.tocar('Mostrar tradução');
+    assert.ok(tela.texto().includes(abertura.pt));
+    navegador.tocados.length = 0;
+    await tela.tocar('Devagar');
+    assert.deepEqual(navegador.tocados, [['/audio/cenas/aeroporto-abertura.mp3', 0.78]]);
+    await tela.tocar('Retirar das frases');
+    await tela.ver('Frase retirada.');
+    assert.deepEqual((await conta('dona')).dados.frases, []);
+    await tela.tocar('Desfazer');
+    await tela.ver('Frase restaurada.');
+    assert.equal((await conta('dona')).dados.frases[0].en, abertura.en);
+    await tela.tocar('Usar em uma conversa');
+    await tela.ver('É esse o tema?');
+    assert.equal(tela.doc.documentElement.querySelector('blockquote').textContent, abertura.en);
+    assert.equal(navegador.enviados('/api/pratica').length, 0);
+    tela.fechar();
+  });
+
+  await t.test('a prática livre convida, mostra o aviso antes de enviar, conversa e retoma com o resumo', async t => {
+    const quarto = 'Could I have a quieter room, please?';
+    const dica = { tipo: 'dica', trecho: 'quieter', dica: 'Diga o começo de “quieter” mais devagar.' };
+    const { navegador, conta } = preparar(t, comServicos(), [[quarto, dica]]);
+    const tela = await entrar(navegador);
+    const enviados = () => navegador.enviados('/api/pratica');
+    const corpo = i => JSON.parse(enviados()[i].corpo);
+    await tela.tocar('Prática livre');
+    await tela.ver('Dizer meu tema');
+    assert.equal(tela.titulo, 'O que vamos praticar?');
+    await tela.tocar('No hotel Trocar de quarto');
+    assert.equal(tela.titulo, 'É esse o tema?');
+    await tela.ver(`Ao confirmar, você envia o tema para ${avisoPratica.processador}.`);
+    assert.ok(tela.texto().includes(avisoPratica.retencao));
+    await tela.voltar();
+    assert.equal(tela.titulo, 'O que vamos praticar?', 'O voltar do aparelho retorna uma etapa');
+    await tela.tocar('Escrever');
+    const tema = 'I would like a quieter room at my hotel.';
+    await tela.escrever(tema);
+    await tela.tocar('Conferir antes de enviar');
+    assert.equal(tela.doc.documentElement.querySelector('blockquote').textContent, tema);
+    assert.equal(enviados().length, 0, 'Nada sai antes da confirmação');
+    await tela.tocar('Começar a conversa');
+    await tela.ver('Sua vez');
+    assert.equal(tela.titulo, fala.ingles);
+    assert.deepEqual(corpo(0), { tema, historico: [] });
+
+    await tela.gravar('Gravar minha resposta');
+    await tela.tocar('Ver como transcrever');
+    await tela.tocar(envioComAnalise);
+    await tela.tocar('Usar este texto');
+    assert.equal(tela.titulo, 'Vamos conferir?');
+    assert.equal(enviados().length, 1, 'A transcrição também passa pela conferência');
+    await tela.tocar('Enviar resposta');
+    await tela.ver('Sua vez');
+    for (let i = 2; i <= 6; i++) {
+      await tela.tocar('Escrever');
+      await tela.escrever('Resposta escrita ' + i);
+      await tela.tocar('Conferir antes de enviar');
+      await tela.tocar('Enviar resposta');
+      await tela.ver(i < 6 ? 'Sua vez' : 'Conferir e continuar');
+    }
+    assert.equal(corpo(6).historico.length, 12);
+    assert.equal(corpo(6).historico[1].texto, quarto);
+    assert.doesNotMatch(enviados().map(({ corpo }) => corpo).join(), /mais devagar/, 'A dica não vai ao professor');
+
+    const envios = navegador.enviados('/api/').length;
+    await tela.tocar('Ver dica para sua fala');
+    assert.equal(tela.titulo, dica.trecho);
+    await tela.gravar('Gravar meu ensaio');
+    await tela.tocar('Descartar');
+    assert.equal(navegador.enviados('/api/').length, envios);
+    await tela.tocar('Voltar à conversa');
+    const resumo = 'Pedi um quarto mais silencioso. Falta saber quando trocar.';
+    await tela.escrever(resumo);
+    await tela.tocar('Confirmar resumo e continuar');
+    await tela.ver('Gravar minha resposta');
+    assert.deepEqual(corpo(7), { tema: resumo, historico: [] });
+
+    await tela.tocar('Bloquear novos envios');
+    await tela.ver('Novos envios bloqueados.');
+    assert.equal(tela.tem('Gravar minha resposta'), false);
+    navegador.aceitar = false;
+    await tela.tocar('Meu plano');
+    assert.match(navegador.perguntas.at(-1), /serão descartados/);
+    assert.equal(tela.titulo, fala.ingles, 'Cancelar mantém a conversa');
+    navegador.aceitar = true;
+    await tela.tocar('Meu plano');
+    await tela.ver('Seu plano de conversas');
+    assert.doesNotMatch(JSON.stringify((await conta('dona')).dados), /quieter|silencioso|Resposta escrita/);
+    tela.fechar();
+  });
+
+  await t.test('a conta importa, exporta, isola, retoma depois de reiniciar o Worker e apaga', async t => {
+    const { base, navegador, conta } = preparar(t);
+    navegador.armazenado.set('charles.assunto', 'Tema antigo de teste').set('charles.frases', '[1]');
+    let tela = await entrar(navegador);
+    await tela.tocar('Menu');
+    await tela.tocar('Conta e privacidade');
+    await tela.tocar('Revisar registros');
+    await tela.tocar('Importar selecionados');
+    await tela.ver('Marque os registros que quer importar.');
+    await tela.tocar('Tema guardado: Tema antigo de teste');
+    const [, marca] = tela.doc.documentElement.querySelectorAll('input');
+    marca.click();
+    await tela.tocar('Importar selecionados');
+    await tela.ver('Registros importados.');
+    let { dados } = await conta('dona');
+    assert.equal(dados.frases[0].id, 'legado-frase-1');
+    assert.equal(dados.legado.importado, true);
+
+    await tela.tocar('Meu plano');
+    await tela.tocar('Começar a conversa');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar('Sexta às dez');
+    await tela.tocar('Escrever');
+    await tela.escrever('Friday at ten is great.');
+    await tela.tocar('Responder');
+    await tela.ver('Mudança de planos');
+    await tela.tocar('Pausar');
+    await tela.ver('Retomar a conversa');
+    dados = (await conta('dona')).dados;
+    assert.equal(dados.pendentes.cafe.etapa, 'virada');
+    tela.fechar();
+
+    navegador.papel = 'aluna';
+    tela = await entrar(navegador);
+    assert.equal(tela.tem('Retomar a conversa'), false);
+    await tela.tocar('Frases');
+    await tela.ver('Durante uma conversa, toque em “Guardar frase”');
+    await tela.tocar('Menu');
+    await tela.tocar('Conta e privacidade');
+    assert.equal(tela.tem('Revisar registros'), false, 'Só a conta proprietária revê os registros antigos');
+    assert.deepEqual((await conta('dona')).dados, dados);
+    tela.fechar();
+
+    base.usarWorker(await pacote.reiniciar());
+    navegador.papel = 'dona';
+    tela = await navegador.abrir();
+    await tela.tocar('Retomar a conversa');
+    assert.equal(tela.titulo, 'Mudança de planos');
+    await tela.tocar('Menu');
+    await tela.tocar('Conta e privacidade');
+    assert.equal(tela.tem('Revisar registros'), false, 'A importação acontece uma vez');
+    await tela.tocar('Baixar meus dados');
+    await tela.ate(() => tela.doc.baixados.length, () => 'O arquivo não foi baixado');
+    const [arquivo] = tela.doc.baixados;
+    assert.equal(arquivo.nome, 'teacher-charles.json');
+    assert.deepEqual(JSON.parse(await arquivo.blob.text()), dados);
+
+    await tela.tocar('Apagar meus dados');
+    await tela.tocar('Cancelar');
+    assert.deepEqual((await conta('dona')).dados, dados);
+    await tela.tocar('Apagar meus dados');
+    await tela.tocar('Apagar da conta');
+    await tela.ver('Dados apagados da conta.');
+    assert.deepEqual((await conta('dona')).dados, {});
+    assert.deepEqual((await conta('aluna')).dados.preferencias, { grande: false, ajuda: 'normal', boasVindas: true });
+    tela.fechar();
+    tela = await navegador.abrir();
+    assert.equal(tela.titulo, 'Boas-vindas!');
+    tela.fechar();
+  });
+
+  await t.test('uma conta que troca no meio do uso não vê os dados da anterior', async t => {
+    const { navegador } = preparar(t);
+    const tela = await entrar(navegador);
+    navegador.papel = 'aluna';
+    await tela.tocar('Menu');
+    await tela.tocar('Conta e privacidade');
+    await tela.tocar('Baixar meus dados');
+    await tela.ver('Sua sessão terminou.');
+    assert.equal(tela.doc.baixados.length, 0);
+    assert.equal(tela.titulo, '');
+    assert.ok(tela.tem('Abrir minha conta'));
+    tela.fechar();
+  });
+
+  await t.test('com os serviços desligados, as telas oferecem o plano, a escrita e o ensaio', async t => {
+    const { navegador } = preparar(t, {});
+    const tela = await entrar(navegador);
+    await tela.tocar('Prática livre');
+    await tela.ver('A conversa livre está indisponível.');
+    assert.equal(tela.tem('Dizer meu tema'), false);
+    await tela.tocar('No café Combinar um horário');
+    await tela.tocar('Começar a conversa');
+    assert.equal(navegador.enviados('/api/pratica').length, 0);
+    await tela.tocar('Praticar com os áudios');
+    assert.equal(tela.titulo, 'Quando Charles propõe o café?');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar('Sexta às dez');
+    navegador.microfone = false;
+    await tela.tocar('Gravar minha resposta');
+    await tela.ver('O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.');
+    navegador.microfone = true;
+    await tela.gravar('Gravar minha resposta');
+    await tela.tocar('Ver como transcrever');
+    await tela.ver('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
+    assert.ok(tela.tem('Prefiro escrever') && tela.tem('Concluir ensaio local'));
+    assert.deepEqual([navegador.externos, navegador.enviados('/api/transcricao')], [[], []]);
+    tela.fechar();
+  });
+
+  await t.test('os ícones pedidos pelas telas existem no desenho servido', async t => {
+    const svg = await (await pacote.abrir(t).requisitar('/img/icones.svg')).text();
+    const desenhos = new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(([, id]) => id));
+    assert.ok(icones.size > 10, 'As telas anteriores precisam ter pedido os ícones');
+    assert.deepEqual([...icones].filter(nome => !desenhos.has(nome)), []);
+  });
+});

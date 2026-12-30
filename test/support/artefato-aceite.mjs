@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,6 +8,7 @@ import { abrirBancoLocal } from './sqlite-conta.mjs';
 
 const raiz = fileURLToPath(new URL('../../', import.meta.url));
 export const origem = 'https://charles.example';
+export const segredo = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-ant-|sk-proj-|sk-svcacct-|sk-)[A-Za-z0-9_-]{24,}/;
 const papeis = { dona: 'dona-sintetica', aluna: 'aluna-sintetica' };
 
 // Baixa do Worker a página, os scripts que ela carrega e tudo o que eles importam.
@@ -49,9 +50,13 @@ export async function empacotarParaAceite(t, { piloto = false } = {}) {
   const pasta = join(copia, 'cliente');
   const cliente = await baixarCliente(worker, pasta);
 
+  // A primeira linha do Worker traz os arquivos que ele serve.
+  const [primeira] = readFileSync(entrada, 'utf8').split('\n', 1);
+  const estaticos = JSON.parse(primeira.slice('const arquivos = '.length, -1));
+
   let reinicios = 0, abas = 0;
   return {
-    dist,
+    dist, estaticos,
     modulo: nome => import(pathToFileURL(join(pasta, nome + '.js')).href),
     // Cada aba carrega os módulos de novo, como o navegador ao abrir a página.
     novaAba() {

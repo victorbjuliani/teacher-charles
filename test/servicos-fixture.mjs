@@ -37,6 +37,11 @@ export const avisoTranscricao = {
 };
 export const configPratica = { ...avisoPratica, modelo: 'claude-sonnet-5-6', reserva: 130_000 };
 export const configTranscricao = { ...avisoTranscricao, modelo: 'gpt-transcribe', reserva: 4500 };
+export const avisoPronuncia = {
+  processador: 'OpenAI', finalidade: 'Transcrever e orientar sobre a clareza da gravação enviada.',
+  retencao: 'Prazo da análise informado pelo operador.', versaoAviso: 'pronuncia-v1'
+};
+export const configPronuncia = { ...avisoPronuncia, modelo: 'gpt-6.3-astra', reserva: 65_000, modo: 'ativo' };
 export const avisosVazios = { processador: '', finalidade: '', retencao: '', versaoAviso: '' };
 
 export function configurarFixture(cotas = {}) {
@@ -128,6 +133,13 @@ export function modeloCharles(dados = fala, motivo = 'end_turn') {
     stop_reason: motivo,
     content: [{ type: 'thinking' }, { type: 'text', text: JSON.stringify(dados) }]
   });
+}
+
+export function modeloPronuncia(texto, observacao = { tipo: 'clara' }) {
+  const dados = { texto, inglesAudivel: true, evidenciaAudivel: true, trecho: null, alternativa: null, dica: null, ...observacao };
+  return Response.json({ status: 'completed', output: [{ type: 'reasoning' }, {
+    type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(dados) }]
+  }] });
 }
 
 export function simularProvedor(t, responder = async destino => destino.includes('anthropic')
