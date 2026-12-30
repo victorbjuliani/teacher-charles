@@ -240,7 +240,18 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
     if (!originais.has(nome)) originais.set(nome, Object.getOwnPropertyDescriptor(globalThis, nome));
     Object.defineProperty(globalThis, nome, { value: valor, configurable: true, writable: true });
   };
-  t.after(() => {
+  // A tela pode salvar depois do último passo do teste, e a resposta ainda precisa do documento.
+  const emCurso = new Set();
+  async function assentar() {
+    const fim = Date.now() + espera;
+    // A volta antes de conferir deixa o próximo salvamento da fila sair.
+    do {
+      assert.ok(Date.now() < fim, 'Pedidos da tela sem resposta no fim do teste');
+      await setImmediate();
+    } while (emCurso.size);
+  }
+  t.after(async () => {
+    await assentar();
     for (const [nome, descritor] of originais) {
       if (descritor) Object.defineProperty(globalThis, nome, descritor);
       else delete globalThis[nome];
@@ -283,7 +294,9 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
         const { method: metodo = 'GET', body: corpo, headers } = opcoes;
         navegador.pedidos.push({ metodo, url: destino, corpo, headers });
         opcoes.signal?.throwIfAborted();
-        const resposta = await requisitar(destino, { ...opcoes, papel: navegador.papel });
+        const pedido = requisitar(destino, { ...opcoes, papel: navegador.papel });
+        emCurso.add(pedido);
+        const resposta = await pedido.finally(() => emCurso.delete(pedido));
         opcoes.signal?.throwIfAborted();
         return resposta;
       },

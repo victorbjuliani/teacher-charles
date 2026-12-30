@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,37 @@ import { cenas as cenasDoProjeto } from '../public/cenas.js';
 import { exemploDaEtapa as exemploDoProjeto } from '../public/exemplos.js';
 import { avisoPratica, avisoTranscricao, configurarFixture, modeloCharles } from './servicos-fixture.mjs';
 import { empacotarParaAceite, segredo } from './support/artefato-aceite.mjs';
+
+// SHA-256 das gravações da versão anterior, de /audio/0.mp3 a /audio/26.mp3, como foram importadas.
+const anteriores = [
+  '740e3f260999726dfc0ebc7189818991f70ede515fe897f4f1a89a5fa01f2272',
+  '76034c4b504089ef8c412cbf8187482e7c3fb389628ccfe771a0e4b61bf52fe9',
+  '46359c1218b0a23dcd43c96d6f8e9013b648548ab936298185883b8a145de740',
+  '8b0ce74a685bd94e2177a7b445405e35fa34dddc8d53b1d44aea06684d2b8c46',
+  'cc730cb2edc8dfdc771f3d7ca1c22d58b5ae99ee4b2f2258f4159abaec80795e',
+  'ab0542d65331560f46c89d0e0105cf5f96899aabc791081eb24d15e280e2bd88',
+  '0febb7b77217a462a51f7fa8f7819a3caef38455e5ed483e522da34da9c8cc46',
+  'a0bb2877c034a17f871b6368c39f55afea8546725fd5377f1018d95b0c3c7980',
+  '44bbf83bde7971cbca8d5fe4bd230b53d34084d6aef46899c88a5bd333934084',
+  '22c7bc6bd34fa405aae0fb587ca716687d9917538ac71c5ab6c4055b09289ec8',
+  'e3c7640ef10120c80e49da216fdb5d716345c70015c95d29eef4ca63fcca8ed1',
+  '792eff5fe53699cfe6223b870581da36dae9a41bc31fd2192ada2528d81b410b',
+  '63931e1db4d7cdc4ec02a52da6d83fe875a3034518a5c6b260899716cbd6ea36',
+  '60eabf6228a0a01f98d1931b90fb609e9e91cbac23c2936a65f239d6b81bb0be',
+  '43d107ef712654f348a336d3c7c190c717ec881d464920659af02b6f3a0b1df6',
+  'cfabd9028a51a6a98225a70803e43681a9175818793527fde78c4ef436e66895',
+  '33977c92819c118a41fff516488c8f02045e92618f94d7cf0a14e24d16130e76',
+  '5d578b5b697321f15173280b44b87a18fd3f9ca4fd1d49ad546e69c9db59c5b9',
+  '301a0309322206fff25e3a925246ee98ac0f16e96b7f57952b03cec2d4810bcb',
+  'ede186c6b1a72bdfa2d6583b6a58b555812f01fc1423821b1238661bdf54fdf2',
+  '46b7b4ed786e69511882aee921a55dbd112f516d214d3bebd7becaf2170ec191',
+  'c3802669c4967e99829e7df45d91f270a059547ef3054188c350246f482adfcd',
+  '1c8a2ad570deb651a20c9508d062391af2e82f5e7adc5ff9deeec2cc49252f3a',
+  '8f0cfb1ee3971c1bded40843e788f25a5be3df66d34ed55d0ffe9c7f57e71cb4',
+  '0b3dd9d48a6c8e67aa7bdcdfb97693101dca8bb124ebf677684130302592887f',
+  '51bae944fea551313601d22a6ca856c496d74c503799a00d04078222fd97578d',
+  'c1cd6cd1c123da268737ee9c6ebb4ca10c8bd3b35e5bf8350b2a750db8c24567'
+];
 
 async function json(resposta, status = 200) {
   assert.equal(resposta.status, status);
@@ -36,7 +67,7 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
     const caminhos = Object.keys(pacote.estaticos);
     assert.deepEqual(caminhos.toSorted(), doProjeto.toSorted());
     assert.equal(caminhos.filter(nome => /^\/audio\/cenas\/[\w-]+\.mp3$/.test(nome)).length, 144);
-    assert.equal(caminhos.filter(nome => /^\/audio\/\d+\.mp3$/.test(nome)).length, 27);
+    assert.equal(caminhos.filter(nome => /^\/audio\/\d+\.mp3$/.test(nome)).length, anteriores.length);
     const servidos = new Set();
     const tipos = {
       html: 'text/html', js: 'text/javascript', css: 'text/css',
@@ -93,8 +124,10 @@ test('aceite do Worker empacotado e dos módulos que ele entrega', { timeout: 60
         await conferir(arquivo);
       }
     }
-    for (const arquivo of Array.from({ length: 27 }, (_, n) => '/audio/' + n + '.mp3')) {
+    for (const [n, sha256] of anteriores.entries()) {
+      const arquivo = '/audio/' + n + '.mp3';
       await conferir(arquivo);
+      assert.equal(createHash('sha256').update(lerDoProjeto(arquivo)).digest('hex'), sha256, arquivo + ' mudou');
     }
     const caminho = '/audio/cenas/cafe-exemplo-virada.mp3';
     const original = lerDoProjeto(caminho);
