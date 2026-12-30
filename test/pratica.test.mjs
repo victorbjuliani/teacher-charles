@@ -8,7 +8,11 @@ import { enviar, fixture, idDona, modeloCharles, simularProvedor } from './servi
 class Elemento extends EventTarget {
   constructor(doc, tag) {
     super();
-    this.ownerDocument = doc;
+    // Fora da impressão: uma comparação que falha percorreria a árvore sem fim.
+    Object.defineProperties(this, {
+      ownerDocument: { value: doc },
+      pai: { value: null, writable: true }
+    });
     this.tag = tag;
     this.filhos = [];
     this.atributos = new Map();

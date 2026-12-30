@@ -37,7 +37,11 @@ function documentoGuiada() {
   });
   class No {
     constructor(tag) {
-      this.ownerDocument = doc;
+      // Fora da impressão: uma comparação que falha percorreria a árvore sem fim.
+      Object.defineProperties(this, {
+        ownerDocument: { value: doc },
+        pai: { value: undefined, writable: true }
+      });
       this.tag = tag;
       this.filhos = [];
       this.atributos = new Map();
