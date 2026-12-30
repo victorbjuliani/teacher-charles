@@ -537,7 +537,7 @@ class No {
   click() {
     if (!this.disabled && !this.pai?.hidden) return this.ouvintes.click?.();
   }
-  focus() { this.foco.atual = this; }
+  focus() { if (!this.disabled) this.foco.atual = this; }
   contains(alvo) {
     return this === alvo || this.filhos.some(no => typeof no === 'object' && no.contains(alvo));
   }
@@ -720,6 +720,87 @@ for (const [rotulo, registros] of [['vazia', []], ['preenchida', [['charles.assu
     });
   }
 }
+
+const avisoConferencia = 'Não foi possível conferir a conta. Tente de novo.';
+const avisoLeitura = 'Este navegador não permitiu ler os registros anteriores.';
+
+// A consulta fica presa para a pessoa poder mudar de controle antes da falha.
+async function revisarComFalha(t, caminho, focoInicial, duranteEspera) {
+  const contexto = fixture(t);
+  const sessao = await contexto.abrir();
+  const mapa = new Map([['charles.frases', '[0]']]);
+  const tela = montar(t, sessao, mapa);
+  const revisar = tela.achar('Revisar registros');
+  const corpo = tela.foco.corpo;
+  if (caminho === 'leitura') mapa.get = () => { throw new Error('Armazenamento indisponível'); };
+  const espera = suspender(contexto.respostas);
+  (focoInicial === 'body' ? corpo : revisar).focus();
+  const abertura = revisar.click();
+  await espera.pronto;
+  // O Chrome devolve o foco ao body quando o botão é desabilitado.
+  corpo.focus();
+  const resposta = await duranteEspera({ tela, revisar, corpo });
+  espera.soltar(resposta ?? (caminho === 'conferência' ? new Response(null, { status: 503 }) : undefined));
+  await abertura;
+  return { ...contexto, sessao, tela, revisar, corpo };
+}
+
+for (const caminho of ['conferência', 'leitura']) {
+  for (const destino of ['body após desabilitar', 'body sem foco inicial', 'o próprio botão',
+    'Baixar meus dados', 'Ignorar importação']) {
+    test('falha na ' + caminho + ' respeita o foco em ' + destino, async t => {
+      let esperado;
+      const { tela, revisar, eventos } = await revisarComFalha(t, caminho,
+        destino === 'body sem foco inicial' ? 'body' : 'revisar', ({ tela, revisar, corpo }) => {
+          if (destino === 'o próprio botão') tela.foco.atual = revisar;
+          else if (!destino.startsWith('body')) tela.achar(destino).focus();
+          esperado = destino === 'body sem foco inicial' ? corpo :
+            destino.startsWith('body') || destino === 'o próprio botão' ? revisar : tela.achar(destino);
+        });
+      assert.equal(tela.foco.atual, esperado);
+      assert.equal(revisar.disabled, false);
+      assert.equal(tela.achar('Revisar registros'), revisar);
+      if (caminho === 'conferência') {
+        assert.deepEqual(eventos.at(-1), ['erro', avisoConferencia, true]);
+        assert.deepEqual(tela.registro, []);
+      } else assert.equal(tela.avisos.at(-1), avisoLeitura);
+    });
+  }
+
+  test('falha na ' + caminho + ' não devolve o foco a uma conta desmontada', async t => {
+    const { tela, corpo } = await revisarComFalha(t, caminho, 'revisar', ({ tela }) => tela.remover());
+    assert.equal(tela.foco.atual, corpo);
+    assert.deepEqual(tela.avisos, []);
+    assert.deepEqual(tela.registro, []);
+  });
+
+  test('revisão com ' + caminho + ' preparada para falhar não recebe foco se a conta trocar', async t => {
+    const { tela, corpo, eventos } = await revisarComFalha(t, caminho, 'revisar',
+      () => Response.json({ conta: 'outra-conta-sintetica', dona: false, revisao: 0, dados: {} }));
+    assert.deepEqual(eventos.at(-1), ['expirou']);
+    assert.equal(tela.foco.atual, corpo);
+    assert.deepEqual(tela.avisos, []);
+    assert.deepEqual(tela.registro, []);
+  });
+}
+
+test('conferência concluída sem revisão disponível não puxa o foco para o botão', async t => {
+  const { abrir, respostas } = fixture(t);
+  const sessao = await abrir();
+  const tela = montar(t, sessao, new Map([['charles.frases', '[0]']]));
+  const revisar = tela.achar('Revisar registros');
+  const corpo = tela.foco.corpo;
+  const atrasada = suspender(respostas, true);
+  revisar.focus();
+  const abertura = revisar.click();
+  await atrasada.pronto;
+  corpo.focus();
+  assert.equal(await sessao.salvar({ legado: { ignorado: true } }), true);
+  atrasada.soltar();
+  await abertura;
+  assert.equal(tela.foco.atual, corpo);
+  assert.deepEqual(tela.registro, []);
+});
 
 test('troca de conta e desmontagem invalidam revisar, importar e excluir já visíveis', async t => {
   const { abrir, trocar, chamadas } = fixture(t);
