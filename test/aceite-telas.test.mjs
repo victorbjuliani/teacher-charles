@@ -155,11 +155,14 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     }
     await tela.ver(cafe.desfecho);
     assert.ok(tela.texto().includes('Você confirmou o combinado por escrito.'));
+    const convite = 'Com o combinado confirmado, na próxima revisão tente responder falando.';
+    assert.ok(tela.texto().includes(convite), 'Quem resolveu por escrito e sem ajuda é convidado a falar no resultado');
     assert.deepEqual(navegador.externos, []);
 
     await tela.tocar('Menu');
     await tela.tocar('Meu progresso');
     await tela.ver('Entendeu de primeira.');
+    assert.ok(tela.texto().includes(convite), 'O progresso repete o convite para falar');
     for (const trecho of ['Combinar horários', 'Respondeu por escrito.', 'Resolveu a situação em inglês.', 'Rever em 3 dias.']) {
       assert.ok(tela.texto().includes(trecho), trecho);
     }
