@@ -651,6 +651,7 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
   assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
 
+  assert.match(css, /\.charles-app \.avisos\s*{\s*width: min\(100% - 2rem, 46rem\); margin-inline: auto;/);
   assert.match(css, /\.avisos\s*{[^}]*position:\s*sticky[^}]*overflow:\s*auto/);
   assert.match(css, /textarea\s*{[^}]*margin-bottom:\s*\.65rem/);
 });
