@@ -8,6 +8,7 @@ const guiada = lerRegras('guiada.css');
 const celular = '@container charles (width < 54rem)';
 const estreita = '@container charles (width < 18rem)';
 const larga = '@container charles (min-width: 48rem)';
+const deitada = '@media (max-height: 30rem) @container charles (30rem <= width < 54rem)';
 const recolhida = '.conversa:has(.voz-ativa, .guiada-escrita:not([hidden]))';
 
 function conferir(regra, casos) {
@@ -26,6 +27,33 @@ test('a cena deixa a escuta à vista no celular e a ponta acompanha a largura', 
     ['.conversa .balao > .acoes > :is(.principal, .apoio)', celular, 'width: 100%']
   ]);
   assert.deepEqual(fala('.conversa .mesa > .cena'), []);
+});
+
+test('com o celular deitado, o balão fica ao lado do Charles', () => {
+  const css = readFileSync(new URL('../public/voz.css', import.meta.url), 'utf8');
+  conferir(fala, [
+    ['.conversa .mesa > .cena', deitada, 'position: absolute', 'inset: 0 0 0 58%', 'height: auto'],
+    ['.conversa .mesa > .cena::before', deitada, 'background-position: 77% 0'],
+    ['.conversa .mesa > .cena.viagem::before', deitada, 'background-position-y: 100%'],
+    ['.conversa .balao', deitada, 'margin: 0 40% 0 0', 'padding-block: 1rem'],
+    ['.conversa .balao h1', deitada, 'font-size: 1.65rem'],
+    ['.conversa .balao-ponta', deitada, 'display: block', 'left: calc(100% - 2px)', 'transform: none']
+  ]);
+  // Quem carrega depois não pode devolver a altura fixa da cena, e o retrato ao gravar continua mais forte.
+  assert.match(css, /\.charles-app \.conversa \.mesa > \.cena \{ position: absolute; inset: 0 0 0 58%/);
+});
+
+test('mensagem vazia não abre espaço e o ensaio da prática livre fica fora do verde', () => {
+  conferir(fala, [
+    ['.conversa .balao > * + :not(:empty),\n.dica > * + :not(:empty)', '', 'margin: .75rem 0 0'],
+    ['.pratica :is(.dica, .dica-ensaio)', '', 'margin-block-start: 1.25rem'],
+    ['.pratica .dica-ensaio .voz .principal:not(.voz-parar)', '', 'background: var(--mint)', 'color: var(--ink)']
+  ]);
+  conferir(guiada, [
+    ['.guiada :where(.guiada-turno, .guiada-resposta, .guiada-opcoes, .guiada-resultado > section) > * + :not(:empty)', '',
+      'margin-block-start: .65rem'],
+    ['.guiada-apoios > :is(p, details[open])', '', 'flex-basis: 100%']
+  ]);
 });
 
 test('ao gravar, os controles de escuta saem do balão e a parada fica em vermelho', () => {

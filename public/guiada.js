@@ -448,7 +448,7 @@ export function guiada(ctx, cena) {
     fraseGuardada = status('guiada-frase');
     exemplo(turno);
     turno.append(fraseGuardada, botao('Minhas frases', () => ctx.ir('frases'), 'simples', 'caderno'));
-    painel.append(turno, aviso);
+    painel.append(turno);
     foco(balao.querySelector('h1'));
   }
   function mostrarDica(controle) {

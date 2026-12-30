@@ -471,6 +471,7 @@ test('montagem mantém foco e a escuta anterior; ensaio nunca envia', async t =>
   assert.equal(await resultado(fala), false);
   assert.equal(tela.status(), 'Gravando no aparelho');
   assert.ok(tela.doc.activeElement === tela.botao('Parar gravação'), 'foco esperado');
+  assert.equal(tela.botao('Parar gravação').className, 'principal voz-parar');
   assert.equal(tela.gravadores[0].mimeType, 'audio/webm;codecs=opus');
   assert.equal(tela.trilhas[0].paradas, 0);
   await tela.clicar('Parar gravação');

@@ -84,3 +84,15 @@
   .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .mesa > .cena { position: relative; inset: auto; margin: .75rem auto 0; }
   .conversa:has(.voz-ativa, .guiada-escrita:not([hidden])) .balao :is(.fala-contexto, h1) { margin-inline-start: 0; }
 }
+
+/* Com o celular deitado, o balão fica ao lado do Charles para a escuta caber na tela. */
+@media (max-height: 30rem) {
+  @container charles (30rem <= width < 54rem) {
+    .charles-app .conversa .mesa > .cena { position: absolute; inset: 0 0 0 58%; height: auto; }
+    .charles-app .conversa .mesa > .cena::before { background-position: 77% 0; }
+    .charles-app .conversa .mesa > .cena.viagem::before { background-position-y: 100%; }
+    .conversa .balao { margin: 0 40% 0 0; padding-block: 1rem; border-radius: 0 1.5rem 1.5rem 0; }
+    .conversa .balao h1 { font-size: 1.65rem; }
+    .conversa .balao-ponta { display: block; top: 58%; left: calc(100% - 2px); width: 2rem; height: 2.25rem; transform: none; }
+  }
+}

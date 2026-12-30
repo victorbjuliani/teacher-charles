@@ -542,11 +542,14 @@ test('o gravador do app usa o marcador do piloto e só envia WAV ao confirmar a 
     createElement: tag => Object.defineProperty({
       tagName: tag.toUpperCase(), filhos: [],
       append(...filhos) { this.filhos.push(...filhos); },
+      prepend(...filhos) { this.filhos.unshift(...filhos); },
       replaceChildren(...filhos) { this.filhos = filhos; },
       todos() { return [this, ...this.filhos.flatMap(filho => filho.todos())]; },
+      texto() { return this.todos().map(no => no.textContent ?? '').join(''); },
       contains(no) { return this.todos().includes(no); },
       setAttribute() {}, focus() {}, remove() {}
-    }, 'ownerDocument', { value: doc })
+    }, 'ownerDocument', { value: doc }),
+    createElementNS: (_, tag) => doc.createElement(tag)
   });
   const raiz = doc.createElement('main');
   const confirmadas = [];
@@ -554,7 +557,7 @@ test('o gravador do app usa o marcador do piloto e só envia WAV ao confirmar a 
   assert.equal(contaAtiva, contas[idDona]);
   t.after(montarVoz(raiz, { conta: contaAtiva, aoConfirmar: (...args) => confirmadas.push(args) }));
   const clicar = async rotulo => {
-    const botao = raiz.todos().find(no => no.tagName === 'BUTTON' && no.textContent === rotulo);
+    const botao = raiz.todos().find(no => no.tagName === 'BUTTON' && no.texto() === rotulo);
     assert.ok(botao, rotulo);
     botao.onclick();
     await setImmediate();
