@@ -97,12 +97,11 @@ function fixture(t, escondida = false, comGuiada = false) {
   });
   const focalizavel = () => ({ focus() { documento.activeElement = this; } });
   let atual;
-  const raiz = comGuiada ? documento.createElement('main') : {
-    ownerDocument: documento,
+  const raiz = comGuiada ? documento.createElement('main') : Object.defineProperty({
     contains: no => Boolean(no && atual && [atual.titulo, atual.campo].includes(no)),
     querySelector: () => atual?.titulo ?? null,
     replaceChildren() { atual = undefined; }
-  };
+  }, 'ownerDocument', { value: documento });
   function tela(nome) {
     return (ctx, argumento, conta) => {
       const montada = { nome, ctx, argumento, titulo: focalizavel(), campo: focalizavel(), dados: ctx.confirmados };
