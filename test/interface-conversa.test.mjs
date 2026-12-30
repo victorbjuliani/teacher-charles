@@ -64,11 +64,15 @@ test('em janela baixa, quem grava fica com “Parar gravação” à vista, a ta
   const baixa = '@media (max-height: 30rem)';
   const gravando = '.conversa:has(.voz-parar) ';
   const apoio = `${gravando}.faixa-xadrez h2,\n  ${gravando}:is(.guiada-turno > p, .dica-ensaio > p, .dica .fala-contexto)`;
+  // Abaixo de 54rem vale a mesa do celular deitado, com o retrato no lugar da cena.
+  assert.deepEqual(regras('main:has(.voz-parar)', baixa), ['max-inline-size: 53.9rem', 'margin-inline: auto']);
   assert.deepEqual(regras(`${gravando}.balao h1`, baixa), ['font-size: 1.25rem']);
+  // O título reserva a altura do retrato para ele não cobrir a frase seguinte.
+  assert.deepEqual(regras(`${gravando}.balao h1:has(+ p)`, baixa), ['min-block-size: 3.25rem', 'align-content: center']);
   assert.deepEqual(regras(`${gravando}.voz > p[role="status"]`, baixa), ['margin-block-end: .25rem']);
   assert.deepEqual(regras(apoio, baixa), ['display: none']);
   // Em pé e no computador, nenhuma dessas regras vale.
-  for (const seletor of [`${gravando}.balao h1`, `${gravando}.voz > p[role="status"]`, apoio]) {
+  for (const seletor of ['main:has(.voz-parar)', `${gravando}.balao h1`, `${gravando}.balao h1:has(+ p)`, `${gravando}.voz > p[role="status"]`, apoio]) {
     assert.deepEqual(regras(seletor), []);
   }
 });
