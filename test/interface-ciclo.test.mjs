@@ -100,13 +100,26 @@ function fixture(t, escondida = false, comGuiada = false) {
   const audioPendente = Promise.withResolvers();
   const documento = Object.assign(comGuiada ? documentoGuiada() : {}, {
     documentElement: { classList: { toggle: (nome, ligada) => ligada ? classes.add(nome) : classes.delete(nome) } },
-    activeElement: null, hidden: escondida
+    activeElement: null, hidden: escondida, body: { focus() {} }
   });
-  const focalizavel = () => ({ focus() { documento.activeElement = this; } });
+  documento.defaultView ??= {};
+  // Com o app escondido, o documento encolhe e a rolagem não sai do zero.
+  Object.assign(documento.defaultView, {
+    scrollY: 0,
+    scrollTo(_, topo) { this.scrollY = estado.liberada ? topo : 0; }
+  });
+  // Um elemento fora da tela ou escondido não recebe o foco.
+  const focalizavel = () => ({
+    focus(opcoes) {
+      if (!raiz.contains(this) || !estado.liberada) return;
+      documento.activeElement = this;
+      this.opcoesDoFoco = opcoes;
+    }
+  });
   let atual;
   const raiz = comGuiada ? documento.createElement('main') : Object.defineProperty({
     contains: no => Boolean(no && atual && [atual.titulo, atual.campo].includes(no)),
-    querySelector: () => atual?.titulo ?? null,
+    querySelector: seletor => (seletor === 'h1' ? atual?.titulo : atual?.status) ?? null,
     replaceChildren() { atual = undefined; }
   }, 'ownerDocument', { value: documento });
   function tela(nome) {
@@ -145,7 +158,15 @@ function fixture(t, escondida = false, comGuiada = false) {
       cenas: [cena], inedita, registrar, resumir,
       avaliar: () => ({ estado: 'avancar', feedback: 'Resposta de teste.' })
     } : { cenas: ['cena sintética'] },
-    exibir(novo) { estado = novo; publicacoes.push(novo); observarEstado?.(novo); },
+    exibir(novo) {
+      estado = novo;
+      publicacoes.push(novo);
+      if (!novo.liberada) {
+        documento.defaultView.scrollY = 0;
+        if (raiz.contains(documento.activeElement)) documento.activeElement = documento.body;
+      }
+      observarEstado?.(novo);
+    },
     aoNavegar: rota => navegacoes.push(rota),
     audio: {
       pararAudio() { paradas++; },
@@ -452,6 +473,161 @@ test('conferir a conta sem dados novos não notifica o componente', async t => {
   assert.equal(await f.ciclo.visibilidade(false), true);
   await setImmediate();
   assert.equal(notificacoes, 0);
+});
+
+// Uma prática longa, com a pessoa no meio da tela e o foco no campo.
+async function noMeioDaTela(t) {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('livre');
+  const escritas = [], rolagens = [];
+  let texto = 'Gravando no aparelho';
+  f.atual.status = {
+    get textContent() { return texto; },
+    set textContent(novo) { texto = novo; escritas.push([novo, f.estado.liberada]); },
+    scrollIntoView: opcoes => rolagens.push([texto, opcoes])
+  };
+  f.atual.campo.focus();
+  const janela = f.documento.defaultView;
+  janela.scrollY = 640;
+  return { f, janela, tela: f.atual, escritas, rolagens, gravador: novo => { texto = novo; } };
+}
+const descartada = 'A gravação foi descartada ao ocultar a página.';
+
+test('ao voltar na mesma conta, a tela retoma a posição e o controle só depois da conferência', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  const { campo, titulo } = tela;
+  f.ciclo.visibilidade(true);
+  const espera = suspender(f);
+  const volta = f.ciclo.visibilidade(false);
+  await espera.pronto;
+  assert.equal(janela.scrollY, 0);
+  assert.notEqual(f.documento.activeElement, campo);
+  espera.liberar();
+  assert.equal(await volta, true);
+  assert.equal(janela.scrollY, 640);
+  assert.equal(f.documento.activeElement, campo);
+  assert.deepEqual(campo.opcoesDoFoco, { preventScroll: true });
+
+  // O lugar vale para uma volta só. Um ACK que chega depois não mexe na tela.
+  janela.scrollY = 120;
+  titulo.focus();
+  assert.equal(await tela.ctx.salvar({ tema: 'Mudança confirmada' }), true);
+  assert.equal(janela.scrollY, 120);
+  assert.equal(f.documento.activeElement, titulo);
+});
+
+test('sair da página, ocultar de novo e falhar a conferência não perdem o lugar', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  f.ciclo.visibilidade(true);
+  f.ciclo.visibilidade(true);
+  const espera = suspender(f);
+  const primeira = f.ciclo.visibilidade(false);
+  await espera.pronto;
+  f.ciclo.visibilidade(true);
+  espera.liberar();
+  assert.equal(await primeira, false);
+  f.respostas.push(semServico);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(janela.scrollY, 0);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.atual, tela);
+  assert.equal(janela.scrollY, 640);
+  assert.equal(f.documento.activeElement, tela.campo);
+});
+
+test('sem o controle em que estava, o foco volta ao título sem rolar a tela', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  f.ciclo.visibilidade(true);
+  tela.campo = {};
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.documento.activeElement, tela.titulo);
+  assert.equal(tela.titulo.tabIndex, -1);
+  assert.deepEqual(tela.titulo.opcoesDoFoco, { preventScroll: true });
+  assert.equal(janela.scrollY, 640);
+});
+
+test('o foco que estava fora da tela, ou em lugar nenhum, continua como estava', async t => {
+  const { f, tela } = await noMeioDaTela(t);
+  const { body } = f.documento;
+  const letra = { focus() { f.documento.activeElement = this; } };
+  for (const [antes, durante] of [[letra, body], [body, body]]) {
+    f.documento.activeElement = antes;
+    f.ciclo.visibilidade(true);
+    f.documento.activeElement = durante;
+    assert.equal(await f.ciclo.visibilidade(false), true);
+    assert.equal(f.documento.activeElement, antes);
+  }
+  assert.equal(tela.titulo.tabIndex, undefined);
+});
+
+for (const [caso, mudar] of Object.entries({
+  'outra conta': f => f.trocar(aluna),
+  'sessão encerrada': f => f.trocar(undefined),
+  'dados de outra aba': f => f.sqlite.exec('UPDATE charles_contas SET revisao = revisao + 2')
+})) {
+  test(`${caso}: a tela nova começa no alto, sem o foco nem o recado da anterior`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { f, janela, tela, escritas, rolagens, gravador } = await noMeioDaTela(t);
+    assert.equal(await tela.ctx.salvar({ tema: 'Meu tema' }), true);
+    f.ciclo.visibilidade(true);
+    gravador(descartada);
+    mudar(f);
+    const voltou = await f.ciclo.visibilidade(false);
+    assert.equal(voltou, caso === 'dados de outra aba');
+    assert.notEqual(f.atual, tela);
+    assert.equal(janela.scrollY, 0);
+    if (voltou) assert.equal(await f.atual.ctx.salvar({ tema: 'Tema novo' }), true);
+    t.mock.timers.tick(1000);
+    assert.equal(janela.scrollY, 0);
+    assert.notEqual(f.documento.activeElement, tela.campo);
+    assert.deepEqual([escritas, rolagens], [[], []]);
+  });
+}
+
+test('o recado escrito com a tela escondida é escrito uma vez à vista e trazido para a tela', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { f, janela, tela, escritas, rolagens, gravador } = await noMeioDaTela(t);
+  f.ciclo.visibilidade(true);
+  gravador(descartada);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.deepEqual(escritas, [['', false]], 'A região precisa reaparecer vazia');
+  assert.equal(janela.scrollY, 640);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(escritas, [['', false], [descartada, true]]);
+  assert.deepEqual(rolagens, [[descartada, { block: 'nearest' }]]);
+  assert.equal(f.documento.activeElement, tela.campo);
+
+  // Outra ida e volta com o mesmo recado na tela não repete o anúncio nem rola.
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  t.mock.timers.tick(1000);
+  assert.equal(escritas.length, 2);
+  assert.equal(rolagens.length, 1);
+});
+
+test('um recado que saiu com a tela escondida não rola a tela', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { f, escritas, rolagens, gravador } = await noMeioDaTela(t);
+  f.ciclo.visibilidade(true);
+  gravador('');
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  t.mock.timers.tick(1000);
+  assert.deepEqual([escritas, rolagens], [[], []]);
+});
+
+test('uma gravação começada logo na volta não perde a mensagem para o recado antigo', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { f, escritas, rolagens, gravador, tela } = await noMeioDaTela(t);
+  f.ciclo.visibilidade(true);
+  gravador(descartada);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  gravador('Aguardando acesso ao microfone…');
+  t.mock.timers.tick(1000);
+  assert.equal(tela.status.textContent, 'Aguardando acesso ao microfone…');
+  assert.equal(escritas.length, 1);
+  assert.deepEqual(rolagens, []);
 });
 
 test('ACK posterior preserva o foco escolhido depois da volta à aba', async t => {

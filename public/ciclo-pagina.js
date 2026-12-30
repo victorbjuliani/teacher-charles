@@ -12,7 +12,7 @@ function gravacaoDaCena(dados, id) {
 
 export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) {
   const documento = raiz.ownerDocument;
-  let sessao, pagina, foco, erro, erroConsulta, aviso = '', avisoSessao = '';
+  let sessao, pagina, lugar, erro, erroConsulta, aviso = '', avisoSessao = '';
   let rota = { nome: 'inicio' };
   let montavel = false, verificada = false, expirada = false, oculta = documento.hidden;
   let mudou = false, remontar = false, reenvio, consulta = 0;
@@ -28,7 +28,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
 
   function desmontar() {
     const anterior = pagina;
-    pagina = foco = undefined;
+    pagina = lugar = undefined;
     aviso = '';
     anterior?.vida.abort();
     anterior?.desmontar?.();
@@ -108,9 +108,32 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
         if (pagina === atual && liberada()) return atual.confirmar?.();
       }).catch(() => {});
     }
+    if (lugar) return reaparecer();
     publicar();
-    if (foco && raiz.contains(foco)) foco.focus({ preventScroll: true });
-    foco = undefined;
+  }
+
+  const statusDaVoz = () => raiz.querySelector('.voz > [role="status"]');
+  // Desmontar apaga o lugar guardado. Só a mesma tela, com a conta conferida, volta a ele.
+  function reaparecer() {
+    const { foco, topo, texto } = lugar;
+    lugar = undefined;
+    const status = statusDaVoz(), recado = status?.textContent;
+    const novo = recado && recado !== texto;
+    if (novo) status.textContent = '';
+    publicar();
+    documento.defaultView.scrollTo(0, topo);
+    foco?.focus({ preventScroll: true });
+    if (documento.activeElement !== foco) {
+      const titulo = raiz.querySelector('h1');
+      titulo.tabIndex = -1;
+      titulo.focus({ preventScroll: true });
+    }
+    // O leitor de tela só anuncia o que muda numa região já exposta. Por isso o recado entra depois da tela.
+    if (novo) setTimeout(() => {
+      if (status.textContent) return;
+      status.textContent = recado;
+      status.scrollIntoView({ block: 'nearest' });
+    }, 150);
   }
 
   function ir(nome, argumento, registrar = true) {
@@ -214,8 +237,10 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     oculta = escondida;
     if (!oculta) return conferir();
     consulta++;
+    if (liberada()) lugar = {
+      foco: documento.activeElement, topo: documento.defaultView.scrollY, texto: statusDaVoz()?.textContent
+    };
     verificada = false;
-    if (raiz.contains(documento.activeElement)) foco = documento.activeElement;
     audio.pararAudio();
     publicar();
   }
