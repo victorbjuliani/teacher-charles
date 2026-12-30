@@ -132,7 +132,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
   const raiz = doc.raiz = doc.createElement('main');
   const controle = new AbortController();
   const vozes = [], escritas = [], audios = [], avisos = [], rotas = [], confirmacoes = [], avaliacoes = [], agendas = [];
-  let confirmados = persistidos, politicaSair, quandoConfirmar, expirou = 0, parado = 0;
+  let confirmados = persistidos, politicaSair, voltar, quandoConfirmar, expirou = 0, parado = 0;
 
   const ctx = {
     raiz, conta, cenas: comCatalogo ? catalogo : undefined, signal: signal ?? controle.signal, registrar,
@@ -141,6 +141,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     avaliar(...args) { avaliacoes.push(args); return avaliarResposta(...args); },
     resumir(...args) { agendas.push(args); return resumir(...args); },
     aoSair(fn) { politicaSair = fn; },
+    aoVoltar(fn) { voltar = fn; },
     aoConfirmarDados(fn) { quandoConfirmar = fn; },
     ir(...args) { if (politicaSair()) rotas.push(args); },
     avisar(texto) { avisos.push(texto); },
@@ -224,6 +225,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     get marcado() { return doc.activeElement; },
     get visivel() { return [...raiz.nos()].filter(item => item.visivel).map(item => item.texto).join(' '); },
     get parado() { return parado; },
+    voltar: () => voltar(),
     get expirou() { return expirou; }
   };
 }
@@ -1926,6 +1928,43 @@ test('retorno oral guiado ouve só o trecho local em dois ritmos e separa o ensa
   assert.ok(tela.no('h1', cena.desfecho));
   tela.clique('Voltar ao meu plano');
   assert.deepEqual(tela.rotas, [['inicio']]);
+});
+
+test('na conversa guiada o voltar do aparelho só leva da dica e do ensaio ao resultado', async () => {
+  const tela = fixture();
+  assert.equal(tela.voltar(), false);
+  await virar(tela);
+  assert.equal(tela.voltar(), false);
+  await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
+  assert.equal(tela.voltar(), false);
+  const escritas = tela.escritas.length;
+
+  tela.clique('Ver dica para sua fala');
+  const trecho = tela.clique('Ouvir trecho');
+  const paradas = tela.parado;
+  assert.equal(tela.voltar(), true);
+  assert.equal(tela.parado, paradas + 1);
+  tela.audios.at(-1).resolve(true);
+  await trecho;
+  assert.equal(tela.marcado.tagName, 'h1');
+  assert.equal(tela.marcado.textContent, cena.desfecho);
+  assert.equal(tela.no('button', 'Ouvir trecho'), undefined);
+  assert.equal(tela.voltar(), false);
+
+  tela.clique('Ver dica para sua fala');
+  tela.clique('Gravar meu ensaio');
+  const ensaio = tela.vozes.at(-1);
+  assert.equal(ensaio.aberta, true);
+  assert.equal(tela.voltar(), true);
+  assert.equal(ensaio.desmontada, true);
+  assert.equal(tela.marcado.textContent, cena.desfecho);
+
+  tela.clique('Ver dica para sua fala');
+  tela.clique('Voltar ao resultado');
+  assert.equal(tela.marcado.textContent, 'Ver dica para sua fala');
+  assert.equal(tela.voltar(), false);
+  assert.equal(tela.escritas.length, escritas);
+  assert.deepEqual(tela.confirmacoes, []);
 });
 
 test('retorno oral guiado mostra apenas uma observação breve para uma resposta clara', async () => {

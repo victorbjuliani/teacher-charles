@@ -34,7 +34,7 @@ export function livre(ctx, temaInicial = '') {
   const confirmados = () => ctx.confirmados ?? ctx.dados;
   let entrada = temaInicial || confirmados().tema || '';
   let atalho, falhou, resumoConfirmado;
-  let fase = 'tema';
+  let fase = 'tema', etapa;
   let captura, escuta, versaoLida;
   let transcricao, observacaoOral, retornoOral;
 
@@ -506,6 +506,7 @@ export function livre(ctx, temaInicial = '') {
     }
   };
   function mostrar(passo) {
+    etapa = passo;
     retornoOral?.remover();
     retornoOral = null;
     limite.textContent = '';
@@ -554,6 +555,13 @@ export function livre(ctx, temaInicial = '') {
   const rascunho = () => campo.value.trim() && campo.value.trim() !== confirmados().tema?.trim();
   ctx.aoSair(() =>
     vida.signal.aborted || !(fala || rascunho() || gravador?.pendente?.()) || janela.confirm(descarte));
+  // O voltar do aparelho segue o botão da tela. Na primeira etapa, quem decide é a navegação.
+  ctx.aoVoltar(() => {
+    if (etapa === 'inicio') return false;
+    ir('inicio');
+    titulo.focus();
+    return true;
+  });
   function ocultar() {
     if (pedido) mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
     cancelarPedido();

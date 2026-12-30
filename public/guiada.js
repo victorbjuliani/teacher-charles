@@ -31,7 +31,7 @@ export function guiada(ctx, cena) {
   let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
-  let passoComAviso;
+  let passoComAviso, fecharDica;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -458,9 +458,13 @@ export function guiada(ctx, cena) {
     const balao = montarMesa(painel, cena.arte);
     const turno = criar('div', '', 'guiada-turno faixa-xadrez');
     retornoOral = montarRetornoOral(ctx, balao, observacaoOral, parar, 'h1', turno);
-    turno.append(botao('Voltar ao resultado', () => {
+    fecharDica = () => {
+      fecharDica = null;
       retornoOral.remover();
       painel.replaceChildren(...resultado);
+    };
+    turno.append(botao('Voltar ao resultado', () => {
+      fecharDica();
       controle.focus();
     }));
     painel.append(turno);
@@ -485,6 +489,12 @@ export function guiada(ctx, cena) {
   const confirmarSaida = () => !(campo?.value.trim() || gravador?.pendente()) ||
     doc.defaultView.confirm('O rascunho e a gravação desta resposta serão descartados. Quer sair?');
   ctx.aoSair(confirmarSaida);
+  ctx.aoVoltar(() => {
+    if (!fecharDica) return false;
+    fecharDica();
+    foco(painel.querySelector('h1'));
+    return true;
+  });
   ctx.aoConfirmarDados?.(conferir);
   signal.addEventListener('abort', desmontar, { signal: vida.signal });
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });

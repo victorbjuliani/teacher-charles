@@ -18,9 +18,13 @@ const controles = [...toolbar.querySelectorAll('[data-pagina]')];
 const falasLegadas = [...falas, ...desafios.map(linha => linha.slice(0, 2))];
 const historico = [{ nome: 'inicio' }];
 const marca = crypto.randomUUID();
-let posicao = 0, encerrada = false, titulo;
+let posicao = 0, encerrada = false, devolvendo = false, titulo;
 history.replaceState({ marca, posicao }, '');
 
+function mostrarFoco() {
+  window.scrollTo(0, 0);
+  document.activeElement.scrollIntoView({ block: 'nearest' });
+}
 const atualizarLetra = () =>
   letra.setAttribute('aria-pressed', String(document.documentElement.classList.contains('large')));
 
@@ -73,12 +77,29 @@ function fecharMenuFora(evento) {
 document.addEventListener('focusin', fecharMenuFora);
 document.addEventListener('click', fecharMenuFora);
 window.addEventListener('popstate', ({ state }) => {
-  if (encerrada || state?.marca !== marca || state.posicao === posicao) return;
-  const { nome, argumento } = historico[state.posicao];
-  if (ciclo.ir(nome, argumento, false)) {
-    posicao = state.posicao;
-    menu.open = false;
-  } else history.go(posicao - state.posicao);
+  if (encerrada) return;
+  if (state?.marca !== marca) {
+    // Uma entrada de antes de recarregar passa a valer como o início que está na tela.
+    if (!posicao) history.replaceState({ marca, posicao }, '');
+    return;
+  }
+  if (state.posicao === posicao) {
+    // O navegador repõe a rolagem antiga depois deste evento. A etapa aberta começa no alto, com o título à vista.
+    if (devolvendo) requestAnimationFrame(mostrarFoco);
+    devolvendo = false;
+    return;
+  }
+  // Enquanto a posição não volta, outro toque não muda de etapa nem de página.
+  if (!devolvendo) {
+    devolvendo = state.posicao < posicao && ciclo.voltar();
+    const { nome, argumento } = historico[state.posicao];
+    if (!devolvendo && ciclo.ir(nome, argumento, false)) {
+      posicao = state.posicao;
+      menu.open = false;
+      return;
+    }
+  }
+  history.go(posicao - state.posicao);
 });
 letra.onclick = () => {
   const seletor = raiz.querySelector('select[name="grande"]');

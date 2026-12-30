@@ -305,6 +305,37 @@ test('a mesma guarda atende navegação e voltar, com foco e cancelamento por co
   assert.equal(f.chamadas.length, 1);
 });
 
+test('o voltar chega só à página montada e à vista', async t => {
+  const f = fixture(t);
+  assert.ok(!f.ciclo.voltar());
+  await f.ciclo.iniciar();
+  assert.doesNotThrow(() => assert.ok(!f.ciclo.voltar()), 'Uma página sem etapas deixa o voltar com a navegação');
+  f.ciclo.ir('livre');
+  const antiga = f.atual.ctx;
+  let recebidos = 0, consome = true;
+  antiga.aoVoltar(() => { recebidos++; return consome; });
+  assert.equal(f.ciclo.voltar(), true);
+  consome = false;
+  assert.equal(f.ciclo.voltar(), false);
+  assert.equal(recebidos, 2);
+
+  f.ciclo.visibilidade(true);
+  assert.ok(!f.ciclo.voltar());
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  f.ciclo.ir('ajuda');
+  antiga.aoVoltar(() => { recebidos++; return true; });
+  assert.ok(!f.ciclo.voltar());
+
+  f.ciclo.ir('livre');
+  f.atual.ctx.aoVoltar(() => { recebidos++; return true; });
+  f.ciclo.visibilidade(true);
+  f.trocar(aluna);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(f.estado.expirada, true);
+  assert.ok(!f.ciclo.voltar());
+  assert.equal(recebidos, 2);
+});
+
 test('ACK compõe a fila, avisa só a tela atual e preserva texto, foco e Desfazer', async t => {
   const f = fixture(t);
   await f.ciclo.iniciar();

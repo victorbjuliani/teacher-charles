@@ -132,7 +132,7 @@ function montar({
   });
   const ctrl = new AbortController();
   if (preAbortado) ctrl.abort();
-  let aoSair;
+  let aoSair, voltar;
   const ctx = {
     raiz, conta, signal: ctrl.signal, habilidades, cenas, dados,
     salvar: async dados => { estados.salvar.push(dados); return true; },
@@ -157,6 +157,7 @@ function montar({
     },
     ir: (...caminho) => { if (aoSair()) navegacoes.push(caminho); },
     aoSair: fn => { aoSair = fn; },
+    aoVoltar: fn => { voltar = fn; },
     sessaoExpirada: () => { estados.expirou++; }
   };
   const sair = livre(ctx, inicial);
@@ -201,7 +202,7 @@ function montar({
     if (no.hidden) return '';
     return no.getAttribute('role') === 'status' ? no.textContent : no.filhos.map(filho => status(filho)).join('');
   }
-  return { raiz, doc, ctrl, ctx, sair, confirm, confirmacoes, consultarSaida: () => aoSair(), estados, navegar: navegacoes,
+  return { raiz, doc, ctrl, ctx, sair, confirm, confirmacoes, consultarSaida: () => aoSair(), voltar: () => voltar(), estados, navegar: navegacoes,
     recomendacoes, requisicoes, botao, clicar, campo, post, status, procurar, visivel, texto, escrever, enviarTexto, fila };
 }
 
@@ -1630,6 +1631,99 @@ test('voltar durante o envio cancela o pedido, mantém o texto e devolve o grava
   assert.equal(tela.texto(), hotel);
   await tela.enviarTexto();
   assert.equal(tela.post()[1].headers['Idempotency-Key'], tela.post()[0].headers['Idempotency-Key']);
+});
+
+test('o voltar do aparelho abre a mesma etapa do botão, com o texto e o foco no título', async () => {
+  const titulo = tela => {
+    const foco = tela.doc.activeElement;
+    assert.equal(foco.tag, 'h1');
+    return foco.textContent;
+  };
+  const tema = await pronta();
+  assert.equal(tema.voltar(), false);
+  tema.escrever(hotel);
+  assert.equal(tema.voltar(), true);
+  assert.equal(titulo(tema), 'O que vamos praticar?');
+  assert.equal(tema.voltar(), false);
+  tema.clicar('Retomar meu tema');
+  assert.equal(titulo(tema), 'É esse o tema?');
+  assert.equal(tema.texto(), hotel);
+  assert.equal(tema.voltar(), true);
+  assert.equal(titulo(tema), 'O que vamos praticar?');
+  assert.equal(tema.post().length, 0);
+
+  const tela = await comecar();
+  assert.equal(tela.voltar(), false);
+  for (const abrir of [() => tela.clicar('Escrever'), () => tela.clicar('Pausar'),
+    () => { tela.clicar('Escrever'); tela.clicar('Conferir antes de enviar'); }]) {
+    tela.escrever('Friday, please');
+    tela.clicar('Voltar');
+    abrir();
+    assert.equal(tela.voltar(), true);
+    assert.equal(titulo(tela), professor.ingles);
+    assert.ok(tela.botao('Gravar minha resposta') || tela.botao('Pausar'));
+    assert.equal(tela.voltar(), false);
+    tela.clicar('Escrever');
+    assert.equal(tela.texto(), 'Friday, please');
+    tela.voltar();
+  }
+  assert.equal(tela.post().length, 1);
+  assert.deepEqual(tela.confirmacoes, []);
+  assert.deepEqual(tela.navegar, []);
+});
+
+test('o voltar do aparelho interrompe o envio sem reenviar', async () => {
+  const pendente = Promise.withResolvers();
+  const tela = await pronta({ inicial: hotel, respostas: [pendente.promise] });
+  const envio = tela.enviarTexto();
+  assert.equal(tela.voltar(), true);
+  assert.equal(tela.post()[0].signal.aborted, true);
+  assert.equal(tela.status(), '');
+  pendente.resolve(json(professor));
+  await envio;
+  assert.equal(tela.doc.activeElement.textContent, 'O que vamos praticar?');
+  assert.equal(tela.post().length, 1);
+  tela.clicar('Retomar meu tema');
+  assert.equal(tela.texto(), hotel);
+});
+
+test('na primeira etapa a gravação e a escuta seguem com a saída e a confirmação da página', async () => {
+  const escuta = Promise.withResolvers();
+  const tela = await comecar({ falar: () => escuta.promise });
+  tela.clicar('Ouvir');
+  tela.estados.vozPendente = true;
+  const paradas = tela.estados.parou;
+  tela.confirm.push(false);
+  assert.equal(tela.voltar(), false);
+  assert.equal(tela.estados.parou, paradas);
+  assert.equal(tela.estados.vozPendente, true);
+  assert.equal(tela.consultarSaida(), false);
+  assert.equal(tela.confirmacoes.length, 1);
+  escuta.resolve(true);
+});
+
+test('o voltar do aparelho sai da dica para o resumo, para a escuta e descarta o ensaio', async () => {
+  const escuta = Promise.withResolvers();
+  const tela = await comecar({ falar: () => escuta.promise });
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  const envios = tela.post().length;
+  tela.campo().value = 'Falta combinar o horário.';
+  tela.clicar('Ver dica para sua fala');
+  tela.clicar('Ouvir trecho');
+  tela.estados.vozPendente = true;
+  const { parou, desmontouVoz } = tela.estados;
+  assert.equal(tela.voltar(), true);
+  assert.ok(tela.estados.parou > parou);
+  assert.ok(tela.estados.desmontouVoz > desmontouVoz);
+  assert.equal(tela.estados.vozPendente, false);
+  assert.equal(tela.doc.activeElement.tag, 'h1');
+  assert.ok(tela.botao('Ver dica para sua fala'));
+  assert.equal(tela.botao('Ouvir trecho'), undefined);
+  assert.equal(tela.texto(), 'Falta combinar o horário.');
+  assert.equal(tela.voltar(), false);
+  assert.equal(tela.post().length, envios);
+  escuta.resolve(true);
 });
 
 test('mudar de etapa enquanto o aviso carrega não interrompe a consulta', async () => {

@@ -66,6 +66,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
       get confirmados() { return disponivel() ? confirmados() : {}; },
       ir: (nome, argumento) => disponivel() && ir(nome, argumento),
       aoSair: fn => { atual.sair = fn; },
+      aoVoltar: fn => { atual.voltar = fn; },
       aoConfirmarDados: fn => { atual.confirmar = fn; },
       avisar: texto => { if (disponivel()) avisar(texto); },
       sessaoExpirada: () => { if (vigente()) expirar(); },
@@ -213,7 +214,9 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
   }
 
   return {
-    iniciar, ir, repetir, visibilidade, ajustarLetra: grande => pagina?.ctx.ajustarLetra(grande),
+    iniciar, ir, repetir, visibilidade,
+    voltar: () => liberada() && pagina.voltar?.(),
+    ajustarLetra: grande => pagina?.ctx.ajustarLetra(grande),
     limparAviso: () => avisar('')
   };
 }
