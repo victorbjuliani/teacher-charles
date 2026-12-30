@@ -1,0 +1,156 @@
+# Validação
+
+Cada linha traz um requisito dos planos de ensino e de interface ou das issues de #68 a #90, a prova que rodou nesta versão e até onde ela vale. PASS e FAIL são resultados de provas executadas. NOT_RUN é o que ainda não rodou, mesmo quando há uma prova parecida em outra linha.
+
+As provas usam dados sintéticos e provedores simulados.
+
+| Prova | O que é |
+| --- | --- |
+| Pacote | `test/aceite-artefato.test.mjs`: Worker gerado pelo build, migrações empacotadas em SQLite e módulos que o Worker serve |
+| Telas | `test/aceite-telas.test.mjs`: as telas do pacote usadas em sequência num navegador mínimo, sem CSS |
+| Serviços | `test/aceite-servicos.test.mjs`: as rotas de texto e voz nos pacotes normal e de piloto |
+| Suíte | `test/<nome>.test.mjs`, citado só pelo nome |
+| Chrome | Percurso único no Chrome para Linux, em 390 × 844, por 42 telas. Cada tela também foi medida em 12 combinações de janela e letra: 320, 360, 390, 768, 1024 e 1280 px, 740 × 360, letra maior e 200%. As dimensões são emuladas |
+
+Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O que depende de aparelho, leitor de tela ou pessoa está em [Conferir no aparelho](APARELHO.md).
+
+## Ensino
+
+| Requisito | Prova | Resultado | Alcance |
+| --- | --- | --- | --- |
+| Tarefa com preparação, realização, mudança e confirmação do combinado | Telas, Chrome | PASS | Café e aeroporto do início ao resultado |
+| 24 situações, quatro por habilidade, com descritor e fonte | `cenas`, Telas | PASS | Catálogo inteiro |
+| Retomada, revisão devida e sugestão, nessa ordem, com o motivo | `evolucao`, `interface-inicio`, Telas | PASS | Datas simuladas |
+| Exemplo aceito em inglês e tradução sem avanço nas 72 etapas | Pacote | PASS | Avaliador local |
+| Paráfrase, contradição, omissão, ambiguidade, cópia e correção | `cenas`, `parafrases`, `contracoes`, `ofertas`, `onibus` | PASS | Casos de referência |
+| Reserva quando o modelo já foi visto e aviso ao esgotar as situações | `evolucao` | PASS | Sem IA |
+| Escuta e conversa registradas em separado, com o apoio usado | `guiada-evidencia`, Pacote, Telas | PASS | |
+| Fala, transcrição editada, escrita e ensaio distinguidos | `guiada-evidencia`, `voz`, Telas | PASS | |
+| Autonomia só com fala sem edição nem cópia, em situação inédita e revisão devida | `evolucao`, Pacote | PASS | Aeroporto e ônibus no pacote |
+| Revisão em 1, 3, 7 e 14 dias, sem alongar por repetição nem reduzir por falha técnica | `evolucao`, Pacote | PASS | Datas simuladas |
+| Pedir repetição conta como estratégia | Pacote, `cenas` | PASS | |
+| Ajuda ajustada em escuta e resposta, pela preferência e pelo histórico | `guiada` | PASS | |
+| Orientação coerente depois de resolver sem ajuda, por escrito ou com a transcrição editada | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | Convida a falar na próxima revisão. No pacote, o caso por escrito; a transcrição editada, na suíte |
+| Revisão bilíngue das situações e escuta das 144 gravações nos dois ritmos | Pessoa | NOT_RUN | O pacote confere bytes e endereços, sem julgar o som |
+
+## Prática livre
+
+| Requisito | Prova | Resultado | Alcance |
+| --- | --- | --- | --- |
+| Convite para falar ou escrever, ideias, conferência e conversa | Telas, Chrome | PASS | Professor simulado |
+| Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica`, Pacote | PASS | Contrato do pedido e resposta simulada |
+| Sexta resposta com resumo editável, e rodada nova só com o resumo | Pacote, Telas, Chrome | PASS | Professor simulado |
+| Mudar de assunto, encerrar e sair com confirmação de descarte | `pratica`, Telas, Chrome | PASS | |
+| Sugerir uma revisão do plano sem mudar a autonomia | `pratica`, `tema-livre` | PASS | |
+| Bloquear novos envios em qualquer etapa | `interface-pratica`, `pratica`, Telas, Chrome | PASS | Na dica, o ensaio é descartado e o microfone é desligado |
+| Qualidade da conversa, da transcrição e da análise de clareza | Provedores reais | NOT_RUN | |
+| Fala com ruído e números | Provedores reais | NOT_RUN | |
+
+## Voz e privacidade
+
+| Requisito | Prova | Resultado | Alcance |
+| --- | --- | --- | --- |
+| Ensaio local, com ouvir, repetir e descartar, sem envio | `voz`, Telas, Chrome | PASS | Microfone simulado |
+| Microfone desligado ao parar, sair ou ocultar a página | `voz`, Telas | PASS | Trilha simulada |
+| Aviso com destinatário, finalidade e prazo antes de enviar áudio ou texto | `voz`, `pratica`, Telas, Chrome | PASS | |
+| Avisos próprios para texto, transcrição e análise, com versão conferida no servidor | Serviços | PASS | |
+| Transcrição conferida, editada, regravada ou descartada antes do uso | `voz`, Telas | PASS | |
+| Análise de clareza: sem permissão, sem configuração, piloto, ensaio e ativo | Serviços, `pronuncia` | PASS | Provedor simulado |
+| Ensaio do pacote de piloto, com áudio sintético, recusa simulada e progresso só na página | Chrome, `piloto-ensaio` | PASS | Provedor simulado |
+| Dica depois do resultado, com escuta e ensaio, fora da conta e do professor | Telas, Chrome | PASS | |
+| Microfone negado, gravação vazia, demora, conta expirada e envio repetido | `voz`, `pratica`, Telas | PASS | |
+| Áudio, transcrição e diálogo fora da conta e da exportação | Pacote, Telas, Chrome | PASS | |
+| Conteúdo e chaves fora dos registros técnicos do aplicativo | `servicos`, `pronuncia` | PASS | Registros do Worker |
+| Recado do descarte visto ao voltar para o aplicativo, depois de ocultar a página durante a gravação | Chrome, Telas, `guiada`, `voz` | PASS | Guiada, ensaio da dica, tema e resposta livres em 390 × 844, 740 × 360 e 915 × 412, com a ocultação disparada no navegador. Nas Telas, só a guiada |
+| Captura, alto-falante e voz inglesa do aparelho | Aparelho físico | NOT_RUN | |
+
+## Conta e continuidade
+
+| Requisito | Prova | Resultado | Alcance |
+| --- | --- | --- | --- |
+| Acesso negado sem sessão, com outra origem ou outra conta | `conta`, Serviços | PASS | |
+| Duas contas no mesmo navegador, sem misturar dados nem pendências | Pacote, Telas, Chrome | PASS | Contas sintéticas |
+| Troca de conta no meio do uso encerra a tela | Telas, `interface-ciclo` | PASS | |
+| Pausa retomada na mesma etapa depois de recarregar e de reiniciar o Worker | Telas, Chrome | PASS | SQLite |
+| Registros antigos só para a conta proprietária, escolhidos por ela e uma vez | Telas, Pacote, `sessao-legado` | PASS | |
+| Exportação igual ao que está na conta | Telas, Chrome | PASS | |
+| Exclusão confirmada, que persiste e não traz de volta os registros antigos | Pacote, Telas, Chrome | PASS | SQLite |
+| Edição em duas abas e resposta de salvamento perdida | `sessao`, Pacote | PASS | |
+| Volta à versão anterior e retorno, com pausa, frase e exclusão preservadas | Dois Workers sobre a mesma base | PASS | SQLite, com as versões anteriores à #90, à #87, à #84 e à #76 |
+| A mesma troca de versão e a recuperação de backup | D1 remoto | NOT_RUN | |
+| Continuar em outro aparelho | Aparelho físico | NOT_RUN | |
+| Convite com permissão de uso e sem edição | Hospedagem de destino | NOT_RUN | |
+
+## Custo, falhas e pacote
+
+| Requisito | Prova | Resultado | Alcance |
+| --- | --- | --- | --- |
+| Teto total comum aos três serviços e às duas contas, mantido após reiniciar | Serviços | PASS | |
+| Limites por dia, por conta e por minuto, e envio repetido sem nova reserva | `servicos`, `pronuncia`, Serviços | PASS | |
+| Falha, recusa, limite e rede do provedor, sem repetir o envio | Serviços, `servicos` | PASS | Respostas simuladas |
+| Desligar cada serviço em separado e manter plano, escrita e ensaio | Serviços, Telas | PASS | |
+| 144 MP3 das situações e 27 da versão anterior com os mesmos bytes, e leitura por faixa | Pacote, `voz-acervo` | PASS | SHA-256 das 144 em `voz-acervo` e das 27 no Pacote |
+| Cenas, versões para celular, objetos, fontes e ícones servidos | Pacote, Telas | PASS | |
+| Pacote sem credencial conhecida, arquivo de ambiente ou página de piloto | Pacote, Serviços | PASS | Busca por formatos conhecidos de chave |
+| Pacote de piloto com as mesmas telas e só as páginas de teste a mais | Serviços, `piloto-build` | PASS | |
+| Tamanho aceito pela hospedagem, tempo de resposta e valor cobrado | Hospedagem e provedores reais | NOT_RUN | |
+
+## Interface e acessibilidade
+
+| Requisito | Prova | Resultado | Alcance |
+| --- | --- | --- | --- |
+| Primeira visita com som, letra e interesse opcional | Telas, Chrome | PASS | |
+| Catálogo por área, com foco na área escolhida | Telas, Chrome | PASS | |
+| Fala em inglês oculta até o pedido, na tela e na árvore de acessibilidade | Telas, Chrome | PASS | |
+| Caderno: guardar, ouvir, traduzir, usar, retirar e desfazer | Telas, Chrome | PASS | |
+| Sem internet: aviso, “Ainda não foi salvo.” e nova tentativa | Chrome, `interface-entrada`, `interface-ciclo` | PASS | Rede cortada no navegador |
+| Sem rolagem lateral, texto cortado, sobreposição ou alvo menor que 44 px | Chrome | PASS | 42 telas em 12 combinações |
+| Palavras inteiras nos títulos das 24 conversas | Chrome | FAIL | “Caminhada” e “plataforma” se partem em 320 px com letra a 200%. As outras 11 combinações passaram |
+| “Parar gravação” inteiro sem rolar com o celular deitado | Chrome, `interface-conversa` | PASS | Guiada, ensaio da dica, tema e resposta livres em 740 × 360, 844 × 390 e 915 × 412, com folga de 55 px ou mais. Cena do aeroporto e tema do hotel; textos mais longos não foram medidos aqui |
+| Posição e foco mantidos ao voltar de outro aplicativo | Chrome, Telas, `interface-ciclo`, `interface-entrada` | PASS | No Chrome, plano e Conta, com a conta conferida na hora, em 300 ms e depois de “Tentar de novo”. Outra conta e sessão encerrada não mostram a tela anterior. Nas Telas, a guiada, com rolagem e foco simulados. Troca de aplicativo no aparelho é NOT_RUN |
+| Contraste de 4,5 para 1 no texto e 3 para 1 no texto grande | Chrome | PASS | 42 telas em 390 px |
+| Contraste de 3 para 1 no foco e na borda dos campos | Chrome | PASS | Seis telas |
+| Uso por teclado, com foco visível, Esc no menu e foco no título da etapa | Chrome | PASS | Plano, guiada e prática livre em 390 e 1280 px |
+| Controles com nome acessível | Chrome | PASS | Árvore de acessibilidade |
+| Sem animação com movimento reduzido | Chrome | PASS | Durante a escuta |
+| TalkBack e outros leitores de tela, com os dois idiomas | Leitor de tela | NOT_RUN | |
+| Teclado virtual, rotação, gesto de voltar e fonte do sistema | Aparelho físico | NOT_RUN | |
+
+## Issues de #68 a #90
+
+| Issue | Prova nesta versão | Resultado | Alcance |
+| --- | --- | --- | --- |
+| #68 Charles em toda a experiência | Telas, Chrome | PASS | Presença das cenas e do fluxo. A comparação com os desenhos originais é visual e foi feita à parte |
+| #70 Mesa no plano e na navegação | `interface-inicio`, `interface-entrada`, Chrome | PASS | |
+| #71 Caderno no progresso, nas frases e na conta | `interface-perfil`, Telas, Chrome | PASS | |
+| #72 Prática guiada e dica na mesa | `guiada`, `retorno-oral`, Telas, Chrome | PASS | |
+| #73 Tema e conversa na prática livre | `interface-pratica`, Telas, Chrome | PASS | |
+| #74 Simplicidade e acabamento | `pratica`, `voz`, Telas, Chrome | PASS | Toque e tamanhos emulados. A comparação com os desenhos originais é visual e foi feita à parte |
+| #74 Medir a primeira visita e a recarga | Medição no Chrome | PASS | Valores abaixo, medidos com a #87. Não há limite definido, e a maior pintura ficou cerca de 0,3 s mais lenta a frio |
+| #75 Foco em “Revisar registros” depois de falha | `sessao`, Chrome | PASS | O anúncio no TalkBack está no roteiro do aparelho |
+| #77 Memória dos testes com tela simulada | Comparação forçada a falhar em Telas e em nove arquivos de tela da suíte, com 1 GB | PASS | Falharam pela asserção em menos de 1 s |
+| #81 Voltar uma etapa por vez | `pratica`, `interface-ciclo`, Telas, Chrome | PASS | Voltar do navegador. O gesto do Android é NOT_RUN |
+| #85 Orientar para a fala quem resolveu por escrito ou editando | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | No resultado e no progresso |
+| #89 Recado e lugar ao voltar, e “Parar gravação” com o celular deitado | Chrome, Telas, `guiada`, `interface-ciclo`, `interface-conversa` | PASS | Alcance nas linhas de voz e de interface. No aparelho é NOT_RUN |
+
+As #69, #76, #78, #79, #80, #82, #83, #84, #86, #87 e #90 são as entregas dessas issues e do polimento anterior.
+
+### Primeira visita e recarga
+
+Chrome para Linux em 390 × 844 com densidade 2, processador quatro vezes mais lento, 1,6 Mbps de descida e 100 ms de latência, servidor local e conta sintética. Mediana de três perfis novos. A comparação é entre a versão anterior à #76 e a da #87. A #90 acrescentou cerca de 2 kB aos arquivos da página, e a medição não foi repetida.
+
+| Medida | Anterior à #76 | Com a #87 |
+| --- | --- | --- |
+| Maior pintura (LCP) na primeira visita | 3,40 s | 3,70 s |
+| LCP na recarga | 2,06 s | 2,24 s |
+| Mudança de leiaute (CLS) | 0,0002 | 0,0002 |
+| Transferido na primeira visita | 499 kB | 543 kB |
+| Transferido na recarga | 295 kB | 324 kB |
+| Áudios baixados antes do toque | 0 | 0 |
+
+## Piloto
+
+| Requisito | Resultado |
+| --- | --- |
+| Primeiro uso: entrar, escolher, ouvir, responder, pedir ajuda, guardar uma frase e abrir um tema próprio sem alguém apontar | NOT_RUN |
+| Retorno em outro dia: achar a retomada e tentar uma situação diferente | NOT_RUN |

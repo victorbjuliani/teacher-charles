@@ -1,0 +1,71 @@
+# Conferir no aparelho
+
+Este roteiro serve para uma pessoa com um celular Android e o Chrome atualizado. Siga na ordem, porque um passo prepara o seguinte. Use uma conta de teste com permissão de uso e sem permissão de edição. Fale só frases de exemplo, sem nomes nem dados de ninguém.
+
+Anote um resultado em cada passo:
+
+- PASS, quando aconteceu o que o passo descreve.
+- FAIL, quando aconteceu outra coisa. Escreva o que apareceu na tela.
+- NOT_RUN, quando não deu para fazer o passo. Um passo que depende de um serviço desligado fica assim.
+
+Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do aplicativo, que quem pediu o teste informa. Os nomes dos menus do Android mudam um pouco de um aparelho para outro.
+
+## 1. Entrar e escolher
+
+1. Abra o endereço do aplicativo e entre. As boas-vindas aparecem com **Testar o som** à vista.
+2. Toque em **Testar o som**. A gravação toca e a tela diz “O teste terminou.”.
+3. Em **Tamanho da letra**, escolha **Maior** e toque em **Ir para meu plano**. A letra continua maior.
+4. Toque em **Viagens**, **Usar transporte** e **Janela ou corredor?**.
+
+## 2. Ouvir e responder por escrito
+
+1. Toque em **Ouvir o Charles** e depois em **Devagar**. As duas velocidades ficam claras no alto-falante do celular.
+2. Toque em **Guardar frase**. Escolha a alternativa que você ouviu e toque em **Escrever**. O teclado abre com o campo à vista.
+3. Escreva `Could I sit on the aisle instead?`. **Responder** fica à vista ou aparece com uma rolagem curta, com o teclado aberto.
+4. Vire o celular de lado e volte. O texto continua no campo. Toque em **Responder**.
+
+## 3. Microfone
+
+1. Em “Mudança de planos”, toque em **Ouvir**, depois em **Gravar minha resposta** e negue o acesso. A tela oferece **Ver instruções** e **Prefiro escrever**.
+2. Libere o microfone. No Chrome, toque nos três pontos ao lado do endereço e depois em **Configurações**, **Configurações do site** e **Microfone**. Toque no endereço do aplicativo na lista de bloqueados e escolha **Permitir**. Se o próprio Chrome estiver sem acesso ao microfone, libere nas configurações do Android, nas permissões do app Chrome. Volte ao aplicativo e grave de novo. O indicador de microfone do Android acende ao gravar e apaga em **Parar gravação**.
+3. Toque em **Ouvir minha gravação**. O som sai audível.
+4. Toque em **Gravar de novo**, vá para outro aplicativo e volte. A gravação foi descartada e o microfone está desligado. A tela reaparece no ponto em que você estava e, se preciso, rola só o bastante para o recado “A gravação foi descartada ao ocultar a página.” ficar à vista. Se ela pular para o alto ou o recado não aparecer, marque FAIL.
+5. Se a transcrição estiver ligada, grave uma frase com um número, toque em **Ver como transcrever**, leia o aviso e envie. Confira o texto. Repita com uma televisão ou rua ao fundo.
+6. Toque em **Meu plano** e, se o aplicativo perguntar se quer sair, confirme. Role até o meio da tela, vá para outro aplicativo e volte. Depois de um instante, o plano reaparece no mesmo ponto. Se ele voltar ao alto, marque FAIL.
+
+## 4. Voltar por gesto
+
+1. Em **Prática livre**, toque em **Escrever**, digite um tema e toque em **Conferir antes de enviar**.
+2. Faça o gesto de voltar. A tela retorna ao convite e **Retomar meu tema** traz o texto.
+3. Com a conversa livre ligada, repita o gesto na etapa de escrever a resposta e em **Pausar**. Cada gesto volta uma etapa.
+4. No convite, faça o gesto mais uma vez. Se houver texto, o aplicativo pergunta antes de sair.
+5. No resultado de uma conversa guiada com dica, abra **Ver dica para sua fala** e volte por gesto. O resultado reaparece.
+
+## 5. Teclado virtual e celular deitado
+
+1. Na prática livre, com o teclado aberto, veja se **Conferir antes de enviar** fica à vista ou aparece com uma rolagem curta.
+2. Deite o celular no plano, na escuta e na gravação. Os óculos do Charles continuam visíveis no plano e na escuta, e a primeira ação fica ao alcance nas três telas. Durante a gravação, **Parar gravação** aparece inteiro sem rolar; a tela fica mais enxuta enquanto grava e volta ao normal depois. Se for preciso rolar para achar o botão, marque FAIL.
+3. Nas configurações do Android, aumente a fonte e o tamanho de exibição ao máximo. Repita o plano, a escuta e a conferência. Nenhum botão some nem fica coberto.
+
+## 6. TalkBack
+
+1. Ligue o TalkBack, o leitor de tela do Android: abra as configurações do aparelho, toque em **Acessibilidade**, em **TalkBack** e ative **Usar o TalkBack**. Com ele ligado, um toque seleciona um item e dois toques seguidos acionam. Para desligar, volte ao mesmo lugar e desative a opção. Se o atalho do TalkBack estiver ativo, segurar as duas teclas de volume por alguns segundos também liga e desliga. Abra o plano. O cabeçalho é lido na ordem marca, **Letra maior**, **Menu** e abas.
+2. Na escuta, percorra a tela antes de tocar no áudio. A frase em inglês não é lida até você pedir **Ver texto**.
+3. Toque em **Ouvir o Charles**. A leitura do TalkBack não cobre a fala.
+4. Abra **Ver texto** e **Traduzir**. O inglês é lido com pronúncia inglesa e a tradução com pronúncia brasileira.
+5. Escolha uma alternativa errada. O recado é anunciado sem você procurar por ele.
+6. Este passo só vale para a conta proprietária, que é a conta definida na instalação como dona do aplicativo, e só enquanto ela não importou nem ignorou os registros da versão anterior. Com a conta de teste, marque NOT_RUN. Abra **Conta e privacidade**, ligue o modo avião e toque em **Revisar registros**. O foco volta ao botão. Veja se o anúncio do erro é cortado por essa volta. Ao terminar, desligue o modo avião e o TalkBack.
+
+## 7. Sem internet
+
+1. Abra **Frases**, com a frase guardada no passo 2 à vista, e ligue o modo avião. Aparece “Você está sem internet.”.
+2. Toque em **Retirar das frases**. A tela avisa “Ainda não foi salvo.” e oferece **Tentar de novo**.
+3. Desligue o modo avião e toque em **Tentar de novo**. A frase sai da lista. Recarregue a página e confira que ela continua fora.
+
+## 8. Voltar em outro dia
+
+1. Deixe uma conversa em **Pausar**. No dia seguinte, o plano oferece **Retomar a conversa** na etapa em que ela parou.
+2. Entre com a mesma conta em outro aparelho. O progresso e as frases são os mesmos.
+3. Entre com uma segunda conta de teste no primeiro aparelho. Nada da primeira conta aparece.
+
+Se alguém precisar apontar um botão durante o uso, anote qual foi. Essa tela precisa de ajuste e de novo teste.
