@@ -9,7 +9,7 @@ const celular = '@container charles (width < 54rem)';
 const estreita = '@container charles (width < 18rem)';
 const larga = '@container charles (min-width: 48rem)';
 const deitada = '@media (max-height: 30rem) @container charles (30rem <= width < 54rem)';
-const recolhida = '.conversa:has(.voz-ativa, .guiada-escrita:not([hidden]))';
+const recolhida = '.conversa:has(.voz-ativa, .guiada-escrita:not([hidden]), .pratica-folha)';
 
 function conferir(regra, casos) {
   for (const [seletor, consulta, ...declaracoes] of casos) {
@@ -44,11 +44,9 @@ test('com o celular deitado, o balão fica ao lado do Charles', () => {
   assert.match(css, /\.charles-app \.conversa \.mesa > \.cena \{ position: absolute; inset: 0 0 0 58%/);
 });
 
-test('mensagem vazia não abre espaço e o ensaio da prática livre fica fora do verde', () => {
+test('mensagem vazia não abre espaço na conversa', () => {
   conferir(fala, [
-    ['.conversa .balao > * + :not(:empty),\n.dica > * + :not(:empty)', '', 'margin: .75rem 0 0'],
-    ['.pratica :is(.dica, .dica-ensaio)', '', 'margin-block-start: 1.25rem'],
-    ['.pratica .dica-ensaio .voz .principal:not(.voz-parar)', '', 'background: var(--mint)', 'color: var(--ink)']
+    ['.conversa .balao > * + :not(:empty),\n.dica > * + :not(:empty)', '', 'margin: .75rem 0 0']
   ]);
   conferir(guiada, [
     ['.guiada :where(.guiada-turno, .guiada-resposta, .guiada-opcoes, .guiada-resultado > section) > * + :not(:empty)', '',
@@ -92,9 +90,9 @@ test('alternativas, escrita e ritmos têm altura para o toque', () => {
   conferir(fala, [['.fala-ritmos > button', '', 'min-height: 3.5rem']]);
 });
 
-test('ao gravar, os controles de escuta saem do balão e a parada fica em vermelho', () => {
+test('ao gravar, os controles de escuta saem do balão, o aviso do gravador fica e a parada é vermelha', () => {
   conferir(fala, [
-    ['.conversa:has(.voz-ativa) .balao :is(.onda, .fala-ritmos, .acoes, details, [role="status"])', '', 'display: none'],
+    ['.conversa:has(.voz-ativa) .balao :is(.onda, .fala-ritmos, .acoes, details, [role="status"]):not(.voz *)', '', 'display: none'],
     ['.voz .voz-parar', '', 'background: var(--red, #91332c)']
   ]);
 });
@@ -141,7 +139,7 @@ test('a onda para quando a pessoa pede menos movimento e os ícones da fala exis
   const base = readFileSync(new URL('../public/charles.css', import.meta.url), 'utf8');
   assert.match(base, /@media \(prefers-reduced-motion:reduce\)\{\*,\*:before,\*:after\{[^}]*animation:none!important/);
   const icones = readFileSync(new URL('../public/img/icones.svg', import.meta.url), 'utf8');
-  const usados = ['guiada', 'voz', 'retorno-oral'].flatMap(nome => [...readFileSync(new URL(`../public/${nome}.js`, import.meta.url), 'utf8')
+  const usados = ['guiada', 'pratica', 'voz', 'retorno-oral'].flatMap(nome => [...readFileSync(new URL(`../public/${nome}.js`, import.meta.url), 'utf8')
     .matchAll(/'(ondas|tartaruga|conversa|traducao|marcador|lapis|pausa|parar|microfone|caderno)'/g)].map(([, icone]) => icone));
   assert.ok(usados.length > 10);
   for (const icone of [...usados, 'onda', 'ponta']) assert.ok(icones.includes(`id="${icone}"`), icone);

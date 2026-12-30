@@ -1,66 +1,64 @@
-.pratica {
-  max-inline-size: 48rem;
-  margin-inline: auto;
-  overflow-wrap: anywhere;
-}
-.pratica textarea {
-  display: block;
-  inline-size: 100%;
-  font: inherit;
-}
-.pratica-ritmos {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .5rem;
-  inline-size: min(100%, 12em);
-}
-.pratica-ritmos > button { padding-inline: .125rem; }
-.pratica-editor > h2 { margin-block-end: .375rem; }
-.pratica-editor > p + p { margin-block-start: .375rem; }
-.pratica summary {
-  min-block-size: 44px;
-  cursor: pointer;
-}
-.retorno-oral {
-  margin-block: 1.25rem;
-  padding-block: 1rem .75rem;
-  border-block: 1px solid var(--line);
-  overflow-wrap: anywhere;
+.charles-app .pratica.conversa { max-inline-size: none; padding: 0 0 2rem; overflow-wrap: anywhere; }
+.charles-app .pratica h1 { text-wrap: pretty; }
+.pratica textarea { display: block; inline-size: 100%; min-block-size: calc(3lh + 1em); font: inherit; field-sizing: content; }
+.pratica summary { min-block-size: 44px; cursor: pointer; }
+.pratica details > summary { margin-inline: auto; color: var(--green); font-weight: 800; }
+.pratica .pratica-aviso summary { margin-inline: 0; }
+.charles-app .conversa .pratica-editor { margin: 0; }
+.pratica-editor h2 { font-size: clamp(1.35rem, 3.4vw, 1.9rem); }
+.pratica-editor > * + :not(:empty) { margin-block-start: .65rem; }
+.pratica-editor details > :is(p, h3, button, .acoes) { margin-block: .5rem; }
+.pratica-editor > :is(label, details), .pratica-aviso { text-align: start; }
+.pratica-editor > .simples { display: flex; margin-inline: auto; }
+.conversa:has(.pratica-folha) .balao > p[lang="en"] { font: inherit; }
+.pratica-envio > button, .pratica-folha > .principal { inline-size: 100%; }
+.pratica-editor > blockquote {
+  inline-size: fit-content;
+  margin: 0 auto;
+  text-align: start;
   color: var(--ink);
+  font-size: 1.25em;
+  font-weight: 700;
+  line-height: 1.4;
 }
-section.retorno-oral .retorno-oral__titulo {
-  margin: 0 0 .5rem;
-  color: var(--rust);
-  font: 800 1rem/1.25 Nunito, system-ui, sans-serif;
-  letter-spacing: normal;
+
+/* Falar e escrever ficam lado a lado quando cabem. */
+.pratica-meios { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.pratica-meios > * { flex: 1 1 100%; min-block-size: 3.5rem; }
+.pratica-meios:has(.voz-ativa, .voz-escrever) > .apoio { display: none; }
+
+/* O convite repete a mesa do plano. Ao gravar, valem as regras da conversa. */
+.pratica-convite:not(:has(.voz-ativa)) .pratica-meios > * { flex: 0 1 auto; }
+.pratica-convite:not(:has(.voz-ativa)) .balao > .pratica-meios { margin-block-start: 1.25rem; }
+.charles-app .pratica-convite .plano-atalhos { padding-inline: max(.75rem, 4vw); }
+.charles-app .pratica-convite .balao > h1 + p { max-inline-size: 34ch; text-wrap: balance; }
+/* O lugar do microfone e o do recado ficam reservados enquanto o aviso carrega. */
+.pratica-convite .pratica-meios > :empty { min-inline-size: 12rem; }
+.charles-app .pratica-convite:not(:has(.voz-ativa)) .balao { padding-block-end: .5rem; }
+.charles-app .pratica-convite .balao > [role="status"] { min-block-size: 1.5em; margin-block-start: .25rem; }
+.charles-app .pratica-convite .balao > .pratica-alternativas { margin-block-end: 1rem; }
+.pratica-convite .plano-area { justify-content: flex-start; }
+.pratica-convite .plano-area small { display: block; color: var(--text); font-size: 1em; font-weight: 600; }
+/* Ao gravar, ficam o gravador, a tarefa e as ações marcadas em pratica.js. */
+.pratica-convite:has(.voz-ativa) .plano-atalhos > :not([data-ao-gravar]),
+.pratica-editor:has(> .pratica-meios .voz-ativa) > :not(.pratica-meios, h2, h2 + p, [data-ao-gravar]) { display: none; }
+@container charles (width < 54rem) {
+  .pratica-convite:not(:has(.voz-ativa)) .mesa > .cena { height: min(60vw, 23rem, 45svh); }
+  .pratica-convite:not(:has(.voz-ativa)) .balao { text-align: center; }
+  .pratica-convite:not(:has(.voz-ativa)) .balao > h1 + p { margin-inline: auto; }
+  .charles-app .pratica-convite .balao > .pratica-alternativas { justify-content: center; margin-inline: auto; }
 }
-.retorno-oral__escuta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  column-gap: 1.5rem;
-  row-gap: .75rem;
+@container charles (18rem <= width < 54rem) {
+  .conversa:has(.pratica-folha) .balao > h1 { min-block-size: 4rem; align-content: center; }
 }
-.retorno-oral__orientacao {
-  flex: 1 1 16rem;
-  min-inline-size: 0;
+@container charles (min-width: 48rem) {
+  .conversa .pratica-meios:not(:has(.voz-ativa, .voz-escrever)) > * { flex: 0 1 auto; }
 }
-section.retorno-oral .retorno-oral__trecho {
-  margin: 0 0 .5rem;
-  font: 700 1.75rem/1.15 Fraunces, Georgia, serif;
-  letter-spacing: -.025em;
+@container charles (min-width: 54rem) {
+  .pratica-convite:not(:has(.voz-ativa)) .balao h1 { font-size: clamp(2.5rem, 4.05vw, 4rem); line-height: 1.12; }
+  .pratica-convite .pratica-meios { justify-content: flex-start; }
 }
-section.retorno-oral .retorno-oral__dica {
-  margin: 0;
-  max-inline-size: 46ch;
-  line-height: 1.5;
-}
-.retorno-oral__ritmos {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .5rem;
-  max-inline-size: 100%;
-}
+
 .charles-app button[data-ouvir][data-parar] {
   display: grid;
   place-items: center;
@@ -78,47 +76,4 @@ section.retorno-oral .retorno-oral__dica {
 .charles-app button[data-ouvir][data-parar]::after {
   content: attr(data-parar) / "";
   visibility: hidden;
-}
-.retorno-oral :is(button, summary) {
-  min-block-size: 44px;
-  min-inline-size: 44px;
-}
-section.retorno-oral .retorno-oral__aviso {
-  margin: 0;
-}
-section.retorno-oral .retorno-oral__aviso:not(:empty) {
-  margin-block-start: .75rem;
-}
-section.retorno-oral .retorno-oral__ensaio {
-  margin: .5rem 0 0;
-}
-section.retorno-oral .retorno-oral__ensaio > summary {
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  padding-block: .5rem;
-  color: var(--green);
-  font-weight: 800;
-  cursor: pointer;
-}
-section.retorno-oral .retorno-oral__privacidade {
-  margin: .25rem 0 .75rem;
-  font-size: 1rem;
-}
-.retorno-oral .voz .principal:not(.voz-parar) {
-  min-block-size: 44px;
-  background: var(--mint);
-  color: var(--ink);
-  box-shadow: none;
-}
-.retorno-oral .voz .voz-parar {
-  background: var(--red);
-  color: var(--white);
-  box-shadow: none;
-}
-
-@media (hover: hover) {
-  section.retorno-oral .retorno-oral__ensaio > summary:hover {
-    text-decoration: underline;
-    text-underline-offset: .2em;
-  }
 }
