@@ -330,9 +330,9 @@ export function livre(ctx, temaInicial = '') {
     const controle = botao(rotulo, no => {
       recado.hidden = true;
       return acao(no, texto => {
-        recado.hidden = false;
-        recado.textContent = texto;
-        recado.scrollIntoView({ block: 'nearest' });
+        Object.assign(recado, { hidden: false, textContent: texto });
+        // No computador, o recado novo empurra o botão para cima. Os dois ficam à vista.
+        for (const item of [no, recado]) item.scrollIntoView({ block: 'nearest' });
       });
     }, ...estilo);
     return [controle, recado];

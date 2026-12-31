@@ -410,6 +410,9 @@ function recusaDepoisDe(no) {
   if (recado.hidden) return '';
   // O botão pode estar no pé da janela: o recado escrito é trazido à vista.
   assert.deepEqual(recado.rolagem, { block: 'nearest', texto: recado.textContent });
+  // Em tela larga o recado empurra o botão para cima, e ele também volta à vista.
+  const botao = no.tag === 'button' ? no : no.lastChild;
+  assert.deepEqual(botao.rolagem, { block: 'nearest', texto: botao.textContent });
   return recado.textContent;
 }
 const recusaDoBalao = f => recusaDepoisDe(botaoDe(f, 'Guardar frase').pai);
