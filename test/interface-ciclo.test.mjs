@@ -399,6 +399,28 @@ test('ACK compõe a fila, avisa só a tela atual e preserva texto, foco e Desfaz
   assert.ok(f.classes.has('large'));
 });
 
+test('o ciclo não envia mais de 128 frases, por salvar nem por guardar, e grava com 128', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('conta');
+  const { ctx } = f.atual;
+  const lista = total => Array.from({ length: total }, (_, i) =>
+    ({ id: 'f' + i, en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.', origem: 'cena' }));
+  const envios = () => f.chamadas.filter(({ method }) => method === 'PUT').length;
+  const nova = { en: 'Thank you.', pt: 'Obrigada.', origem: 'cena' };
+  assert.equal(await ctx.salvar({ frases: lista(129) }), false);
+  assert.equal(envios(), 0);
+  assert.equal(await ctx.salvar({ frases: lista(127) }), true);
+  assert.equal(await ctx.guardar(nova), true);
+  assert.equal(await ctx.salvar({ frases: ctx.dados.frases }), true);
+  assert.equal(envios(), 3);
+  assert.equal(await ctx.guardar(nova), false);
+  assert.equal(envios(), 3);
+  assert.equal(ctx.confirmados.frases.length, 128);
+  assert.equal(f.atual.ctx, ctx);
+  assert.equal(f.estado.erro, undefined);
+});
+
 test('volta à aba confirma ACK perdido e preserva contexto, rascunho e foco da mesma conta', async t => {
   const f = fixture(t);
   await f.ciclo.iniciar();

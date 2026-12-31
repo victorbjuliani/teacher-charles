@@ -1,5 +1,6 @@
 import { avisoClareza, montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
 import { inserirOnda, montarMesa, rotular } from './mesa-ui.js';
+import { recusaDaFrase, textoRecusado, trechoRecusado } from './regras-conta.js';
 
 const limiteTema = 400;
 const limiteFala = 600;
@@ -311,11 +312,14 @@ export function livre(ctx, temaInicial = '') {
     if (!textoValido(en, limiteTema) || !textoValido(pt, limiteTema)) {
       return mensagem('Só é possível guardar frases de até 400 caracteres em cada idioma.');
     }
+    const recusa = recusaDaFrase(ctx.dados, { en, pt });
+    if (recusa) return mensagem(recusa);
     return guardar(botao, () => ctx.guardar({ en, pt, origem: 'livre' }), () => 'Frase guardada.');
   }
   function guardarTema(botao) {
     const texto = fase === 'tema' ? campo.value.trim() : entrada;
     if (!textoValido(texto, limiteTema)) return mensagem('Escolha um tema de até 400 caracteres para guardar na conta.');
+    if (textoRecusado(texto)) return mensagem(`${trechoRecusado} Mude esse trecho para guardar.`);
     return guardar(botao, () => ctx.salvar({ ...ctx.dados, tema: texto }),
       () => fase !== 'tema' || campo.value.trim() === texto ? temaSalvo : '');
   }

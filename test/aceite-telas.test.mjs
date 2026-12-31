@@ -602,6 +602,88 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('o limite de frases e o texto que a conta recusa ficam na tela, sem envio', async t => {
+    const limite = 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.';
+    const recusa = 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. ';
+    const assentar = async () => {
+      for (let i = 0; i < 30; i++) await new Promise(setImmediate);
+    };
+    const semEnvio = async (tela, navegador, rotulo, recado) => {
+      await assentar();
+      const antes = navegador.enviados('/api/conta').length;
+      await tela.tocar(rotulo);
+      await assentar();
+      assert.ok(tela.texto().includes(recado), rotulo + ': ' + tela.texto());
+      assert.equal(navegador.enviados('/api/conta').length, antes, rotulo);
+      assert.equal(tela.tem('Tentar de novo'), false);
+    };
+    async function livre(tela, tema) {
+      await tela.tocar('Prática livre');
+      await tela.tocar('Escrever');
+      await tela.escrever(tema);
+      await tela.tocar('Conferir antes de enviar');
+    }
+
+    const cheia = preparar(t);
+    const { conta: dona } = await cheia.conta('dona');
+    const semente = await cheia.base.requisitar('/api/conta', {
+      papel: 'dona', method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ conta: dona, revisao: 0, operacao: crypto.randomUUID(), dados: {
+        preferencias: { boasVindas: true, grande: false, ajuda: 'normal' },
+        frases: Array.from({ length: 128 }, (_, i) =>
+          ({ id: 'f' + i, en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.', origem: 'livre' }))
+      } })
+    });
+    assert.equal(semente.status, 200);
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    let tela = await cheia.navegador.abrir();
+    await tela.tocar('Começar a conversa');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+    await tela.ver('Sua vez');
+    await tela.tocar('Escrever');
+    await tela.escrever('Friday at ten is great.');
+    const campo = () => [...tela.doc.documentElement.nos()].find(no => no.tag === 'textarea' && no.aVista());
+    await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
+    assert.equal(campo().value, 'Friday at ten is great.');
+    tela.fechar();
+
+    tela = await cheia.navegador.abrir();
+    await livre(tela, 'I would like a quieter room at my hotel.');
+    await tela.tocar('Começar a conversa');
+    await tela.ver('Sua vez');
+    await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
+    await tela.tocar('Ouvir');
+    await tela.ate(() => !tela.texto().includes(limite), () => 'O recado anterior continua');
+    await tela.tocar('Ver exemplo');
+    await semEnvio(tela, cheia.navegador, 'Guardar exemplo', limite);
+    assert.equal(tela.titulo, fala.ingles);
+    assert.equal((await cheia.conta('dona')).dados.frases.length, 128);
+    tela.fechar();
+
+    const desligada = preparar(t, {});
+    tela = await entrar(desligada.navegador);
+    const tema = 'Quero remarcar a consulta para outra data:sexta,10h.';
+    await livre(tela, tema);
+    await semEnvio(tela, desligada.navegador, 'Guardar tema na conta', recusa + 'Mude esse trecho para guardar.');
+    assert.equal(tela.doc.documentElement.querySelector('blockquote').textContent, tema);
+    await tela.tocar('Editar texto');
+    assert.equal(campo().value, tema);
+    tela.fechar();
+
+    const { base } = preparar(t);
+    const navegador = criarNavegador(t, {
+      pacote, requisitar: base.requisitar,
+      provedor: async () => modeloCharles({ ...fala, ingles: 'Open blob:x now.' })
+    });
+    tela = await entrar(navegador);
+    await livre(tela, 'I would like a quieter room at my hotel.');
+    await tela.tocar('Começar a conversa');
+    await tela.ver('Sua vez');
+    await semEnvio(tela, navegador, 'Guardar frase', recusa + 'Por isso esta frase não foi guardada.');
+    assert.equal(tela.titulo, 'Open blob:x now.');
+  });
+
   await t.test('a conta importa, exporta, isola, retoma depois de reiniciar o Worker e apaga', async t => {
     const { base, navegador, conta } = preparar(t);
     navegador.armazenado.set('charles.assunto', 'Tema antigo de teste').set('charles.frases', '[1]');

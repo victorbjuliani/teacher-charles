@@ -2,6 +2,7 @@ import { orientacoesGuiadas } from './apoio.js';
 import { montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
 import { inserirOnda, montarMesa, rotular } from './mesa-ui.js';
 import { exemploDaEtapa } from './exemplos.js';
+import { recusaDaFrase } from './regras-conta.js';
 import {
   iniciarGuiada, transitarGuiada, pausaDaVersao, salvarPendenciaGuiada, registrarGuiada
 } from './guiada-evidencia.js';
@@ -170,6 +171,11 @@ export function guiada(ctx, cena) {
   }
   async function guardar(fala, controle) {
     if (controle.getAttribute('aria-disabled') === 'true') return;
+    const recusa = recusaDaFrase(ctx.dados, fala);
+    if (recusa) {
+      fraseGuardada.textContent = recusa;
+      return;
+    }
     controle.setAttribute('aria-disabled', 'true');
     const ok = await ctx.guardar({ ...fala, origem: cena.titulo }).catch(() => false);
     controle.setAttribute('aria-disabled', 'false');

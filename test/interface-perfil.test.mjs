@@ -424,6 +424,49 @@ test('desfazer suporta a lista opcional e evita duplicar frase que já está na 
   }
 });
 
+const outrasFrases = total => Array.from({ length: total }, (_, i) =>
+  ({ id: 'f' + i, origem: 'legado', en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.' }));
+
+test('com 128 frases, Desfazer explica o limite na linha e não envia', async () => {
+  const pagina = ambiente({ frases: [primeira] });
+  pagina.montar(frases);
+  pagina.encontrar('button', 'Retirar das frases').click();
+  await setImmediate();
+  pagina.atualizarFila({ frases: outrasFrases(128) });
+  const desfazer = pagina.encontrar('button', 'Desfazer');
+  desfazer.focus();
+  desfazer.click();
+  await setImmediate();
+  const recado = pagina.encontrar('p',
+    'Você já guardou 128 frases, o limite da conta. Retire outra frase para restaurar esta.');
+  assert.equal(recado.pai, desfazer.pai);
+  assert.equal(recado.className, 'erro perfil-estado');
+  assert.equal(recado.getAttribute('role'), 'status');
+  assert.equal(visivel(desfazer), true);
+  assert.equal(pagina.doc.activeElement, desfazer);
+  assert.equal(desfazer.getAttribute('aria-disabled'), 'false');
+  assert.equal(pagina.chamadas.writes.length, 1);
+  pagina.atualizarFila({ frases: outrasFrases(127) });
+  desfazer.click();
+  await setImmediate();
+  assert.equal(pagina.chamadas.writes.length, 2);
+  assert.equal(pagina.chamadas.writes[1].frases.length, 128);
+  assert.match(pagina.texto, /Frase restaurada/);
+});
+
+test('com 128 frases, Desfazer segue para a frase que já está na fila', async () => {
+  const pagina = ambiente({ frases: [primeira] });
+  pagina.montar(frases);
+  pagina.encontrar('button', 'Retirar das frases').click();
+  await setImmediate();
+  const fila = [primeira, ...outrasFrases(127)];
+  pagina.atualizarFila({ frases: fila });
+  pagina.encontrar('button', 'Desfazer').click();
+  await setImmediate();
+  assert.deepEqual(pagina.chamadas.writes[1], { frases: fila });
+  assert.doesNotMatch(pagina.texto, /limite da conta/);
+});
+
 test('um retorno tardio sem ACK próprio não desfaz a confirmação recebida por callback', async () => {
   const pedido = Promise.withResolvers();
   const pagina = ambiente({ frases: [primeira] }, { salvar: () => pedido.promise });

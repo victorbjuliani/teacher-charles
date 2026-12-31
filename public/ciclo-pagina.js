@@ -1,4 +1,5 @@
 import { abrirSessao } from './sessao.js';
+import { limiteFrases } from './regras-conta.js';
 
 const falhaConsulta = 'Não foi possível conferir a conta. Tente de novo.';
 
@@ -44,7 +45,9 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     const geracao = sessao.geracao;
     const vigente = () => pagina === atual && sessao.geracao === geracao;
     const disponivel = () => vigente() && liberada();
-    const salvar = async dados => disponivel() && sessao.salvar(dados, geracao);
+    // A conta recusa a lista maior, e essa recusa remontaria a página.
+    const salvar = async dados => disponivel() && !(dados.frases?.length > limiteFrases) &&
+      sessao.salvar(dados, geracao);
     const ctx = {
       ...servicos, raiz, signal,
       async salvar(dados) {

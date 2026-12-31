@@ -93,6 +93,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
       return () => painel.remove();
     },
     salvar: async proximo => { gravacoes.push(proximo); return aguardar ?? true; },
+    guardar: async frase => { gravacoes.push(frase); return true; },
     sugerirHabilidade: () => habilidade.id,
     sugerirResumo: () => 'Confira a data e o que foi combinado.',
     recomendar(base, cenas) { recomendacoes.push(base); return { cena: cenas[0] }; }
@@ -388,6 +389,65 @@ test('guardar tema trata falha local e confirma no próprio formulário', async 
   await ok.clicar('Guardar tema na conta');
   assert.equal(ok.status(), 'Tema guardado na sua conta.');
   assert.deepEqual(avisos, []);
+});
+
+const cadernoLotado = () => Array.from({ length: 128 }, (_, i) => ({ en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.' }));
+const recadoDaFrase = 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Por isso esta frase não foi guardada.';
+
+test('com 128 frases, Guardar frase e Guardar exemplo explicam o limite sem enviar nem perder a conversa', async t => {
+  const avisos = [];
+  // A conta só confirmou o tema; as frases ainda estão na fila de gravação.
+  const f = fixture(t, { ativo: true, confirmados: { tema: pedido }, dados: { tema: pedido, frases: cadernoLotado() },
+    avisar: texto => avisos.push(texto) });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Começar a conversa');
+  for (const rotulo of ['Guardar frase', 'Guardar exemplo']) {
+    await f.clicar(rotulo);
+    assert.equal(f.status(),
+      'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.', rotulo);
+    assert.ok(f.buscar(no => no.textContent === resposta.ingles));
+    assert.equal(f.buscar(no => no.tag === 'button' && no.textContent === rotulo).disabled ?? false, false);
+  }
+  assert.deepEqual(f.gravacoes, []);
+  assert.deepEqual(avisos, []);
+});
+
+for (const [rotulo, campo] of [['Guardar frase', 'ingles'], ['Guardar frase', 'traducao'],
+  ['Guardar exemplo', 'exemplo'], ['Guardar exemplo', 'sentido']]) {
+  test(`${rotulo} não envia trecho que a conta recusa em ${campo}`, async t => {
+    const avisos = [];
+    const f = fixture(t, { ativo: true, dados: { tema: pedido }, avisar: texto => avisos.push(texto),
+      post: () => Response.json({ ...resposta, [campo]: 'Open blob:x now.' }) });
+    await setImmediate();
+    f.clicar('Retomar meu tema');
+    await f.clicar('Começar a conversa');
+    await f.clicar(rotulo);
+    assert.equal(f.status(), recadoDaFrase);
+    assert.deepEqual(f.gravacoes, []);
+    assert.deepEqual(avisos, []);
+  });
+}
+
+test('tema com trecho que a conta recusa não é enviado e continua no campo', async t => {
+  const tema = 'Quero remarcar para data:sexta,10h.';
+  const avisos = [];
+  const f = fixture(t, { dados: { tema }, avisar: texto => avisos.push(texto) });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Guardar tema na conta');
+  assert.equal(f.status(),
+    'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Mude esse trecho para guardar.');
+  assert.equal(f.texto(), tema);
+  assert.deepEqual(f.gravacoes, []);
+  assert.deepEqual(avisos, []);
+  f.clicar('Editar texto');
+  assert.equal(f.campo().value, tema);
+  f.editar('Quero remarcar para sexta.');
+  f.clicar('Conferir antes de enviar');
+  await f.clicar('Guardar tema na conta');
+  assert.equal(f.status(), 'Tema guardado na sua conta.');
+  assert.equal(f.gravacoes.length, 1);
 });
 
 test('guardar tema após o começo da conversa conserva o tema e a resposta em edição', async t => {
