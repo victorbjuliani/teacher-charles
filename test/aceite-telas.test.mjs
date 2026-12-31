@@ -379,6 +379,79 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('voltar sem nada mudar mantém a mesa e a rolagem nas telas com mesa', async t => {
+    const base = pacote.abrir(t, comServicos());
+    let reter = false, gravacao;
+    const navegador = criarNavegador(t, {
+      pacote,
+      async requisitar(caminho, opcoes) {
+        const resposta = await base.requisitar(caminho, opcoes);
+        if (!reter || caminho !== '/api/conta' || opcoes?.method !== 'PUT') return resposta;
+        reter = false;
+        gravacao = Promise.withResolvers();
+        await gravacao.promise;
+        return resposta;
+      },
+      provedor: async () => modeloCharles()
+    });
+    const tela = await navegador.abrir();
+    const app = tela.doc.getElementById('app');
+    const mesa = () => app.querySelector('.mesa');
+    let topo = 100;
+    async function sairEVoltar(onde, durante) {
+      const antes = mesa();
+      assert.ok(antes, onde + ': sem mesa');
+      tela.rolar(++topo);
+      tela.alternar(true);
+      tela.rolar(0);
+      await durante?.();
+      tela.alternar(false);
+      await tela.ver(tela.titulo);
+      assert.ok(mesa() === antes, onde + ': a mesa foi refeita');
+      assert.equal(tela.rolagem, topo, onde + ': a rolagem não voltou');
+    }
+
+    await sairEVoltar('Boas-vindas');
+    await tela.tocar('Ir para meu plano');
+    await tela.ver('Seu plano de conversas');
+    await sairEVoltar('Plano');
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    await tela.tocar('Começar a conversa');
+    await sairEVoltar('Guiada, escuta');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+    await tela.ver('Sua vez');
+    await sairEVoltar('Guiada, resposta');
+    // A conta confirma a frase com a página oculta, e a cena recebe o aviso na volta.
+    reter = true;
+    await tela.tocar('Guardar frase');
+    await tela.ate(() => gravacao, () => 'A frase não foi enviada');
+    await sairEVoltar('Guiada, frase confirmada', async () => {
+      gravacao.resolve();
+      await tela.ate(() => app.textContent.includes('Frase guardada.'), () => 'A frase não foi confirmada');
+    });
+    for (const resposta of ['Friday at ten is great.', 'Eleven is fine.', 'See you on Friday at eleven.']) {
+      if (!tela.tem('Escrever')) await tela.tocar('Ouvir');
+      await tela.tocar('Escrever');
+      await tela.escrever(resposta);
+      await sairEVoltar('Guiada, ' + tela.titulo);
+      await tela.tocar('Responder');
+    }
+    await tela.ver(cafe.desfecho);
+    await sairEVoltar('Guiada, resultado');
+
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    await sairEVoltar('Prática livre, conferência');
+    await tela.tocar('Começar a conversa');
+    await tela.ver(fala.ingles);
+    await sairEVoltar('Prática livre, conversa');
+    await tela.tocar('Escrever');
+    await tela.escrever('Tomorrow is fine.');
+    await sairEVoltar('Prática livre, resposta');
+    tela.fechar();
+  });
+
   await t.test('o ensaio local e a escrita levam a conversa ao progresso e ao caderno sem envio de áudio', async t => {
     const { navegador, conta } = preparar(t);
     const tela = await entrar(navegador);
