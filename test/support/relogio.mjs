@@ -11,7 +11,8 @@ export function simularRelogio(t) {
     armados.add(id);
     return id;
   });
-  t.mock.method(globalThis, 'clearTimeout', id => { armados.delete(id); desarmar(id); });
+  // O cancelamento atrasado de um teste anterior não pode desarmar um temporizador deste relógio.
+  t.mock.method(globalThis, 'clearTimeout', id => { if (armados.delete(id)) desarmar(id); });
   return {
     get armados() { return armados.size; },
     // O pedido pode sair alguns passos depois da ação. O relógio só anda com ele em curso.

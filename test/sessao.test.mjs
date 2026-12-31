@@ -1545,6 +1545,43 @@ test('leitura que recebe o cabeçalho e não termina o corpo também vence aos 2
   assert.equal(await sessao.conferir(), true);
 });
 
+const chamadasComPrazo = [
+  { metodo: 'GET', falha: falhaConsulta, agir: sessao => sessao.conferir(), repetir: sessao => sessao.conferir() },
+  ...gravacoes.map(({ metodo, falha, gravar }) => ({ metodo, falha, agir: gravar, repetir: sessao => sessao.repetir() }))
+];
+for (const { metodo, falha, agir, repetir } of chamadasComPrazo) {
+  test(`${metodo} com cabeçalho aos 15 s e corpo parado vence aos 20 s contados do pedido`, async t => {
+    const { respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+    const cabecalho = Promise.withResolvers();
+    respostas.push(() => cabecalho.promise);
+    const antes = chamadas.length;
+    const estado = acompanhar(agir(sessao));
+    await assentar();
+    assert.equal(chamadas.length, antes + 1);
+    const envio = chamadas.at(-1);
+    assert.equal(envio.method, metodo);
+    eventos.length = 0;
+    await relogio.avancar(15_000);
+    const resposta = corpoSemFim(ultimoSinal());
+    cabecalho.resolve(resposta);
+    await assentar();
+    assert.equal(resposta.bodyUsed, true, 'A leitura do corpo deveria ter começado aos 15 s');
+    await relogio.avancar(4_999);
+    assert.equal(estado.concluiu, false);
+    assert.deepEqual(eventos, []);
+    assert.equal(envio.signal.aborted, false);
+    await relogio.avancar(1);
+    assert.deepEqual(estado, { concluiu: true, valor: false });
+    assert.deepEqual(eventos, [falha]);
+    assert.equal(envio.signal.aborted, true);
+    assert.equal(relogio.armados, 0);
+    assert.equal(await repetir(sessao), true);
+    assert.equal(chamadas.length, antes + 2);
+    assert.equal(chamadas.at(-1).method, metodo);
+    assert.equal(chamadas.at(-1).body, envio.body);
+  });
+}
+
 for (const status of [200, 401]) {
   test(`leitura respondida com ${status} depois do prazo não muda nada`, async t => {
     const { respostas, eventos, relogio, sessao } = await comDados(t);
