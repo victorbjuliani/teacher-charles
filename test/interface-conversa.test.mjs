@@ -183,6 +183,18 @@ test('o gravador que já oferece a escrita esconde o segundo botão de escrever'
   conferir(guiada, [['.guiada-resposta:has(.voz-escrever) .guiada-escrever', '', 'display: none']]);
 });
 
+test('o bloco de responder ocupa a largura da voz, separado por um fio, e para em 26rem no computador', () => {
+  conferir(fala, [
+    ['.voz-responder', '', 'display: grid', 'gap: .5rem', 'width: 100%', 'margin-block-start: .25rem', 'padding-block-start: 1rem',
+      'border-block-start: 1px solid var(--line)'],
+    ['.voz-responder > :is(h3, p)', '', 'margin: 0'],
+    ['.voz-responder > h3', '', 'color: var(--ink)', 'font-size: 1.3rem', 'font-weight: 730', 'letter-spacing: -.04em'],
+    ['.voz-responder > .apoio', '', 'width: 100%', 'margin-block-start: .25rem'],
+    ['.voz-responder', larga, 'max-inline-size: 26rem']
+  ]);
+  assert.ok(!fala('.voz-responder').some(declaracao => declaracao.startsWith('max-inline-size')));
+});
+
 test('a onda para quando a pessoa pede menos movimento e os ícones da fala existem', () => {
   assert.ok(fala('.onda-ativa').some(declaracao => declaracao.startsWith('animation: onda ')));
   const base = readFileSync(new URL('../public/charles.css', import.meta.url), 'utf8');

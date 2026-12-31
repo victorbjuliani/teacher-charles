@@ -49,3 +49,20 @@ export function montarMesa(pai, arte) {
   pai.append(mesa);
   return balao;
 }
+
+// Posições em px do documento. Só desce, com 12 px de folga embaixo, e para com `inicio` 8 px abaixo da faixa de avisos.
+export function alvoDaRolagem({ inicio, fim, altura, rolagem, faixa = 0 }) {
+  return Math.max(rolagem, Math.max(0, Math.min(inicio - 8 - faixa, fim + 12 - altura)));
+}
+
+// Desce até a próxima ação caber na janela. O foco que acompanha usa `preventScroll`.
+export function trazerParaVista(inicio, fim) {
+  const documento = inicio.ownerDocument;
+  const { innerHeight: altura, scrollY: rolagem } = documento.defaultView;
+  const alvo = alvoDaRolagem({
+    inicio: inicio.getBoundingClientRect?.().top + rolagem,
+    fim: fim.getBoundingClientRect?.().bottom + rolagem,
+    altura, rolagem, faixa: documento.querySelector?.('.avisos')?.getBoundingClientRect().height
+  });
+  if (alvo > rolagem) documento.defaultView.scrollTo(0, alvo);
+}

@@ -70,6 +70,7 @@ export function livre(ctx, temaInicial = '') {
   const avisoTexto = criar('div', '', 'pratica-aviso');
   const envio = criar('div', '', 'pratica-envio');
   const voz = criar('div');
+  const suaVez = criar('h2', 'Sua vez');
   // Um novo uso do gravador invalida a transcrição anterior, mesmo se o campo ficar intacto.
   voz.addEventListener('click', () => {
     transcricao = null;
@@ -130,7 +131,7 @@ export function livre(ctx, temaInicial = '') {
     gravador = ctx.montarVoz(voz, {
       conta, signal: sinal, copiarTexto: true, avisoTexto: 'Confira a transcrição. Na próxima etapa, você decide se quer enviá-la ao Charles.',
       rotulo: fase === 'tema' ? 'Dizer meu tema' : 'Gravar minha resposta',
-      aceitarAnalise: fase === 'resposta',
+      aceitarAnalise: fase === 'resposta', suaVez: fase === 'resposta' ? suaVez : undefined,
       aoConfirmar(texto, modo, pronuncia) {
         if (sinal.aborted) return;
         preencher(texto);
@@ -495,7 +496,7 @@ export function livre(ctx, temaInicial = '') {
       return titulo;
     },
     resposta(balao, turno) {
-      turno.append(estado, criar('h2', 'Sua vez'), criar('p', fala.dica), criar('p', 'Responda em português ou inglês.'),
+      turno.append(estado, suaVez, criar('p', fala.dica), criar('p', 'Responda em português ou inglês.'),
         meios());
       if (campo.value.trim()) turno.append(botao('Retomar minha resposta', revisar));
       turno.append(pausar(), verExemplo(), alternativas, privacidade);

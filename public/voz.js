@@ -1,4 +1,4 @@
-import { rotular } from './mesa-ui.js';
+import { rotular, trazerParaVista } from './mesa-ui.js';
 import { converterWav, maxMs } from './wav.js';
 
 const lenta = 0.78;
@@ -118,7 +118,7 @@ function observacaoValida(dados, texto) {
 
 export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, aoEnsaio, aoExpirar, aoVoltarAoInicio,
   rotulo = 'Gravar minha resposta', avisoTexto = '', copiarTexto = false,
-  aceitarAnalise = true, somenteEnsaio = false }) {
+  aceitarAnalise = true, somenteEnsaio = false, suaVez }) {
   const doc = container.ownerDocument;
   const vida = new AbortController();
   let vez, gravacao, wav, chave;
@@ -143,11 +143,11 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     return controle;
   }
 
-  function mostrar(mensagem, elementos, foco = elementos.find(el => el.tagName === 'BUTTON')) {
+  function mostrar(mensagem, elementos, foco = elementos.find(el => el.tagName === 'BUTTON'), comoFocar) {
     painel.className = vez ? 'voz voz-ativa' : 'voz';
     corpo.replaceChildren(...elementos);
     status.textContent = mensagem;
-    foco?.focus();
+    foco?.focus(comoFocar);
   }
 
   function limpar() {
@@ -270,21 +270,32 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       escuta = null;
       legenda.textContent = 'Ouvir minha gravação';
     }, 'principal', 'ondas');
-    const ensaio = aoEnsaio ? [botao('Concluir ensaio local', () => {
+    const ensaio = aoEnsaio ? [botao('Só praticar, sem enviar', () => {
       inicio();
       aoEnsaio();
     }, 'apoio')] : [];
     let estado = 'Gravação pronta.';
     const gravacaoLocal = criar('div');
     gravacaoLocal.className = 'voz-atalhos';
-    gravacaoLocal.append(regravar(), descartar('Descartar'), ...ensaio);
+    // `suaVez` é o título da vez de responder ao Charles. Sem ele, a gravação tem outro destino.
+    const responder = suaVez && podeTranscrever;
+    gravacaoLocal.append(regravar(), descartar('Descartar'), ...responder ? [] : ensaio);
     const controles = [ouvir, gravacaoLocal];
+    const verComo = botao('Ver como transcrever', () => transcrever(), 'apoio');
+    if (responder) {
+      const bloco = criar('div');
+      bloco.className = 'voz-responder';
+      bloco.append(criar('h3', 'Responder ao Charles'),
+        criar('p', 'Para usar sua voz, confira antes como o áudio será enviado.'), verComo);
+      controles.push(bloco, ...ensaio);
+    }
     if (!somenteEnsaio) {
       estado = chave ? 'Já houve uma tentativa de envio deste áudio.' : 'A gravação está só neste aparelho.';
-      if (podeTranscrever) controles.push(botao('Ver como transcrever', () => transcrever(), 'apoio'));
+      if (podeTranscrever && !responder) controles.push(verComo);
       controles.push(...escrever());
     }
-    mostrar(mensagem || estado, controles);
+    mostrar(mensagem || estado, controles, ouvir, responder ? { preventScroll: true } : undefined);
+    if (responder) trazerParaVista(suaVez, verComo);
   }
 
   function expirar() {

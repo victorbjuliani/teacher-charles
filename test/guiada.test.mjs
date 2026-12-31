@@ -480,6 +480,47 @@ test('ensaiar depois de uma resposta não reconhecida volta a mostrar a instruç
   assert.match(tela.visivel, /Você praticou em voz alta/);
 });
 
+test('ao começar a gravar, só o recado da resposta não reconhecida sai da tela', async () => {
+  const naoReconhecida = `Não consegui reconhecer essa resposta. Tente de novo. ${cena.tarefas.abertura}`;
+  const outraOpcao = `Você pediu outra opção. Ouça o que está disponível e tente de novo. ${cena.tarefas.abertura}`;
+  const tela = fixture({ avaliarResposta: (...args) => {
+    const feedback = avaliar(...args);
+    return feedback.estado === 'alternativa' ? { ...feedback, feedback: outraOpcao } : feedback;
+  } });
+  await abrir(tela);
+  const gravar = async () => { tela.clique('Gravar minha resposta'); await setImmediate(); };
+
+  await tela.texto('Please could you move me to somewhere less busy?');
+  assert.ok(tela.no('p', naoReconhecida), 'antes de gravar, o recado fica à vista');
+  await gravar();
+  assert.ok(!tela.no('p', naoReconhecida));
+  assert.ok(tela.no('p', cena.tarefas.abertura));
+
+  tela.vozes.at(-1).opcoes.aoEnsaio();
+  await gravar();
+  assert.ok(tela.no('p', 'Você praticou em voz alta. Pode repetir ou continuar sem avaliação.'));
+  assert.ok(tela.no('p', cena.tarefas.abertura));
+
+  tela.vozes.at(-1).opcoes.aoConfirmar('Any other seats?', 'fala');
+  await gravar();
+  assert.ok(tela.no('p', outraOpcao), 'este recado também carrega a instrução e continua à vista');
+  assert.ok(!tela.no('p', cena.tarefas.abertura));
+});
+
+test('o gravador recebe o título “Sua vez” da etapa que está na tela', async () => {
+  const tela = fixture({ salvar: () => false });
+  await abrir(tela);
+  const daAbertura = tela.no('h2', 'Sua vez');
+  assert.equal(tela.vozes.at(-1).opcoes.suaVez, daAbertura);
+  await tela.clique('Pausar');
+  assert.equal(tela.vozes.length, 2);
+  assert.equal(tela.vozes.at(-1).opcoes.suaVez, daAbertura);
+  await tela.texto(frases.abertura);
+  await tela.tocar('Ouvir');
+  assert.equal(tela.no('h1').textContent, 'Mudança de planos');
+  assert.equal(tela.vozes.at(-1).opcoes.suaVez, tela.no('h2', 'Sua vez'));
+});
+
 test('na voz, só confirmações explícitas entram na avaliação e etapas antigas são descartadas', async () => {
   const tela = fixture();
   await abrir(tela);
@@ -1237,7 +1278,9 @@ test('hotel esclarece a confirmação e o cartão de encerramento mantém o hor�
   tela.clique('Gravar minha resposta');
   await setImmediate();
   assert.equal(tela.no('button', 'Continuar sem avaliação'), undefined);
-  assert.equal(nota.visivel, true);
+  // A gravação nova tira o recado da resposta anterior. A instrução, que ele carregava, volta.
+  assert.equal(nota.textContent, '');
+  assert.ok(tela.no('p', instrucao));
   tela.vozes.at(-1).opcoes.aoEscrever();
   await setImmediate();
   assert.equal(tela.no('textarea').value, resposta);
