@@ -235,6 +235,223 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('a resposta da prática livre que chega com a página oculta aparece na volta, com uma reserva só', async t => {
+    const base = pacote.abrir(t, comServicos());
+    const chegou = Promise.withResolvers();
+    let portao = Promise.withResolvers();
+    t.after(() => portao.resolve());
+    const recebidos = [], sinais = [];
+    const navegador = criarNavegador(t, {
+      pacote,
+      async requisitar(caminho, opcoes) {
+        const envio = opcoes?.method === 'POST' && caminho === '/api/pratica';
+        if (envio) sinais.push(opcoes.signal);
+        const resposta = await base.requisitar(caminho, opcoes);
+        if (envio) recebidos.push(resposta.status);
+        return resposta;
+      },
+      async provedor() { chegou.resolve(); await portao.promise; return modeloCharles(); }
+    });
+    const reservas = () => base.sqlite.prepare('SELECT servico FROM charles_reservas_ia').all().map(({ servico }) => servico);
+    const tela = await entrar(navegador);
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    await tela.tocar('Começar a conversa');
+    await chegou.promise;
+    assert.deepEqual(reservas(), ['pratica'], 'A reserva já saiu quando a pessoa troca de aplicativo');
+
+    tela.alternar(true);
+    assert.ok(!tela.texto().includes('Enviando…'), 'A página oculta não mostra a conversa');
+    portao.resolve();
+    await tela.ate(() => tela.titulo === fala.ingles, () => 'A resposta não entrou na conversa');
+    assert.ok(!tela.texto().includes(fala.ingles), 'A resposta chegou antes da volta');
+    tela.alternar(false);
+    await tela.ver(fala.ingles);
+    await tela.ver('Sua vez');
+    assert.equal(tela.foco.tagName, 'H1', 'O botão de envio saiu da tela, e o foco vai para a fala');
+    assert.ok(!tela.texto().includes('interrompida'));
+    assert.deepEqual([recebidos, reservas(), navegador.externos.length], [[200], ['pratica'], 1]);
+    assert.deepEqual([navegador.tocados, navegador.falados, navegador.trilhasVivas], [[], [], 0]);
+
+    portao = Promise.withResolvers();
+    await tela.tocar('Escrever');
+    await tela.escrever('Tomorrow is fine.');
+    await tela.tocar('Conferir antes de enviar');
+    await tela.tocar('Enviar resposta');
+    tela.alternar(true);
+    tela.alternar(false);
+    await tela.ver('Enviando…');
+    assert.equal(sinais.at(-1).aborted, false);
+    await tela.tocar('Meu plano');
+    await tela.ver('Seu plano de conversas');
+    assert.equal(sinais.at(-1).aborted, true, 'Sair da prática cancela o envio');
+    portao.resolve();
+    tela.fechar();
+  });
+
+  await t.test('na volta, a etapa que mudou com a página oculta começa no alto e a mesma etapa mantém a rolagem', async t => {
+    const base = pacote.abrir(t, comServicos());
+    let consultaMuda = true, retido;
+    const navegador = criarNavegador(t, {
+      pacote,
+      requisitar(caminho, opcoes = {}) {
+        if (caminho !== '/api/pratica' || opcoes.method === 'POST' || !consultaMuda) return base.requisitar(caminho, opcoes);
+        consultaMuda = false;
+        return semResposta(opcoes.signal);
+      },
+      async provedor() {
+        if (!retido) return modeloCharles();
+        retido.chegou.resolve();
+        return retido.resposta.promise;
+      }
+    });
+    const tela = await entrar(navegador);
+    const enviando = () => tela.doc.getElementById('app').textContent.includes('Enviando…');
+    async function enviar(rotulo) {
+      retido = { chegou: Promise.withResolvers(), resposta: Promise.withResolvers() };
+      await tela.tocar(rotulo);
+      await retido.chegou.promise;
+    }
+    // Com o app escondido, o documento encolhe e o aparelho perde a rolagem.
+    function ocultar(topo) {
+      tela.rolar(topo);
+      tela.alternar(true);
+      tela.rolar(0);
+    }
+    async function responder(resposta) {
+      retido.resposta.resolve(resposta);
+      retido = undefined;
+      await tela.ate(() => !enviando(), () => 'O envio não terminou');
+    }
+    async function escrever() {
+      await tela.tocar('Escrever');
+      await tela.escrever('Tomorrow is fine.');
+      await tela.tocar('Conferir antes de enviar');
+    }
+
+    await tela.tocar('Prática livre');
+    await tela.ver('Consultando o aviso…');
+    ocultar(90);
+    tela.alternar(false);
+    await tela.ver('A solicitação foi interrompida.');
+    assert.equal(tela.rolagem, 90, 'A consulta cancelada não muda a etapa');
+    await tela.tocar('Ler aviso e tentar reconectar');
+
+    await tela.tocar('No hotel Trocar de quarto');
+    await enviar('Começar a conversa');
+    ocultar(150);
+    tela.alternar(false);
+    await tela.ver('Enviando…');
+    assert.equal(tela.rolagem, 150, 'O envio em curso não muda a etapa');
+    ocultar(200);
+    await responder(Response.json({ error: { message: 'falha sintética' } }, { status: 500 }));
+    tela.alternar(false);
+    await tela.ver('Começar a conversa');
+    assert.equal(tela.rolagem, 200, 'A falha não muda a etapa');
+
+    await enviar('Começar a conversa');
+    ocultar(300);
+    await responder(modeloCharles());
+    tela.alternar(false);
+    await tela.ver(fala.ingles);
+    assert.equal(tela.rolagem, 0, 'A resposta ao tema abre outra etapa');
+
+    await escrever();
+    await enviar('Enviar resposta');
+    ocultar(300);
+    await responder(modeloCharles());
+    tela.alternar(false);
+    await tela.ver(fala.ingles);
+    assert.equal(tela.rolagem, 0, 'A resposta do turno abre outra etapa');
+
+    for (let turno = 2; turno <= 6; turno++) {
+      await escrever();
+      await tela.tocar('Enviar resposta');
+      await tela.ate(() => !enviando(), () => 'O envio não terminou');
+    }
+    await enviar('Confirmar resumo e continuar');
+    ocultar(300);
+    await responder(modeloCharles());
+    tela.alternar(false);
+    await tela.ver('Sua vez');
+    assert.equal(tela.tem('Confirmar resumo e continuar'), false);
+    assert.equal(tela.rolagem, 0, 'A resposta ao resumo abre outra etapa');
+    tela.fechar();
+  });
+
+  await t.test('voltar sem nada mudar mantém a mesa e a rolagem nas telas com mesa', async t => {
+    const base = pacote.abrir(t, comServicos());
+    let reter = false, gravacao;
+    const navegador = criarNavegador(t, {
+      pacote,
+      async requisitar(caminho, opcoes) {
+        const resposta = await base.requisitar(caminho, opcoes);
+        if (!reter || caminho !== '/api/conta' || opcoes?.method !== 'PUT') return resposta;
+        reter = false;
+        gravacao = Promise.withResolvers();
+        await gravacao.promise;
+        return resposta;
+      },
+      provedor: async () => modeloCharles()
+    });
+    const tela = await navegador.abrir();
+    const app = tela.doc.getElementById('app');
+    const mesa = () => app.querySelector('.mesa');
+    let topo = 100;
+    async function sairEVoltar(onde, durante) {
+      const antes = mesa();
+      assert.ok(antes, onde + ': sem mesa');
+      tela.rolar(++topo);
+      tela.alternar(true);
+      tela.rolar(0);
+      await durante?.();
+      tela.alternar(false);
+      await tela.ver(tela.titulo);
+      assert.ok(mesa() === antes, onde + ': a mesa foi refeita');
+      assert.equal(tela.rolagem, topo, onde + ': a rolagem não voltou');
+    }
+
+    await sairEVoltar('Boas-vindas');
+    await tela.tocar('Ir para meu plano');
+    await tela.ver('Seu plano de conversas');
+    await sairEVoltar('Plano');
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    await tela.tocar('Começar a conversa');
+    await sairEVoltar('Guiada, escuta');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+    await tela.ver('Sua vez');
+    await sairEVoltar('Guiada, resposta');
+    // A conta confirma a frase com a página oculta, e a cena recebe o aviso na volta.
+    reter = true;
+    await tela.tocar('Guardar frase');
+    await tela.ate(() => gravacao, () => 'A frase não foi enviada');
+    await sairEVoltar('Guiada, frase confirmada', async () => {
+      gravacao.resolve();
+      await tela.ate(() => app.textContent.includes('Frase guardada.'), () => 'A frase não foi confirmada');
+    });
+    for (const resposta of ['Friday at ten is great.', 'Eleven is fine.', 'See you on Friday at eleven.']) {
+      if (!tela.tem('Escrever')) await tela.tocar('Ouvir');
+      await tela.tocar('Escrever');
+      await tela.escrever(resposta);
+      await sairEVoltar('Guiada, ' + tela.titulo);
+      await tela.tocar('Responder');
+    }
+    await tela.ver(cafe.desfecho);
+    await sairEVoltar('Guiada, resultado');
+
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    await sairEVoltar('Prática livre, conferência');
+    await tela.tocar('Começar a conversa');
+    await tela.ver(fala.ingles);
+    await sairEVoltar('Prática livre, conversa');
+    await tela.tocar('Escrever');
+    await tela.escrever('Tomorrow is fine.');
+    await sairEVoltar('Prática livre, resposta');
+    tela.fechar();
+  });
+
   await t.test('o ensaio local e a escrita levam a conversa ao progresso e ao caderno sem envio de áudio', async t => {
     const { navegador, conta } = preparar(t);
     const tela = await entrar(navegador);

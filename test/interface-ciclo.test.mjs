@@ -573,6 +573,43 @@ test('sem elemento ativo ao sair, a volta continua e devolve a rolagem', async t
   assert.equal(janela.scrollY, 640);
 });
 
+// Cada etapa das conversas nasce num nó `.mesa` novo.
+function mesaDaTela({ raiz }) {
+  const { querySelector } = raiz;
+  const aberta = { no: null };
+  raiz.querySelector = seletor => seletor === '.mesa' ? aberta.no : querySelector(seletor);
+  return aberta;
+}
+
+test('a etapa que mudou com a página oculta começa no alto, mesmo ao ocultar de novo antes da conferência', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  const mesa = mesaDaTela(f);
+  mesa.no = {};
+  f.ciclo.visibilidade(true);
+  mesa.no = {};
+  f.ciclo.visibilidade(true);
+  f.respostas.push(semServico);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.atual, tela);
+  assert.equal(janela.scrollY, 0);
+  assert.equal(f.documento.activeElement, tela.campo, 'O foco segue a regra de antes');
+
+  // A etapa nova passa a ser a de referência na próxima saída.
+  janela.scrollY = 120;
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(janela.scrollY, 120);
+});
+
+test('a tela sem mesa retoma a rolagem', async t => {
+  const { f, janela } = await noMeioDaTela(t);
+  mesaDaTela(f);
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(janela.scrollY, 640);
+});
+
 for (const [caso, mudar] of Object.entries({
   'outra conta': f => f.trocar(aluna),
   'sessão encerrada': f => f.trocar(undefined),
