@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
-  avisoPratica, avisoTranscricao, avisosVazios, configPratica, configTranscricao, enviar,
+  avisoPratica, avisoTranscricao, avisosVazios, configPratica, configTranscricao, consumida, enviar,
   fixture, idAluna, idDona, inicio, lerErro, modeloCharles, simularProvedor, wav
 } from './servicos-fixture.mjs';
 
@@ -127,7 +127,7 @@ test('a fixture bloqueia o fetch quando uma transcrição válida não tem respo
   });
   t.mock.method(console, 'warn', () => {});
   const { env } = await fixture(t);
-  await lerErro(await postarAudio(env), 502);
+  await lerErro(await postarAudio(env), 502, consumida);
   assert.equal(rede.mock.callCount(), 0);
   assert.equal(globalThis.fetch.mock.callCount(), 1);
   await assert.rejects(globalThis.fetch.mock.calls[0].result, /simulada explícita/);
@@ -142,7 +142,7 @@ test('recusa redirecionamento de provedor sem repassar o Location', async t => {
   for (const rota of ['pratica', 'transcricao']) {
     const resposta = await enviar(env, { rota });
     assert.equal(resposta.headers.get('location'), null);
-    assert.equal(await lerErro(resposta, 502), 'Não consegui responder agora.');
+    assert.equal(await lerErro(resposta, 502, consumida), 'Não consegui responder agora.');
   }
   assert.deepEqual(chamadas.mock.calls.map(({ arguments: [destino, config] }) => [destino, config.redirect]), [
     ['https://api.anthropic.com/v1/messages', 'manual'],
@@ -367,7 +367,7 @@ test('registra apenas modalidade e classificação de falhas conhecidas dos prov
     chamadas.mock.mockImplementationOnce(async () => Response.json({ error: {
       message: 'segredo', ...erro
     } }, { status }));
-    await lerErro(await enviar(env, { rota }), esperado);
+    await lerErro(await enviar(env, { rota }), esperado, consumida);
     assert.deepEqual(log.calls.at(-1).arguments, ['charles_ia', rota, classe]);
   }
   assert.equal(log.callCount(), casos.length);
@@ -389,7 +389,7 @@ test('falhas de conexão e transcrições inválidas mantêm a reserva e não de
   ]) {
     const solicitacao = randomUUID();
     chamadas.mock.mockImplementationOnce(resposta);
-    await lerErro(await postarAudio(env, { solicitacao }), status);
+    await lerErro(await postarAudio(env, { solicitacao }), status, consumida);
     await lerErro(await postarAudio(env, { solicitacao }), 409);
   }
   assert.equal(chamadas.mock.callCount(), reservas().length);
@@ -418,7 +418,7 @@ test('o prazo do provedor cancela tanto o fetch quanto a leitura da resposta', a
   ]) {
     const solicitacao = randomUUID();
     chamadas.mock.mockImplementationOnce(mock);
-    await lerErro(await postarAudio(env, { solicitacao }), 504);
+    await lerErro(await postarAudio(env, { solicitacao }), 504, consumida);
     await lerErro(await postarAudio(env, { solicitacao }), 409);
     assert.deepEqual(console.warn.mock.calls.at(-1).arguments, ['charles_ia', 'transcricao', 'timeout']);
   }
@@ -443,7 +443,7 @@ test('cancelamento antes e depois da reserva, durante e depois da leitura, nunca
     return resultado;
   };
   const solicitacao = randomUUID();
-  await lerErro(await postarAudio(env, { solicitacao, signal: depois.signal }), 499);
+  await lerErro(await postarAudio(env, { solicitacao, signal: depois.signal }), 499, consumida);
   await lerErro(await postarAudio(env, { solicitacao }), 409);
   env.DB.batch = batch;
   assert.equal(reservas().length, 1);
@@ -460,9 +460,75 @@ test('cancelamento antes e depois da reserva, durante e depois da leitura, nunca
       return Response.json({ text: 'A resposta já foi lida.' });
     });
     const solicitacao = randomUUID();
-    await lerErro(await postarAudio(env, { solicitacao, signal: durante.signal }), 499);
+    await lerErro(await postarAudio(env, { solicitacao, signal: durante.signal }), 499, consumida);
     await lerErro(await postarAudio(env, { solicitacao }), 409);
   }
   assert.equal(reservas().length, 3);
   assert.equal(chamadas.mock.callCount(), 2);
+});
+
+test('todo erro posterior à reserva leva o cabeçalho, e o reenvio da mesma chave recebe 409 sem ele', async t => {
+  const { env, reservas } = await fixture(t);
+  const chamadas = simularProvedor(t);
+  let expirar;
+  t.mock.method(globalThis, 'setTimeout', fn => { expirar = fn; });
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  const remota = status => async () => Response.json({ error: {} }, { status });
+  const ateAbortar = agir => async (_, { signal }) => new Promise((_, rejeitar) => {
+    signal.addEventListener('abort', () => rejeitar(signal.reason), { once: true });
+    agir();
+  });
+  const saida = new AbortController();
+  const casos = [
+    ['limite do provedor', 429, 'O serviço atingiu o limite de envios.', remota(429)],
+    ['provedor indisponível', 503, 'A transcrição está indisponível. Você pode escrever sua resposta.', remota(503)],
+    ['demora informada pelo provedor', 504, 'A resposta demorou demais.', remota(504)],
+    ['prazo de 20 s', 504, 'A resposta demorou demais.', ateAbortar(() => expirar())],
+    ['falha do provedor', 502, 'Não consegui responder agora.', remota(500)],
+    ['gravação sem texto', 422, 'Não encontrei uma resposta na gravação. Grave de novo ou escreva.',
+      async () => Response.json({ text: ' ' })],
+    ['envio cancelado', 499, 'Envio cancelado.', ateAbortar(() => saida.abort()), saida.signal]
+  ];
+  for (const [i, [nome, status, recado, responder, signal]] of casos.entries()) await t.test(nome, async () => {
+    const solicitacao = randomUUID();
+    chamadas.mock.mockImplementationOnce(responder);
+    assert.equal(await lerErro(await postarAudio(env, { solicitacao, signal }), status, consumida), recado);
+    assert.equal(reservas().length, i + 1);
+    await lerErro(await postarAudio(env, { solicitacao }), 409);
+    assert.equal(reservas().length, i + 1);
+    assert.equal(chamadas.mock.callCount(), i + 1);
+  });
+});
+
+test('sucesso, recusa antes da reserva e reserva incerta não levam o cabeçalho', async t => {
+  const { env, contas, reservas } = await fixture(t, { porMinuto: 1 });
+  const chamadas = simularProvedor(t);
+  const antes = new AbortController();
+  antes.abort();
+  for (const [opcoes, status] of [
+    [{ metodo: 'PUT' }, 405],
+    [{ conta: contas[idAluna] }, 403],
+    [{ headers: { 'x-charles-aviso': 'versao-antiga' } }, 403],
+    [{ solicitacao: 'malformada' }, 400],
+    [{ dados: wav(0) }, 400],
+    [{ headers: { 'content-type': 'audio/webm' } }, 415],
+    [{ dados: wav(480_001) }, 413],
+    [{ signal: antes.signal }, 499]
+  ]) await lerErro(await postarAudio(env, opcoes), status);
+  await lerErro(await postarAudio({ ...env, contas, CHARLES_TRANSCRICAO: undefined }), 503);
+  assert.deepEqual(reservas(), []);
+
+  const consulta = await postarAudio(env, { metodo: 'GET' });
+  assert.equal(consulta.headers.get('x-charles-reserva'), null);
+  const solicitacao = randomUUID();
+  const aceito = await postarAudio(env, { solicitacao });
+  assert.equal(aceito.status, 200);
+  assert.equal(aceito.headers.get('x-charles-reserva'), null);
+  assert.deepEqual(await aceito.json(), { texto: 'Thank you.' });
+  await lerErro(await postarAudio(env, { solicitacao }), 409);
+  await lerErro(await postarAudio(env), 429);
+  env.DB.batch = async () => { throw new Error('segredo'); };
+  await lerErro(await postarAudio(env), 503);
+  assert.equal(reservas().length, 1);
+  assert.equal(chamadas.mock.callCount(), 1);
 });

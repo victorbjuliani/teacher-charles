@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { avisoPratica, avisoPronuncia, avisosVazios, avisoTranscricao, configurarFixture, configPronuncia, lerErro,
+import { avisoPratica, avisoPronuncia, avisosVazios, avisoTranscricao, configurarFixture, configPronuncia, consumida, lerErro,
   modeloCharles, modeloPronuncia, wav } from './servicos-fixture.mjs';
 import { empacotarParaAceite, segredo } from './support/artefato-aceite.mjs';
 
@@ -129,10 +129,10 @@ test('aceite dos serviços de voz e texto no pacote', { timeout: 120_000 }, asyn
     const { chamadas, enviar, ler, reservas, respostas } = preparar(t);
     for (const [status, esperado] of [[401, 503], [429, 429], [500, 502], [503, 503], [504, 504]]) {
       respostas[urlAnalise] = () => Response.json({ error: { message: 'segredo do provedor' } }, { status });
-      await lerErro(await enviar('pronuncia'), esperado);
+      await lerErro(await enviar('pronuncia'), esperado, consumida);
     }
     respostas[urlAnalise] = () => { throw new TypeError('Rede indisponível'); };
-    await lerErro(await enviar('pronuncia'), 502);
+    await lerErro(await enviar('pronuncia'), 502, consumida);
     assert.equal(chamadas.length, 6);
     assert.equal(reservas().length, 6, 'Cada tentativa consome a própria reserva');
     assert.deepEqual(await (await enviar('transcricao')).json(), { texto: 'Thank you.' });

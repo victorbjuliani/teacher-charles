@@ -497,10 +497,12 @@ test('o gravador do app usa o marcador do piloto e só envia WAV ao confirmar a 
     return resposta;
   } });
   const chamadasIA = [];
+  let falhaIA = 0;
   globalThis.fetch.mock.mockImplementation((destino, opcoes) => {
     if (destino.startsWith('/')) return f.buscar(destino, opcoes);
     assert.equal(destino, 'https://api.openai.com/v1/responses');
     chamadasIA.push(JSON.parse(opcoes.body));
+    if (falhaIA) return Response.json({ error: {} }, { status: falhaIA });
     return Response.json({ status: 'completed', output: [{
       type: 'message', status: 'completed', role: 'assistant', content: [{
         type: 'output_text', text: JSON.stringify({
@@ -598,6 +600,32 @@ test('o gravador do app usa o marcador do piloto e só envia WAV ao confirmar a 
   await clicar('Confirmar resposta');
   assert.deepEqual(confirmadas, [[texto, 'fala', { tipo: 'clara' }]]);
   assert.equal(pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+
+  // Uma falha do provedor consome a reserva também no ensaio: só regravar permite outro envio.
+  t.mock.method(console, 'warn', () => {});
+  falhaIA = 503;
+  await clicar('Gravar minha resposta');
+  await clicar('Parar gravação');
+  await clicar('Ver como transcrever');
+  await clicar('Enviar áudio para transcrever e conferir a clareza');
+  const recusa = await respostas.at(-1);
+  assert.equal(recusa.status, 503);
+  assert.equal(recusa.headers.get('X-Charles-Reserva'), 'consumida');
+  await setImmediate();
+  assert.ok(raiz.texto().includes(
+    'A transcrição com análise de clareza está indisponível agora. Você pode regravar mais tarde ou escrever.'));
+  assert.equal(raiz.texto().includes('Ver como transcrever'), false);
+  assert.equal(reservas().length, 2);
+  falhaIA = 0;
+  await clicar('Gravar de novo');
+  await clicar('Parar gravação');
+  await clicar('Ver como transcrever');
+  await clicar('Enviar áudio para transcrever e conferir a clareza');
+  assert.equal((await respostas.at(-1)).status, 200);
+  const chaves = pedidos.filter(pedido => pedido.method === 'POST').map(pedido => pedido.headers.get('Idempotency-Key'));
+  assert.equal(new Set(chaves).size, 3);
+  assert.equal(chaves.length, 3);
+  assert.equal(reservas().length, 3);
 });
 
 test('ocultar a página corta a captura, voltar ao primeiro plano mantém a faixa disponível', async () => {

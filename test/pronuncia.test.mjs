@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { fonteWorker } from '../scripts/empacotar.mjs';
 import {
-  avisosVazios, avisoTranscricao, configTranscricao, enviar, fixture, idAluna, idDona,
+  avisosVazios, avisoTranscricao, configTranscricao, consumida, enviar, fixture, idAluna, idDona,
   lerErro, origem, simularProvedor, wav
 } from './servicos-fixture.mjs';
 
@@ -357,7 +357,7 @@ test('silêncio, ruído e transcrição fora do contrato devolvem 422 sem aprove
     chamadas.mock.mockImplementationOnce(async () => resultado({
       ...dadosClaros, tipo: 'dica', texto: semTexto, trecho: '[inaudível]', dica: 'Pratique o som final.'
     }));
-    await lerErro(await post(env), 422);
+    await lerErro(await post(env), 422, consumida);
   }
 });
 
@@ -414,7 +414,7 @@ test('resposta incompleta, recusada ou fora do envelope nunca é aproveitada', a
   for (const retorno of casos) {
     chamadas.mock.mockImplementationOnce(async () => Response.json(retorno));
     const solicitacao = randomUUID();
-    await lerErro(await post(env, { solicitacao }), 502);
+    await lerErro(await post(env, { solicitacao }), 502, consumida);
     await lerErro(await post(env, { solicitacao }), 409);
     assert.deepEqual(console.warn.mock.calls.at(-1).arguments, ['charles_ia', 'pronuncia', 'resposta_provedor']);
   }
@@ -453,7 +453,7 @@ test('falhas do provedor de áudio seguem o tratamento compartilhado sem novo en
   for (const [falha, status, classe] of casos) {
     chamadas.mock.mockImplementationOnce(falha);
     const solicitacao = randomUUID();
-    await lerErro(await post(env, { solicitacao }), status);
+    await lerErro(await post(env, { solicitacao }), status, consumida);
     await lerErro(await post(env, { solicitacao }), 409);
     await lerErro(await enviar(env, { rota: 'transcricao', solicitacao }), 409);
     assert.deepEqual(console.warn.mock.calls.at(-1).arguments, ['charles_ia', 'pronuncia', classe]);

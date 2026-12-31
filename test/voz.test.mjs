@@ -986,6 +986,106 @@ test('indisponibilidade ou perda de resposta permite repetir com o mesmo WAV e a
   });
 });
 
+const comReserva = (status, valor = 'consumida') =>
+  ({ ...resposta({}, status), headers: new Headers({ 'X-Charles-Reserva': valor }) });
+
+test('429 e 503 com a reserva consumida encerram os envios da gravação, e regravar usa outra chave', async t => {
+  for (const comAnalise of [false, true]) for (const status of [429, 503]) {
+    await t.test(`${status} ${comAnalise ? 'com' : 'sem'} análise`, async t => {
+      let uploads = 0;
+      const tela = navegador(t, { fetch({ method }) {
+        if (!method) return resposta(comAnalise ? avisosComAnalise : aviso);
+        return ++uploads === 1 ? comReserva(status) : resposta({ texto: frase });
+      } });
+      const { eventos } = montar(tela);
+      const envio = comAnalise ? enviarAnalise : 'Enviar áudio para transcrever';
+      const posts = () => tela.pedidos.filter(pedido => pedido.method === 'POST');
+      await gravar(tela);
+      await tela.clicar('Ver como transcrever');
+      const antigo = tela.botao(envio);
+      await tela.clicar(envio);
+      assert.equal(tela.status(), comAnalise
+        ? 'A transcrição com análise de clareza está indisponível agora. Você pode regravar mais tarde ou escrever.'
+        : 'A transcrição está indisponível agora. Você pode regravar mais tarde ou escrever.');
+      assert.deepEqual(tela.raiz.todos().filter(el => el.tagName === 'BUTTON').map(el => el.textContent),
+        ['Ouvir minha gravação', 'Gravar de novo', 'Descartar', 'Concluir ensaio local', 'Prefiro escrever']);
+      assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
+      antigo.onclick();
+      await tela.clicar('Ouvir minha gravação');
+      assert.match(await tela.blobs[0].text(), /sintético/);
+      assert.equal(tela.buscar('Ver como transcrever'), undefined);
+      assert.equal(posts().length, 1);
+
+      await tela.clicar('Gravar de novo');
+      await tela.clicar('Parar gravação');
+      assert.match(tela.status(), /só neste aparelho/);
+      await tela.clicar('Ver como transcrever');
+      await tela.clicar(envio);
+      assert.equal(tela.doc.activeElement.value, frase);
+      const [primeiro, segundo] = posts();
+      assert.notEqual(segundo.headers['Idempotency-Key'], primeiro.headers['Idempotency-Key']);
+      assert.equal(posts().length, 2);
+      assert.deepEqual(eventos, []);
+    });
+  }
+});
+
+test('escrever continua disponível depois de 503 com a reserva consumida', async t => {
+  const tela = navegador(t, { fetch: ({ method }) => method ? comReserva(503) : resposta(aviso) });
+  const { eventos } = montar(tela);
+  await conferir(tela);
+  await tela.clicar('Prefiro escrever');
+  assert.deepEqual(eventos, [['escrever']]);
+  assert.equal(tela.pedidos.filter(pedido => pedido.method === 'POST').length, 1);
+});
+
+test('perda da resposta seguida de 503 com a reserva consumida encerra os envios', async t => {
+  let uploads = 0;
+  const tela = navegador(t, { fetch({ method }) {
+    if (!method) return resposta(aviso);
+    if (++uploads === 1) throw new TypeError('Perda sintética da primeira resposta');
+    return comReserva(503);
+  } });
+  montar(tela);
+  await conferir(tela);
+  assert.match(tela.status(), /confirmar o envio/);
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Enviar áudio para transcrever');
+  assert.match(tela.status(), /regravar mais tarde/);
+  assert.equal(tela.buscar('Ver como transcrever'), undefined);
+  assert.equal(uploads, 2);
+});
+
+test('429 e 503 com cabeçalhos, mas sem a reserva consumida, mantêm a nova tentativa e a chave', async t => {
+  for (const status of [429, 503]) for (const headers of [new Headers(), comReserva(status, 'outro valor').headers]) {
+    await t.test(`${status} ${headers.get('X-Charles-Reserva')}`, async t => {
+      const tela = navegador(t, { fetch: ({ method }) => method ? { ...resposta({}, status), headers } : resposta(aviso) });
+      montar(tela);
+      await conferir(tela);
+      assert.equal(tela.status(), 'A transcrição está indisponível agora. Você pode tentar mais tarde ou escrever.');
+      await tela.clicar('Ver como transcrever');
+      await tela.clicar('Enviar áudio para transcrever');
+      const [primeiro, segundo] = tela.pedidos.filter(pedido => pedido.method === 'POST');
+      assert.equal(segundo.headers['Idempotency-Key'], primeiro.headers['Idempotency-Key']);
+      assert.equal(segundo.body, primeiro.body);
+    });
+  }
+});
+
+test('422, 502 e 504 mantêm o recado de hoje quando trazem a reserva consumida', async t => {
+  for (const [status, recado] of [
+    [422, 'A gravação não gerou texto. Você pode regravar ou escrever.'],
+    [502, 'Não consegui transcrever esta gravação. Você pode regravar ou escrever.'],
+    [504, 'Não consegui transcrever esta gravação. Você pode regravar ou escrever.']
+  ]) await t.test(String(status), async t => {
+    const tela = navegador(t, { fetch: ({ method }) => method ? comReserva(status) : resposta(aviso) });
+    montar(tela);
+    await conferir(tela);
+    assert.equal(tela.status(), recado);
+    assert.equal(tela.buscar('Ver como transcrever'), undefined);
+  });
+});
+
 test('409 encerra as tentativas com a mesma gravação após perder a resposta', async t => {
   let uploads = 0;
   const tela = navegador(t, { fetch({ method }) {

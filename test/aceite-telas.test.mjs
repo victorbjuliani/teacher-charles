@@ -13,12 +13,15 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
   const pacote = await empacotarParaAceite(t);
   const { cenas, habilidades } = await pacote.modulo('cenas');
 
-  function preparar(t, config = comServicos(), escutado = []) {
+  function preparar(t, config = comServicos(), escutado = [], falhar = () => {}) {
     const base = pacote.abrir(t, config);
     const navegador = criarNavegador(t, {
       pacote, requisitar: base.requisitar,
       provedor: async destino => {
+        const falha = falhar();
+        if (falha) return Response.json({ error: { message: 'falha sintética' } }, { status: falha });
         if (destino.includes('anthropic')) return modeloCharles();
+        if (destino.endsWith('/v1/audio/transcriptions')) return Response.json({ text: 'Friday at ten is great.' });
         assert.ok(destino.endsWith('/v1/responses'), 'Destino inesperado: ' + destino);
         assert.ok(escutado.length, 'Análise de áudio sem resposta simulada');
         return modeloPronuncia(...escutado.shift());
@@ -426,6 +429,62 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.ok(tela.tem('Prefiro escrever') && tela.tem('Concluir ensaio local'));
     assert.deepEqual([navegador.externos, navegador.enviados('/api/transcricao')], [[], []]);
     tela.fechar();
+  });
+
+  await t.test('a falha do provedor encerra os envios da gravação, e a recusa antes da reserva permite repetir', async t => {
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    for (const [comAnalise, recado] of [
+      [false, 'A transcrição está indisponível agora. Você pode regravar mais tarde ou escrever.'],
+      [true, 'A transcrição com análise de clareza está indisponível agora. Você pode regravar mais tarde ou escrever.']
+    ]) for (const status of [429, 503]) {
+      await t.test(`${status} ${comAnalise ? 'com' : 'sem'} análise`, async t => {
+        const config = comAnalise ? comServicos() : configurarFixture();
+        const servico = comAnalise ? 'pronuncia' : 'transcricao';
+        const envio = comAnalise ? envioComAnalise : 'Enviar áudio para transcrever';
+        let falha = status;
+        const { base, navegador } = preparar(t, config, [['Friday at ten is great.']], () => falha);
+        const chaves = () => navegador.enviados('/api/' + servico).map(({ headers }) => headers['Idempotency-Key']);
+        const reservas = () => base.sqlite.prepare('SELECT operacao FROM charles_reservas_ia WHERE servico = ? ORDER BY operacao')
+          .all(servico).map(({ operacao }) => operacao);
+        const tela = await entrar(navegador);
+        await tela.tocar('Começar a conversa');
+        await tela.tocar('Ouvir o Charles');
+        await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+
+        // Limite e serviço desligado recusam antes da reserva: a mesma gravação segue valendo.
+        await tela.gravar('Gravar minha resposta');
+        await tela.tocar('Ver como transcrever');
+        await tela.ver(envio);
+        const variavel = status === 503 ? 'CHARLES_TRANSCRICAO' : 'CHARLES_IA_LIMITES';
+        const anterior = base.env[variavel];
+        if (status === 503) delete base.env[variavel];
+        else base.env[variavel] = JSON.stringify({ ...JSON.parse(anterior), diarioConta: 1 });
+        await tela.tocar(envio);
+        await tela.ver('indisponível agora. Você pode tentar mais tarde ou escrever.');
+        assert.deepEqual([reservas(), navegador.externos], [[], []]);
+        base.env[variavel] = anterior;
+
+        await tela.tocar('Ver como transcrever');
+        await tela.tocar(envio);
+        await tela.ver(recado);
+        assert.equal(chaves().length, 2);
+        assert.equal(chaves()[0], chaves()[1]);
+        assert.deepEqual(reservas(), [chaves()[1]]);
+        assert.equal(tela.tem('Ver como transcrever'), false);
+        for (const saida of ['Ouvir minha gravação', 'Gravar de novo', 'Prefiro escrever']) assert.ok(tela.tem(saida), saida);
+
+        falha = 0;
+        await tela.gravar('Gravar de novo');
+        await tela.tocar('Ver como transcrever');
+        await tela.tocar(envio);
+        await tela.ver('Confirmar resposta');
+        assert.equal(chaves().length, 3);
+        assert.notEqual(chaves()[2], chaves()[1]);
+        assert.deepEqual(reservas(), chaves().slice(1).sort());
+        assert.equal(navegador.externos.length, 2);
+        tela.fechar();
+      });
+    }
   });
 
   await t.test('os ícones pedidos pelas telas existem no desenho servido', async t => {
