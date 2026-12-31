@@ -392,7 +392,7 @@ export function guiada(ctx, cena) {
       botao('Traduzir', no => ler(no, traducao), 'simples', 'traducao')];
     for (const ferramenta of ferramentas) ferramenta.setAttribute('aria-expanded', 'false');
     ferramentas.push(botao('Guardar frase', no => {
-      if (texto.hidden) ler(ferramentas[0], texto);
+      if (texto.hidden && !recusaDaFrase(ctx.dados, fala)) ler(ferramentas[0], texto);
       return guardar(fala, no);
     }, 'simples', 'marcador'));
     acertou = status();

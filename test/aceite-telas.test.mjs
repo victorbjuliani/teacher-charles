@@ -637,7 +637,12 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(semente.status, 200);
     const cafe = cenas.find(({ id }) => id === 'cafe');
     let tela = await cheia.navegador.abrir();
+    const botaoAVista = rotulo => [...tela.doc.documentElement.nos()]
+      .find(no => no.tag === 'button' && no.aVista() && no.rotulo === rotulo);
     await tela.tocar('Começar a conversa');
+    await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
+    assert.ok(!tela.texto().includes(cafe.abertura.en), 'A recusa não mostra o texto');
+    assert.equal(botaoAVista('Ver texto').getAttribute('aria-expanded'), 'false');
     await tela.tocar('Ouvir o Charles');
     await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
     await tela.ver('Sua vez');
@@ -657,6 +662,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.ate(() => !tela.texto().includes(limite), () => 'O recado anterior continua');
     await tela.tocar('Ver exemplo');
     await semEnvio(tela, cheia.navegador, 'Guardar exemplo', limite);
+    const exemplo = botaoAVista('Guardar exemplo');
+    const vizinho = exemplo.pai.children[exemplo.pai.children.indexOf(exemplo) + 1];
+    assert.equal(vizinho.textContent, limite);
+    assert.equal(vizinho.getAttribute('role'), 'status');
+    assert.equal(tela.texto().split(limite).length, 2, 'O recado aparece uma vez só');
     assert.equal(tela.titulo, fala.ingles);
     assert.equal((await cheia.conta('dona')).dados.frases.length, 128);
     tela.fechar();

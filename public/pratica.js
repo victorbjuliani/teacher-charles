@@ -308,12 +308,12 @@ export function livre(ctx, temaInicial = '') {
     const avisar = ok ? mensagem : ctx.avisar ?? mensagem;
     if (campo === rodada && !vida.signal.aborted) avisar(ok ? sucesso() : 'Ainda não foi salvo. Você pode tentar de novo.');
   }
-  function guardarFrase(botao, { en, pt }) {
+  function guardarFrase(botao, { en, pt }, recusar = mensagem) {
     if (!textoValido(en, limiteTema) || !textoValido(pt, limiteTema)) {
       return mensagem('Só é possível guardar frases de até 400 caracteres em cada idioma.');
     }
     const recusa = recusaDaFrase(ctx.dados, { en, pt });
-    if (recusa) return mensagem(recusa);
+    if (recusa) return recusar(recusa);
     return guardar(botao, () => ctx.guardar({ en, pt, origem: 'livre' }), () => 'Frase guardada.');
   }
   function guardarTema(botao) {
@@ -380,7 +380,14 @@ export function livre(ctx, temaInicial = '') {
   }
   function verExemplo() {
     const exemplo = { en: fala.exemplo, pt: fala.sentido };
-    return detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), botao('Guardar exemplo', no => guardarFrase(no, exemplo)));
+    // “Ver exemplo” fica longe do recado da tela, então a recusa sai ao lado do botão.
+    const recado = criar('p', '', 'erro');
+    recado.setAttribute('role', 'status');
+    const guardarExemplo = botao('Guardar exemplo', no => {
+      recado.textContent = '';
+      return guardarFrase(no, exemplo, texto => { recado.textContent = texto; });
+    });
+    return detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), guardarExemplo, recado);
   }
   function nomear(texto, lang = 'pt-BR') {
     titulo.lang = lang;

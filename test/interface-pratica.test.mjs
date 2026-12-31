@@ -393,6 +393,17 @@ test('guardar tema trata falha local e confirma no próprio formulário', async 
 
 const cadernoLotado = () => Array.from({ length: 128 }, (_, i) => ({ en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.' }));
 const recadoDaFrase = 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Por isso esta frase não foi guardada.';
+const recadoDoLimite = 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.';
+const audioMudo = 'O áudio não tocou. Você pode ouvir de novo ou ler a fala.';
+// O recado do exemplo vem logo depois do botão, dentro de “Ver exemplo”.
+function recadoDoExemplo(f) {
+  const caixa = f.buscar(no => no.tag === 'details' && no.filhos[0].textContent === 'Ver exemplo');
+  const [botao, recado] = caixa.filhos.slice(-2);
+  assert.equal(botao.textContent, 'Guardar exemplo');
+  assert.equal(recado.role, 'status');
+  assert.equal(recado.className, 'erro');
+  return recado.textContent;
+}
 
 test('com 128 frases, Guardar frase e Guardar exemplo explicam o limite sem enviar nem perder a conversa', async t => {
   const avisos = [];
@@ -402,10 +413,9 @@ test('com 128 frases, Guardar frase e Guardar exemplo explicam o limite sem envi
   await setImmediate();
   f.clicar('Retomar meu tema');
   await f.clicar('Começar a conversa');
-  for (const rotulo of ['Guardar frase', 'Guardar exemplo']) {
+  for (const [rotulo, recado] of [['Guardar frase', () => f.status()], ['Guardar exemplo', () => recadoDoExemplo(f)]]) {
     await f.clicar(rotulo);
-    assert.equal(f.status(),
-      'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.', rotulo);
+    assert.equal(recado(), recadoDoLimite, rotulo);
     assert.ok(f.buscar(no => no.textContent === resposta.ingles));
     assert.equal(f.buscar(no => no.tag === 'button' && no.textContent === rotulo).disabled ?? false, false);
   }
@@ -413,17 +423,49 @@ test('com 128 frases, Guardar frase e Guardar exemplo explicam o limite sem envi
   assert.deepEqual(avisos, []);
 });
 
+test('com 128 frases, Guardar exemplo põe o recado ao lado do botão e deixa o recado da tela como estava', async t => {
+  const f = fixture(t, { ativo: true, dados: { tema: pedido, frases: cadernoLotado() }, falar: async () => false });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Começar a conversa');
+  await f.clicar('Ouvir');
+  await f.clicar('Guardar exemplo');
+  assert.equal(recadoDoExemplo(f), recadoDoLimite);
+  assert.equal(f.status(), audioMudo);
+  assert.deepEqual(f.chamadas.filter(({ url }) => url === '/api/conta'), []);
+  assert.deepEqual(f.gravacoes, []);
+});
+
+test('depois da recusa, com vaga no caderno, o novo toque limpa o recado ao lado e guarda o exemplo', async t => {
+  const dados = { tema: pedido, frases: cadernoLotado() };
+  const f = fixture(t, { ativo: true, dados });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Começar a conversa');
+  await f.clicar('Guardar exemplo');
+  assert.equal(recadoDoExemplo(f), recadoDoLimite);
+  assert.equal(f.status(), '');
+  dados.frases.pop();
+  await f.clicar('Guardar exemplo');
+  assert.equal(recadoDoExemplo(f), '');
+  assert.equal(f.status(), 'Frase guardada.');
+  assert.deepEqual(f.gravacoes, [{ en: resposta.exemplo, pt: resposta.sentido, origem: 'livre' }]);
+});
+
 for (const [rotulo, campo] of [['Guardar frase', 'ingles'], ['Guardar frase', 'traducao'],
   ['Guardar exemplo', 'exemplo'], ['Guardar exemplo', 'sentido']]) {
   test(`${rotulo} não envia trecho que a conta recusa em ${campo}`, async t => {
     const avisos = [];
     const f = fixture(t, { ativo: true, dados: { tema: pedido }, avisar: texto => avisos.push(texto),
-      post: () => Response.json({ ...resposta, [campo]: 'Open blob:x now.' }) });
+      falar: async () => false, post: () => Response.json({ ...resposta, [campo]: 'Open blob:x now.' }) });
     await setImmediate();
     f.clicar('Retomar meu tema');
     await f.clicar('Começar a conversa');
+    await f.clicar('Ouvir');
     await f.clicar(rotulo);
-    assert.equal(f.status(), recadoDaFrase);
+    const doExemplo = rotulo === 'Guardar exemplo';
+    assert.equal(doExemplo ? recadoDoExemplo(f) : f.status(), recadoDaFrase);
+    assert.equal(f.status(), doExemplo ? audioMudo : recadoDaFrase);
     assert.deepEqual(f.gravacoes, []);
     assert.deepEqual(avisos, []);
   });
