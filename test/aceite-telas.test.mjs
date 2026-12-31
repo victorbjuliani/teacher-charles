@@ -218,7 +218,10 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Ouvir o Charles');
     await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
     await tela.ver('Sua vez');
-    await relogio.avancar(0);
+    await tela.ate(() => !relogio.armados, () => 'As gravações da escuta não terminaram');
+    // Ninguém escolhe a resposta e pausa no mesmo milissegundo. O passo usa o instante para se identificar.
+    const { now } = Date;
+    t.mock.method(Date, 'now', () => now() + 1_000);
     mudos.push('PUT');
     await tela.tocar('Pausar');
     await vencer(tela, 'Ainda não foi salvo. Toque em Pausar para salvar o que você fez.');

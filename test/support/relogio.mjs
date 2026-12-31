@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 
 // Relógio simulado que também conta os temporizadores ainda armados.
@@ -24,6 +25,14 @@ export function simularRelogio(t) {
 
 export async function assentar() {
   for (let i = 0; i < 20; i++) await setImmediate();
+}
+
+export async function ate(condicao, mensagem) {
+  const fim = Date.now() + 5_000;
+  while (!condicao()) {
+    assert.ok(Date.now() < fim, mensagem);
+    await setImmediate();
+  }
 }
 
 // Como no fetch sem resposta: só o aborto encerra a chamada.

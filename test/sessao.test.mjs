@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { abrirSessao, montarConta } from '../public/sessao.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
-import { assentar, corpoSemFim, semResposta, simularRelogio } from './support/relogio.mjs';
+import { assentar, ate, corpoSemFim, semResposta, simularRelogio } from './support/relogio.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 
 const fonte = Buffer.from(fonteWorker({})).toString('base64');
@@ -1607,6 +1607,8 @@ test('falha, conflito, rejeição e perda de acesso antes do prazo não deixam t
     });
     const acao = metodo === 'GET' ? sessao.conferir() : gravacoes.find(item => item.metodo === metodo).gravar(sessao);
     assert.equal(await acao, false);
+    // O conflito ainda confere a conta antes de terminar.
+    if (status === 409) await ate(() => eventos.at(-1)?.[1] === 'recarregada', 'A conta não foi conferida');
     await assentar();
     assert.equal(relogio.armados, 0);
     const avisos = () => eventos.filter(([nome]) => nome === 'erro' || nome === 'expirou');
