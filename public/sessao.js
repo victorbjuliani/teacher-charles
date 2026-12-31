@@ -14,6 +14,27 @@ async function envelope(resposta) {
   return valor;
 }
 
+// O prazo tem sinal próprio porque o da sessão significa encerramento e não gera aviso.
+async function pedirConta(opcoes, sessao) {
+  const prazo = new AbortController();
+  const signal = AbortSignal.any([sessao, prazo.signal]);
+  let relogio;
+  const estouro = new Promise((_, rejeitar) => {
+    relogio = setTimeout(() => {
+      prazo.abort();
+      rejeitar(prazo.signal.reason);
+    }, 20_000);
+  });
+  const leitura = fetch('/api/conta', { ...opcoes, cache: 'no-store', signal }).then(async resposta => ({
+    status: resposta.status, nova: resposta.ok ? await envelope(resposta) : undefined
+  }));
+  try {
+    return await Promise.race([leitura, estouro]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
 export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = () => {}, aoConferir = () => {} }) {
   let estado, envio, geracao = 0, consulta = 0;
   let fechada = false, recuperando = true, pausada = false, apagando = false;
@@ -63,10 +84,10 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
     const atual = () => !signal.aborted && numero === consulta;
     let nova;
     try {
-      const resposta = await fetch('/api/conta', { cache: 'no-store', signal });
+      const resposta = await pedirConta({}, signal);
       if (atual() && semAcesso(resposta.status)) return expirar();
-      if (!resposta.ok) throw new Error('Conta indisponível');
-      nova = await envelope(resposta);
+      if (!resposta.nova) throw new Error('Conta indisponível');
+      nova = resposta.nova;
     } catch {
       if (atual()) aoErro('Não foi possível conferir a conta. Tente de novo.', true);
       return false;
@@ -103,11 +124,10 @@ export async function abrirSessao({ aoMudar, aoErro, aoExpirar, aoInvalidar = ()
       });
       let resposta, nova;
       try {
-        resposta = await fetch('/api/conta', {
-          method: metodo, headers: { 'Content-Type': 'application/json' },
-          body: item.corpo, cache: 'no-store', signal
-        });
-        if (resposta.ok) nova = await envelope(resposta);
+        resposta = await pedirConta({
+          method: metodo, headers: { 'Content-Type': 'application/json' }, body: item.corpo
+        }, signal);
+        nova = resposta.nova;
       } catch { /* Sem confirmação, preserve o corpo para repetir a mesma operação. */ }
       if (signal.aborted) return false;
       if (resposta && semAcesso(resposta.status)) return expirar();

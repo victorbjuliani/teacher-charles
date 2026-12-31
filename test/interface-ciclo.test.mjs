@@ -6,6 +6,7 @@ import { criarCiclo } from '../public/ciclo-pagina.js';
 import { inedita, registrar, resumir } from '../public/evolucao.js';
 import { guiada } from '../public/guiada.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
+import { assentar, semResposta, simularRelogio } from './support/relogio.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 
 const fonte = Buffer.from(fonteWorker({})).toString('base64');
@@ -1880,3 +1881,87 @@ for (const gravou of [false, true]) {
     assert.equal(operacoes.get().n, 3);
   });
 }
+
+const falhaConsulta = { mensagem: 'Não foi possível conferir a conta. Tente de novo.', repetivel: true };
+
+test('abertura sem resposta oferece “Tentar de novo” no prazo e o toque libera o aplicativo', async t => {
+  const f = fixture(t);
+  const relogio = simularRelogio(t);
+  const calar = () => semResposta(f.chamadas.at(-1).signal);
+  f.respostas.push(calar, calar);
+  const inicio = f.ciclo.iniciar();
+  await relogio.avancar(19_999);
+  assert.equal(f.estado?.erro, undefined);
+  await relogio.avancar(1);
+  assert.deepEqual(f.estado?.erro, falhaConsulta);
+  await inicio;
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.atual, undefined);
+
+  // A nova tentativa também tem prazo, e o botão volta a responder.
+  const segunda = f.ciclo.repetir();
+  await relogio.avancar(19_999);
+  assert.equal(f.estado.recuperando, true);
+  await relogio.avancar(1);
+  assert.equal(f.estado.recuperando, false);
+  assert.equal(await segunda, false);
+  assert.deepEqual(f.estado.erro, falhaConsulta);
+
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.estado.liberada, true);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.atual.nome, 'inicio');
+  assert.equal(relogio.armados, 0);
+});
+
+test('volta à página sem resposta oferece “Tentar de novo” no prazo e devolve a mesma tela', async t => {
+  const f = fixture(t);
+  const relogio = simularRelogio(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('livre');
+  const { ctx } = f.atual;
+  f.respostas.push(() => semResposta(f.chamadas.at(-1).signal));
+  f.ciclo.visibilidade(true);
+  const volta = f.ciclo.visibilidade(false);
+  await relogio.avancar(19_999);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(f.estado.erro, undefined);
+  await relogio.avancar(1);
+  assert.deepEqual(f.estado.erro, falhaConsulta);
+  assert.equal(f.estado.liberada, false);
+  assert.equal(await volta, false);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(f.estado.liberada, true);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(f.atual.ctx, ctx);
+  assert.equal(relogio.armados, 0);
+});
+
+test('Pausar sem resposta volta a responder no prazo, com o recado, e o novo toque salva o mesmo passo', async t => {
+  const f = await prepararPausa(t);
+  const relogio = simularRelogio(t);
+  f.respostas.push(() => semResposta(f.chamadas.at(-1).signal));
+  const pausar = f.botao('Pausar');
+  const resposta = f.raiz.querySelector('.guiada-resposta');
+  const pausa = pausar.onclick();
+  await relogio.avancar(19_999);
+  assert.equal(pausar.getAttribute('aria-disabled'), 'true');
+  assert.equal(resposta.inert, true);
+  assert.equal(f.aviso.textContent, '');
+  await relogio.avancar(1);
+  assert.equal(pausar.getAttribute('aria-disabled'), 'false');
+  await pausa;
+  assert.equal(resposta.inert, false);
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.deepEqual(f.estado.erro, { mensagem: 'Ainda não foi salvo.', repetivel: true });
+  assert.equal(f.estado.rota.nome, 'cena');
+  const { body, method } = f.chamadas.at(-1);
+  assert.equal(method, 'PUT');
+  await pausar.onclick();
+  await assentar();
+  assert.equal(f.chamadas.at(-1).body, body);
+  assert.equal(f.estado.rota.nome, 'inicio');
+  assert.deepEqual(f.atual.ctx.confirmados.pendentes, JSON.parse(body).dados.pendentes);
+  assert.equal(f.estado.erro, undefined);
+  assert.equal(relogio.armados, 0);
+});
