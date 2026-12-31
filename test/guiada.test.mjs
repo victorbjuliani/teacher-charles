@@ -588,6 +588,97 @@ test('pausa confirma o ponto, retoma em outra visita e isola a versão da cena',
   assert.equal(comAcerto.no('button', 'Janela no fundo'), undefined);
 });
 
+const pausaAdiante = (agora, extra) => ({
+  versao: 1, etapa: 'confirmacao', quando: agora + 120_000, escuta: 'primeira', apoio: false, estrategia: false,
+  copia: false, ouviu: 1, texto: false, inedita: true, modo: 'fala', acertou: true, ...extra
+});
+
+test('com o relógio atrás da pausa salva, Pausar grava o passo atual e a retomada parte dele', async t => {
+  const agora = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => agora);
+  const terminal = pausaAdiante(agora, { etapa: 'abertura', modo: undefined });
+  const tela = fixture({ dados: { pendentes: { terminal } } });
+  assert.equal(tela.no('h1').textContent, cena.escuta.pergunta);
+  await tela.texto(frases.abertura);
+  await tela.clique('Pausar');
+  assert.deepEqual(tela.rotas, [['inicio']]);
+  const salva = tela.ctx.confirmados.pendentes.terminal;
+  assert.equal(salva.etapa, 'virada');
+  assert.ok(salva.quando >= terminal.quando);
+  assert.equal(fixture({ dados: tela.ctx.confirmados }).no('h1').textContent, 'Mudança de planos');
+});
+
+for (const inedita of [true, false]) {
+  test(`com o relógio atrás da pausa salva, concluir encerra a pausa com inedita ${inedita} e conta o resultado`, async t => {
+    const { recomendar } = await import('../public/evolucao.js');
+    const agora = 1_800_000_000_000;
+    t.mock.method(Date, 'now', () => agora);
+    const dados = { pendentes: { terminal: pausaAdiante(agora, { inedita }) } };
+    assert.equal(recomendar(dados, [cena], agora).retomar, true);
+    const tela = fixture({ dados });
+    await tela.tocar('Ouvir');
+    await tela.texto(frases.confirmacao);
+    const { progresso, pendentes } = tela.ctx.confirmados;
+    assert.deepEqual(pendentes, {});
+    assert.deepEqual(progresso.map(item => [item.quando, item.inedita, item.resolveu]), [[agora, inedita, true]]);
+    const plano = recomendar(tela.ctx.confirmados, [cena], agora);
+    assert.equal(plano.retomar, false);
+    assert.notEqual(plano.motivo, recomendar({}, [cena], agora).motivo);
+    const antes = resumir({}, [cena], cena.habilidade, agora);
+    const resumo = resumir(tela.ctx.confirmados, [cena], cena.habilidade, agora);
+    assert.equal(antes.escuta, null);
+    assert.ok(resumo.escuta > agora);
+    assert.ok(resumo.interacao > agora);
+  });
+}
+
+test('se o relógio volta no meio da conversa, Pausar grava o passo atual e concluir encerra a pausa', async t => {
+  let agora = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => agora);
+  const tela = fixture();
+  await abrir(tela);
+  const { quando } = tela.ctx.confirmados.pendentes.terminal;
+  assert.ok(quando >= agora);
+  agora -= 60_000;
+  await tela.texto(frases.abertura);
+  await tela.clique('Pausar');
+  const salva = tela.ctx.confirmados.pendentes.terminal;
+  assert.equal(salva.etapa, 'virada');
+  assert.ok(salva.quando > quando);
+  await tela.tocar('Ouvir');
+  await tela.texto(frases.virada);
+  await tela.tocar('Ouvir');
+  await tela.texto(frases.confirmacao);
+  assert.deepEqual(tela.ctx.confirmados.pendentes, {});
+  assert.equal(tela.ctx.confirmados.progresso[0].quando, agora);
+});
+
+test('com o relógio atrás, a pausa de uma versão mais nova não muda ao pausar nem ao concluir', async t => {
+  const agora = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => agora);
+  const terminal = pausaAdiante(agora, { versao: 2 });
+  const tela = fixture({ dados: { pendentes: { terminal } } });
+  await abrir(tela);
+  await tela.clique('Pausar');
+  assert.equal(tela.ctx.dados.pendentes.terminal, terminal);
+  for (const etapa of ['abertura', 'virada', 'confirmacao']) {
+    if (etapa !== 'abertura') await tela.tocar('Ouvir');
+    await tela.texto(frases[etapa]);
+  }
+  assert.equal(tela.ctx.confirmados.progresso[0].quando, agora);
+  assert.equal(tela.ctx.confirmados.pendentes.terminal, terminal);
+});
+
+test('a pausa de uma versão anterior não adianta o instante da tentativa nova', async t => {
+  const agora = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => agora);
+  const tela = fixture({ dados: { pendentes: { terminal: pausaAdiante(agora) } }, cenaAtual: { ...cena, versao: 2 } });
+  assert.equal(tela.no('h1').textContent, cena.escuta.pergunta);
+  await tela.clique('Pausar');
+  const salva = tela.ctx.confirmados.pendentes.terminal;
+  assert.deepEqual([salva.versao, salva.etapa, salva.quando], [2, 'abertura', agora]);
+});
+
 test('cancelar a pausa preserva a gravação e confirmar encerra antes de salvar uma única vez', async () => {
   let aceita = false, rede;
   const tela = fixture({ decidir: () => aceita, salvar: () => rede?.promise ?? true });

@@ -23,9 +23,13 @@ function comEscolhaDeEscuta(estado) {
   };
 }
 
+export function pausaDaVersao(dados, { id, versao }) {
+  const salva = dados.pendentes?.[id];
+  return (salva?.versao ?? 1) === versao ? salva : undefined;
+}
+
 export function iniciarGuiada(dados, cena, { cenas, inedita = verificarInedita } = {}) {
-  const salva = dados.pendentes?.[cena.id];
-  const ponto = (salva?.versao ?? 1) === cena.versao ? salva : undefined;
+  const ponto = pausaDaVersao(dados, cena);
   const etapa = ponto?.etapa ?? 'abertura';
   const texto = ponto?.texto === true;
   const acertoSalvo = ponto?.acertou;
@@ -230,7 +234,13 @@ export function salvarPendenciaGuiada(dados, estado, quando) {
   return snapshot;
 }
 
-export function registrarGuiada(dados, estado, { cenas, registrar = registrarEvolucao } = {}) {
-  if (!estado.resultado) return dados;
-  return registrar(dados, estado.cena, estado.resultado, cenas);
+export function registrarGuiada(dados, estado, { cenas, registrar = registrarEvolucao, relogio = 0 } = {}) {
+  const { cena, resultado } = estado;
+  if (!resultado) return dados;
+  const pausa = pausaDaVersao(dados, cena);
+  if (!(pausa?.quando > resultado.quando && pausa.quando <= relogio)) return registrar(dados, cena, resultado, cenas);
+  // A pausa é desta tentativa, mas o relógio do aparelho está atrás dela.
+  const base = { ...dados, pendentes: { ...dados.pendentes, [cena.id]: { ...pausa, quando: resultado.quando } } };
+  const novos = registrar(base, cena, resultado, cenas);
+  return novos === base ? dados : novos;
 }
