@@ -48,6 +48,8 @@ class Elemento extends EventTarget {
     if (['button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex !== undefined) this.ownerDocument.activeElement = this;
   }
   setAttribute(chave, valor) { this[chave] = valor; }
+  // Anota o que o elemento mostrava quando foi trazido à janela.
+  scrollIntoView(opcoes) { this.rolagem = { ...opcoes, texto: this.textContent }; }
 }
 
 const aviso = { ativo: true, processador: 'Processador sintético', finalidade: 'Teste local', retencao: 'Nenhuma',
@@ -93,6 +95,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
       return () => painel.remove();
     },
     salvar: async proximo => { gravacoes.push(proximo); return aguardar ?? true; },
+    guardar: async frase => { gravacoes.push(frase); return true; },
     sugerirHabilidade: () => habilidade.id,
     sugerirResumo: () => 'Confira a data e o que foi combinado.',
     recomendar(base, cenas) { recomendacoes.push(base); return { cena: cenas[0] }; }
@@ -388,6 +391,219 @@ test('guardar tema trata falha local e confirma no próprio formulário', async 
   await ok.clicar('Guardar tema na conta');
   assert.equal(ok.status(), 'Tema guardado na sua conta.');
   assert.deepEqual(avisos, []);
+});
+
+const cadernoLotado = () => Array.from({ length: 128 }, (_, i) => ({ en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.' }));
+const recadoDaFrase = 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Por isso esta frase não foi guardada.';
+const recadoDoLimite = 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.';
+const audioMudo = 'O áudio não tocou. Você pode ouvir de novo ou ler a fala.';
+const recadoDoTema = 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Mude esse trecho para guardar.';
+const botaoDe = (f, rotulo) => f.buscar(no => no.tag === 'button' && no.textContent === rotulo);
+// O recado da tela é o único status sem a classe de erro.
+const recadoDaTela = f => f.buscar(no => no.role === 'status' && no.className !== 'erro').textContent;
+// A recusa sai logo depois do botão ou do grupo de ações dele. Sem recusa, fica oculta e não ocupa lugar.
+function recusaDepoisDe(no) {
+  const { filhos } = no.pai, recado = filhos[filhos.indexOf(no) + 1];
+  assert.equal(recado.tag, 'p');
+  assert.equal(recado.role, 'status');
+  assert.equal(recado.className, 'erro');
+  if (recado.hidden) return '';
+  // O botão pode estar no pé da janela: o recado escrito é trazido à vista.
+  assert.deepEqual(recado.rolagem, { block: 'nearest', texto: recado.textContent });
+  // Em tela larga o recado empurra o botão para cima, e ele também volta à vista.
+  const botao = no.tag === 'button' ? no : no.lastChild;
+  assert.deepEqual(botao.rolagem, { block: 'nearest', texto: botao.textContent });
+  return recado.textContent;
+}
+const recusaDoBalao = f => recusaDepoisDe(botaoDe(f, 'Guardar frase').pai);
+const recusaDoTema = f => recusaDepoisDe(botaoDe(f, 'Guardar tema na conta'));
+async function conversar(f) {
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Começar a conversa');
+}
+async function responderAteOResumo(f) {
+  for (let i = 0; i < 6; i++) {
+    f.editar('Friday works ' + i + '.');
+    f.clicar('Conferir antes de enviar');
+    await f.clicar('Enviar resposta');
+  }
+  assert.ok(f.buscar(no => no.tag === 'h2' && no.textContent === 'Conferir e continuar'));
+}
+const telasDaConversa = { 'Sua vez': async () => {}, 'Conferir e continuar': responderAteOResumo };
+// O recado do exemplo vem logo depois do botão, dentro de “Ver exemplo”.
+function recadoDoExemplo(f) {
+  const caixa = f.buscar(no => no.tag === 'details' && no.filhos[0].textContent === 'Ver exemplo');
+  const [botao, recado] = caixa.filhos.slice(-2);
+  assert.equal(botao.textContent, 'Guardar exemplo');
+  assert.equal(recado.role, 'status');
+  assert.equal(recado.className, 'erro');
+  // O botão pode estar no pé da janela: o recado escrito é trazido à vista.
+  if (recado.textContent) assert.deepEqual(recado.rolagem, { block: 'nearest', texto: recado.textContent });
+  return recado.textContent;
+}
+
+test('com 128 frases, Guardar frase e Guardar exemplo explicam o limite sem enviar nem perder a conversa', async t => {
+  const avisos = [];
+  // A conta só confirmou o tema; as frases ainda estão na fila de gravação.
+  const f = fixture(t, { ativo: true, confirmados: { tema: pedido }, dados: { tema: pedido, frases: cadernoLotado() },
+    avisar: texto => avisos.push(texto) });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Começar a conversa');
+  for (const [rotulo, recado] of [['Guardar frase', () => recusaDoBalao(f)], ['Guardar exemplo', () => recadoDoExemplo(f)]]) {
+    await f.clicar(rotulo);
+    assert.equal(recado(), recadoDoLimite, rotulo);
+    assert.ok(f.buscar(no => no.textContent === resposta.ingles));
+    assert.equal(f.buscar(no => no.tag === 'button' && no.textContent === rotulo).disabled ?? false, false);
+  }
+  assert.deepEqual(f.gravacoes, []);
+  assert.deepEqual(avisos, []);
+});
+
+test('com 128 frases, Guardar exemplo põe o recado ao lado do botão e deixa o recado da tela como estava', async t => {
+  const f = fixture(t, { ativo: true, dados: { tema: pedido, frases: cadernoLotado() }, falar: async () => false });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Começar a conversa');
+  await f.clicar('Ouvir');
+  await f.clicar('Guardar exemplo');
+  assert.equal(recadoDoExemplo(f), recadoDoLimite);
+  assert.equal(f.status(), audioMudo);
+  assert.deepEqual(f.chamadas.filter(({ url }) => url === '/api/conta'), []);
+  assert.deepEqual(f.gravacoes, []);
+});
+
+for (const [tela, chegar] of Object.entries(telasDaConversa)) {
+  for (const [motivo, recado, frases, ingles] of [['128 frases', recadoDoLimite, cadernoLotado(), resposta.ingles],
+    ['trecho recusado', recadoDaFrase, [], 'Open blob:x now.']]) {
+    test(`em “${tela}”, com ${motivo}, a recusa de Guardar frase sai depois das ações do balão`, async t => {
+      const avisos = [];
+      const f = fixture(t, { ativo: true, dados: { tema: pedido, frases }, falar: async () => false,
+        avisar: texto => avisos.push(texto), post: () => Response.json({ ...resposta, ingles }) });
+      await conversar(f);
+      await chegar(f);
+      await f.clicar('Ouvir');
+      assert.equal(recusaDoBalao(f), '');
+      await f.clicar('Guardar frase');
+      assert.equal(recusaDoBalao(f), recado);
+      assert.equal(recadoDaTela(f), audioMudo);
+      assert.ok(f.buscar(no => no.textContent === ingles));
+      assert.deepEqual(f.gravacoes, []);
+      assert.deepEqual(f.chamadas.filter(({ url }) => url === '/api/conta'), []);
+      assert.deepEqual(avisos, []);
+    });
+  }
+
+  test(`em “${tela}”, com vaga no caderno, o novo toque limpa a recusa do balão e guarda a frase`, async t => {
+    const dados = { tema: pedido, frases: cadernoLotado() };
+    const f = fixture(t, { ativo: true, dados });
+    await conversar(f);
+    await chegar(f);
+    await f.clicar('Guardar frase');
+    assert.equal(recusaDoBalao(f), recadoDoLimite);
+    dados.frases.pop();
+    await f.clicar('Guardar frase');
+    assert.equal(recusaDoBalao(f), '');
+    assert.equal(recadoDaTela(f), 'Frase guardada.');
+    assert.deepEqual(f.gravacoes, [{ en: resposta.ingles, pt: resposta.traducao, origem: 'livre' }]);
+  });
+
+  test(`em “${tela}”, a recusa do tema já em conversa sai depois do botão e não confere o campo`, async t => {
+    const avisos = [];
+    const f = fixture(t, { ativo: true, dados: { tema: 'data:sexta,10h.' }, avisar: texto => avisos.push(texto) });
+    await conversar(f);
+    await chegar(f);
+    // Em “Sua vez”, a resposta fica no campo enquanto a pessoa volta à conversa.
+    if (tela === 'Sua vez') {
+      f.editar('Confirmo sexta.');
+      f.clicar('Voltar');
+    }
+    f.clicar('Bloquear novos envios');
+    const antes = recadoDaTela(f);
+    assert.equal(recusaDoTema(f), '');
+    await f.clicar('Guardar tema na conta');
+    assert.equal(recusaDoTema(f), recadoDoTema);
+    assert.equal(recadoDaTela(f), antes);
+    assert.deepEqual(f.gravacoes, []);
+    assert.deepEqual(f.chamadas.filter(({ url }) => url === '/api/conta'), []);
+    assert.deepEqual(avisos, []);
+    if (tela === 'Sua vez') f.clicar('Retomar minha resposta');
+    if (tela === 'Sua vez') assert.equal(f.texto(), 'Confirmo sexta.');
+    else assert.equal(f.campo().value, 'Confira a data e o que foi combinado.');
+  });
+}
+
+test('depois da recusa, com vaga no caderno, o novo toque limpa o recado ao lado e guarda o exemplo', async t => {
+  const dados = { tema: pedido, frases: cadernoLotado() };
+  const f = fixture(t, { ativo: true, dados });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  await f.clicar('Começar a conversa');
+  await f.clicar('Guardar exemplo');
+  assert.equal(recadoDoExemplo(f), recadoDoLimite);
+  assert.equal(f.status(), '');
+  dados.frases.pop();
+  await f.clicar('Guardar exemplo');
+  assert.equal(recadoDoExemplo(f), '');
+  assert.equal(f.status(), 'Frase guardada.');
+  assert.deepEqual(f.gravacoes, [{ en: resposta.exemplo, pt: resposta.sentido, origem: 'livre' }]);
+});
+
+for (const [rotulo, campo] of [['Guardar frase', 'ingles'], ['Guardar frase', 'traducao'],
+  ['Guardar exemplo', 'exemplo'], ['Guardar exemplo', 'sentido']]) {
+  test(`${rotulo} não envia trecho que a conta recusa em ${campo}`, async t => {
+    const avisos = [];
+    const f = fixture(t, { ativo: true, dados: { tema: pedido }, avisar: texto => avisos.push(texto),
+      falar: async () => false, post: () => Response.json({ ...resposta, [campo]: 'Open blob:x now.' }) });
+    await setImmediate();
+    f.clicar('Retomar meu tema');
+    await f.clicar('Começar a conversa');
+    await f.clicar('Ouvir');
+    await f.clicar(rotulo);
+    assert.equal(rotulo === 'Guardar exemplo' ? recadoDoExemplo(f) : recusaDoBalao(f), recadoDaFrase);
+    assert.equal(recadoDaTela(f), audioMudo);
+    assert.deepEqual(f.gravacoes, []);
+    assert.deepEqual(avisos, []);
+  });
+}
+
+test('tema com trecho que a conta recusa não é enviado e continua no campo', async t => {
+  const tema = 'Quero remarcar para data:sexta,10h.';
+  const avisos = [];
+  const f = fixture(t, { dados: { tema }, avisar: texto => avisos.push(texto) });
+  await setImmediate();
+  f.clicar('Retomar meu tema');
+  const antes = recadoDaTela(f);
+  await f.clicar('Guardar tema na conta');
+  assert.equal(recusaDoTema(f), recadoDoTema);
+  assert.equal(recadoDaTela(f), antes);
+  assert.equal(f.texto(), tema);
+  assert.deepEqual(f.gravacoes, []);
+  assert.deepEqual(avisos, []);
+  f.clicar('Editar texto');
+  assert.equal(f.campo().value, tema);
+  f.editar('Quero remarcar para sexta.');
+  f.clicar('Conferir antes de enviar');
+  await f.clicar('Guardar tema na conta');
+  assert.equal(f.status(), 'Tema guardado na sua conta.');
+  assert.equal(f.gravacoes.length, 1);
+});
+
+test('depois da recusa, com o tema trocado, o novo toque limpa o recado ao lado e guarda o tema', async t => {
+  const f = fixture(t, { dados: { tema: 'data:sexta,10h.' } });
+  await setImmediate();
+  f.clicar('Escrever');
+  const campo = f.campo();
+  f.clicar('Conferir antes de enviar');
+  await f.clicar('Guardar tema na conta');
+  assert.equal(recusaDoTema(f), recadoDoTema);
+  // A tela continua a mesma: quem tira o recado é o toque.
+  campo.value = 'Quero remarcar para sexta.';
+  await f.clicar('Guardar tema na conta');
+  assert.equal(recusaDoTema(f), '');
+  assert.equal(recadoDaTela(f), 'Tema guardado na sua conta.');
+  assert.deepEqual(f.gravacoes, [{ tema: 'Quero remarcar para sexta.' }]);
 });
 
 test('guardar tema após o começo da conversa conserva o tema e a resposta em edição', async t => {

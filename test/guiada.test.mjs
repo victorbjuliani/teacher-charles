@@ -1378,6 +1378,137 @@ test('guardar falha sem confirmar uma frase; mensagem atrasada não aparece apó
   assert.equal(controle.getAttribute('aria-disabled'), 'false');
 });
 
+const cadernoLotado = () => Array.from({ length: 128 }, (_, i) =>
+  ({ id: 'f' + i, en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.', origem: cena.titulo }));
+const guardaDaFrase = tela => [...tela.raiz.nos()].find(no => no.className === 'guiada-frase' && no.visivel);
+
+test('com 128 frases, Guardar frase explica o limite junto ao controle e não envia nada', async () => {
+  const guardados = [];
+  // A conta só confirmou uma parte; o resto ainda está na fila de gravação.
+  const tela = fixture({ dados: { frases: cadernoLotado() }, persistidos: {}, salvar: () => new Promise(() => {}),
+    guardar: async fala => { guardados.push(fala); return true; } });
+  await abrir(tela);
+  tela.clique('Escrever');
+  tela.no('textarea').value = 'Uma resposta ainda não enviada';
+  const escritas = tela.escritas.length;
+  await tela.clique('Guardar frase');
+  const recado = guardaDaFrase(tela);
+  assert.equal(recado.textContent, 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.');
+  assert.deepEqual(recado.rolagem, { block: 'nearest' });
+  assert.equal(recado.getAttribute('role'), 'status');
+  assert.deepEqual(guardados, []);
+  assert.equal(tela.escritas.length, escritas);
+  assert.deepEqual(tela.avisos, []);
+  assert.equal(tela.no('textarea').value, 'Uma resposta ainda não enviada');
+  assert.equal(tela.no('button', 'Guardar frase').getAttribute('aria-disabled') ?? 'false', 'false');
+  tela.ctx.dados.frases.pop();
+  await tela.clique('Guardar frase');
+  assert.equal(guardados.length, 1);
+  assert.equal(guardaDaFrase(tela).textContent, 'Frase guardada.');
+});
+
+const continuaOculto = (tela, fala) => {
+  assert.deepEqual(tela.escritas, []);
+  assert.equal(tela.no('p', fala), undefined);
+  assert.equal(tela.no('button', 'Ver texto').getAttribute('aria-expanded'), 'false');
+};
+
+test('com 128 frases e o texto oculto, o toque não mostra o texto nem grava nada', async () => {
+  const guardados = [];
+  // A conta ainda não confirmou as frases, que estão na fila de gravação.
+  const tela = fixture({ dados: { frases: cadernoLotado() }, persistidos: {},
+    guardar: async fala => { guardados.push(fala); return true; } });
+  await tela.clique('Guardar frase');
+  continuaOculto(tela, cena.abertura.en);
+  assert.deepEqual(guardados, []);
+  assert.equal(guardaDaFrase(tela).textContent,
+    'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.');
+});
+
+test('com vaga no caderno e o texto oculto, o toque mostra o texto, grava o apoio e guarda a frase', async () => {
+  const guardados = [];
+  const tela = fixture({ dados: { frases: cadernoLotado().slice(1) },
+    guardar: async fala => { guardados.push(fala); return true; } });
+  await tela.clique('Guardar frase');
+  assert.equal(tela.no('p', cena.abertura.en).lang, 'en');
+  assert.equal(tela.escritas.length, 1);
+  assert.equal(tela.escritas[0].pendentes[cena.id].texto, true);
+  assert.deepEqual(guardados, [{ ...cena.abertura, origem: cena.titulo }]);
+  await tela.clique('Guardar frase');
+  assert.equal(tela.no('button', 'Ver texto').getAttribute('aria-expanded'), 'true', 'O segundo toque não oculta o texto');
+});
+
+// O último “Guardar frase” da tela é o do exemplo. O recado dele vem logo depois das ações.
+function guardarDoExemplo(tela) {
+  const controle = [...tela.raiz.nos()].findLast(no => no.textContent === 'Guardar frase' && no.tagName === 'button' && no.visivel);
+  const { children } = controle.parent.parent, recado = children[children.indexOf(controle.parent) + 1];
+  assert.equal(controle.parent.parent.children[0].textContent, 'Ver exemplo de resposta');
+  assert.equal(recado.getAttribute('role'), 'status');
+  assert.equal(recado.className, 'erro');
+  return { controle, recado };
+}
+const recadoDoLimite = 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.';
+const telasDoExemplo = {
+  'durante a conversa': async () => {},
+  'no cartão final': async tela => { tela.clique('Encerrar conversa'); await setImmediate(); }
+};
+
+for (const [onde, chegar] of Object.entries(telasDoExemplo)) {
+  for (const [motivo, recusa, frases, en] of [['128 frases', recadoDoLimite, cadernoLotado(), cena.exemplo.en],
+    ['trecho recusado', 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Por isso esta frase não foi guardada.',
+      [], 'Open blob:x now.']]) {
+    test(`com ${motivo}, a recusa do exemplo ${onde} sai depois das ações dele, sem envio`, async () => {
+      const guardados = [];
+      const tela = fixture({ dados: { frases }, cenaAtual: { ...cena, exemplo: { ...cena.exemplo, en } },
+        guardar: async fala => { guardados.push(fala); return true; } });
+      await abrir(tela);
+      await chegar(tela);
+      tela.alternar('Ver exemplo de resposta');
+      guardaDaFrase(tela).textContent = 'Recado anterior.';
+      const escritas = tela.escritas.length;
+      const { controle, recado } = guardarDoExemplo(tela);
+      assert.equal(recado.textContent, '');
+      await controle.click();
+      assert.equal(recado.textContent, recusa);
+      assert.deepEqual(recado.rolagem, { block: 'nearest' });
+      assert.equal(guardaDaFrase(tela).textContent, 'Recado anterior.');
+      assert.deepEqual(guardados, []);
+      assert.equal(tela.escritas.length, escritas);
+      assert.deepEqual(tela.avisos, []);
+      assert.equal(controle.getAttribute('aria-disabled') ?? 'false', 'false');
+    });
+  }
+}
+
+test('com vaga no caderno, o novo toque limpa a recusa do exemplo e guarda a frase', async () => {
+  const guardados = [];
+  const tela = fixture({ dados: { frases: cadernoLotado() },
+    guardar: async fala => { guardados.push(fala); return true; } });
+  await abrir(tela);
+  tela.alternar('Ver exemplo de resposta');
+  const { controle, recado } = guardarDoExemplo(tela);
+  await controle.click();
+  assert.equal(recado.textContent, recadoDoLimite);
+  tela.ctx.dados.frases.pop();
+  await controle.click();
+  assert.equal(recado.textContent, '');
+  assert.equal(guardaDaFrase(tela).textContent, 'Frase guardada.');
+  assert.deepEqual(guardados, [{ ...cena.exemplo, origem: cena.titulo }]);
+});
+
+for (const idioma of ['en', 'pt']) {
+  test(`fala com trecho que a conta recusa em ${idioma} não é enviada e o texto continua oculto`, async () => {
+    const guardados = [];
+    const abertura = { ...cena.abertura, [idioma]: 'Open blob:x now.' };
+    const tela = fixture({ cenaAtual: { ...cena, abertura }, guardar: async fala => { guardados.push(fala); return true; } });
+    await tela.clique('Guardar frase');
+    continuaOculto(tela, abertura.en);
+    assert.equal(guardaDaFrase(tela).textContent, 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Por isso esta frase não foi guardada.');
+    assert.deepEqual(guardados, []);
+    assert.deepEqual(tela.avisos, []);
+  });
+}
+
 test('a chave de resultado não colide com outra tentativa na mesma data', async t => {
   const quando = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => quando);

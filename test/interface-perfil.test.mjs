@@ -64,6 +64,8 @@ class No extends EventTarget {
   setAttribute(nome, valor) { this.atributos.set(nome, valor); }
   getAttribute(nome) { return this.atributos.get(nome); }
   focus() { this.ownerDocument.activeElement = this; }
+  // Anota o que o elemento mostrava quando foi trazido à janela.
+  scrollIntoView(opcoes) { this.rolagem = { ...opcoes, texto: this.textContent }; }
   click() { this.dispatchEvent(new Event('click')); }
 }
 
@@ -422,6 +424,98 @@ test('desfazer suporta a lista opcional e evita duplicar frase que já está na 
     await setImmediate();
     assert.deepEqual(pagina.chamadas.writes.at(-1), { frases: [primeira] });
   }
+});
+
+const outrasFrases = total => Array.from({ length: total }, (_, i) =>
+  ({ id: 'f' + i, origem: 'legado', en: 'Phrase ' + i + '.', pt: 'Frase ' + i + '.' }));
+
+test('com 128 frases, Desfazer explica o limite na linha e não envia', async () => {
+  const pagina = ambiente({ frases: [primeira] });
+  pagina.montar(frases);
+  pagina.encontrar('button', 'Retirar das frases').click();
+  await setImmediate();
+  pagina.atualizarFila({ frases: outrasFrases(128) });
+  const desfazer = pagina.encontrar('button', 'Desfazer');
+  desfazer.focus();
+  desfazer.click();
+  await setImmediate();
+  const recado = pagina.encontrar('p',
+    'Você já guardou 128 frases, o limite da conta. Retire outra frase para restaurar esta.');
+  assert.equal(recado.pai, desfazer.pai);
+  assert.equal(recado.className, 'erro perfil-estado');
+  // O recado cresce acima do botão e o empurra: a linha inteira é trazida à vista.
+  const linha = desfazer.pai;
+  assert.deepEqual(linha.rolagem, { block: 'nearest', texto: linha.textContent });
+  assert.ok(linha.rolagem.texto.includes(recado.textContent));
+  assert.equal(recado.getAttribute('role'), 'status');
+  assert.equal(visivel(desfazer), true);
+  assert.equal(pagina.doc.activeElement, desfazer);
+  assert.equal(desfazer.getAttribute('aria-disabled'), 'false');
+  assert.equal(pagina.chamadas.writes.length, 1);
+  pagina.atualizarFila({ frases: outrasFrases(127) });
+  desfazer.click();
+  await setImmediate();
+  assert.equal(pagina.chamadas.writes.length, 2);
+  assert.equal(pagina.chamadas.writes[1].frases.length, 128);
+  assert.match(pagina.texto, /Frase restaurada/);
+});
+
+test('retirar outra frase tira o recado do limite, e Desfazer restaura', async () => {
+  const limite = 'Você já guardou 128 frases, o limite da conta. Retire outra frase para restaurar esta.';
+  const [falha, espera] = [Promise.withResolvers(), Promise.withResolvers()];
+  const respostas = [true, falha.promise, espera.promise, true, true];
+  const pagina = ambiente({ frases: [primeira, segunda] }, { async salvar(atual) {
+    const salvo = await respostas.shift();
+    if (salvo) pagina.confirmar(atual);
+    return salvo;
+  } });
+  pagina.montar(frases);
+  const linhaDe = ({ en }) => pagina.encontrar('h2', en).pai.pai;
+  const tocar = async (linha, rotulo) => {
+    pagina.encontrar('button', rotulo, linha).click();
+    await setImmediate();
+  };
+  const [linha, vizinha] = [linhaDe(primeira), linhaDe(segunda)];
+  const estado = pagina.encontrar('button', 'Desfazer', linha).pai.children.find(no => no.className === 'perfil-estado');
+  await tocar(linha, 'Retirar das frases');
+  await tocar(vizinha, 'Retirar das frases');
+  falha.resolve(false);
+  await setImmediate();
+  const cheia = [segunda, ...outrasFrases(127)];
+  pagina.atualizarFila({ frases: cheia });
+  await tocar(linha, 'Desfazer');
+  assert.equal(estado.textContent, limite);
+  // Uma confirmação com a conta ainda cheia não muda nada.
+  pagina.confirmar({ frases: cheia });
+  assert.equal(estado.textContent, limite);
+  // Enquanto a retirada não é confirmada, o limite continua valendo.
+  const outra = linhaDe(outrasFrases(1)[0]);
+  await tocar(outra, 'Retirar das frases');
+  pagina.confirmar({ frases: cheia });
+  assert.equal(estado.textContent, limite);
+  espera.resolve(true);
+  await setImmediate();
+  assert.equal(estado.textContent, 'Frase retirada.');
+  assert.equal(estado.className, 'perfil-estado');
+  assert.ok(pagina.encontrar('p', 'Ainda não foi salvo.', vizinha), 'O recado das outras linhas não muda');
+  const desfazer = pagina.encontrar('button', 'Desfazer', linha);
+  assert.equal(visivel(desfazer), true);
+  await tocar(linha, 'Desfazer');
+  assert.equal(pagina.chamadas.writes.at(-1).frases.length, 128);
+  assert.equal(estado.textContent, 'Frase restaurada.');
+});
+
+test('com 128 frases, Desfazer segue para a frase que já está na fila', async () => {
+  const pagina = ambiente({ frases: [primeira] });
+  pagina.montar(frases);
+  pagina.encontrar('button', 'Retirar das frases').click();
+  await setImmediate();
+  const fila = [primeira, ...outrasFrases(127)];
+  pagina.atualizarFila({ frases: fila });
+  pagina.encontrar('button', 'Desfazer').click();
+  await setImmediate();
+  assert.deepEqual(pagina.chamadas.writes[1], { frases: fila });
+  assert.doesNotMatch(pagina.texto, /limite da conta/);
 });
 
 test('um retorno tardio sem ACK próprio não desfaz a confirmação recebida por callback', async () => {

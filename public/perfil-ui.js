@@ -1,6 +1,9 @@
 import { avisoClareza, reservarRotuloDaEscuta } from './retorno-oral.js';
 import { exemploDaEtapa } from './exemplos.js';
 import { ilustrar } from './mesa-ui.js';
+import { cadernoCheio } from './regras-conta.js';
+
+const limiteAoDesfazer = 'Você já guardou 128 frases, o limite da conta. Retire outra frase para restaurar esta.';
 
 function elemento(pai, tipo, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tipo);
@@ -166,6 +169,9 @@ export function frases(ctx) {
         if (linha.item.contains(doc.activeElement)) titulo.focus();
         linha.item.remove();
         linhas.delete(chave);
+      } else if (linha.estado.textContent === limiteAoDesfazer && !cadernoCheio(ctx.confirmados)) {
+        linha.estado.className = 'perfil-estado';
+        linha.estado.textContent = 'Frase retirada.';
       }
     }
     if (salvas.length && vazio.contains(doc.activeElement)) titulo.focus();
@@ -186,6 +192,12 @@ export function frases(ctx) {
     if (!restaurar) {
       novas = salvas.filter(salva => !mesmaFrase(salva));
     } else if (!salvas.some(mesmaFrase)) {
+      if (cadernoCheio(dados)) {
+        estado.className = 'erro perfil-estado';
+        estado.textContent = limiteAoDesfazer;
+        linha.item.scrollIntoView({ block: 'nearest' });
+        return;
+      }
       novas = salvas.slice();
       const ordem = [...linhas.keys()];
       const anteriores = new Set(ordem.slice(0, ordem.indexOf(chave)));
