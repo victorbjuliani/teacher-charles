@@ -579,15 +579,15 @@ test('na vez de responder, a gravação pronta dá nome ao caminho até o Charle
   });
 });
 
-test('a página desce até “Ver como transcrever” em toda chegada à gravação pronta', async t => {
+test('a página se move até “Sua vez” e “Ver como transcrever” caberem em toda chegada à gravação pronta', async t => {
   let falha = false, oferecido = aviso;
   const tela = navegador(t, { fetch({ method }) {
     if (falha) throw new TypeError('Falha sintética de rede');
     return resposta(method ? {} : oferecido, method ? 503 : 200);
   } });
   const { janela, rolagens, focos } = comResposta(t, tela);
-  const chegou = caso => {
-    assert.deepEqual(rolagens.splice(0), [192], caso);
+  const chegou = (caso, alvo = 192) => {
+    assert.deepEqual(rolagens.splice(0), [alvo], caso);
     assert.deepEqual(focos.at(-1), ['Ouvir minha gravação', { preventScroll: true }], caso);
     janela.scrollY = 0;
   };
@@ -602,6 +602,9 @@ test('a página desce até “Ver como transcrever” em toda chegada à gravaç
   await tela.clicar('Ver como transcrever');
   assert.match(tela.status(), /Não consegui consultar o aviso/);
   chegou('depois de uma falha na consulta');
+  janela.scrollY = 600;
+  await tela.clicar('Ver como transcrever');
+  chegou('depois de uma falha na consulta, com “Sua vez” acima da janela', 492);
   falha = false;
   await tela.clicar('Ver como transcrever');
   await tela.clicar('Enviar áudio para transcrever');
@@ -610,13 +613,20 @@ test('a página desce até “Ver como transcrever” em toda chegada à gravaç
   janela.scrollY = 400;
   await tela.clicar('Gravar de novo');
   await tela.clicar('Parar gravação');
-  assert.deepEqual(rolagens, [], 'a página não sobe');
-  janela.scrollY = 0;
+  assert.deepEqual(rolagens, [], 'com o trecho à vista a página não se move');
+  await tela.clicar('Ver como transcrever');
+  janela.scrollY = 600;
+  await tela.clicar('Voltar à gravação');
+  chegou('ao voltar do aviso com “Sua vez” acima da janela', 492);
   oferecido = avisosComAnalise;
   await tela.clicar('Ver como transcrever');
   tela.botao(enviarAnalise);
   await tela.clicar('Voltar à gravação');
   chegou('ao voltar do aviso com análise de clareza');
+  await tela.clicar('Ver como transcrever');
+  janela.scrollY = 600;
+  await tela.clicar('Voltar à gravação');
+  chegou('ao voltar do aviso com análise de clareza e “Sua vez” acima da janela', 492);
 });
 
 test('o tema, o ensaio da dica e a tela sem transcrição ficam sem o bloco e sem a rolagem', async t => {
