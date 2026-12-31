@@ -48,6 +48,8 @@ class Elemento extends EventTarget {
     if (['button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex !== undefined) this.ownerDocument.activeElement = this;
   }
   setAttribute(chave, valor) { this[chave] = valor; }
+  // Anota o que o elemento mostrava quando foi trazido à janela.
+  scrollIntoView(opcoes) { this.rolagem = { ...opcoes, texto: this.textContent }; }
 }
 
 const aviso = { ativo: true, processador: 'Processador sintético', finalidade: 'Teste local', retencao: 'Nenhuma',
@@ -402,6 +404,8 @@ function recadoDoExemplo(f) {
   assert.equal(botao.textContent, 'Guardar exemplo');
   assert.equal(recado.role, 'status');
   assert.equal(recado.className, 'erro');
+  // O botão pode estar no pé da janela: o recado escrito é trazido à vista.
+  if (recado.textContent) assert.deepEqual(recado.rolagem, { block: 'nearest', texto: recado.textContent });
   return recado.textContent;
 }
 

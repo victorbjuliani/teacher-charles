@@ -385,7 +385,10 @@ export function livre(ctx, temaInicial = '') {
     recado.setAttribute('role', 'status');
     const guardarExemplo = botao('Guardar exemplo', no => {
       recado.textContent = '';
-      return guardarFrase(no, exemplo, texto => { recado.textContent = texto; });
+      return guardarFrase(no, exemplo, texto => {
+        recado.textContent = texto;
+        recado.scrollIntoView({ block: 'nearest' });
+      });
     });
     return detalhes('Ver exemplo', ingles(exemplo.en), criar('p', exemplo.pt), guardarExemplo, recado);
   }
