@@ -235,6 +235,60 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('a resposta da prática livre que chega com a página oculta aparece na volta, com uma reserva só', async t => {
+    const base = pacote.abrir(t, comServicos());
+    const chegou = Promise.withResolvers();
+    let portao = Promise.withResolvers();
+    t.after(() => portao.resolve());
+    const recebidos = [], sinais = [];
+    const navegador = criarNavegador(t, {
+      pacote,
+      async requisitar(caminho, opcoes) {
+        const envio = opcoes?.method === 'POST' && caminho === '/api/pratica';
+        if (envio) sinais.push(opcoes.signal);
+        const resposta = await base.requisitar(caminho, opcoes);
+        if (envio) recebidos.push(resposta.status);
+        return resposta;
+      },
+      async provedor() { chegou.resolve(); await portao.promise; return modeloCharles(); }
+    });
+    const reservas = () => base.sqlite.prepare('SELECT servico FROM charles_reservas_ia').all().map(({ servico }) => servico);
+    const tela = await entrar(navegador);
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    await tela.tocar('Começar a conversa');
+    await chegou.promise;
+    assert.deepEqual(reservas(), ['pratica'], 'A reserva já saiu quando a pessoa troca de aplicativo');
+
+    tela.alternar(true);
+    assert.ok(!tela.texto().includes('Enviando…'), 'A página oculta não mostra a conversa');
+    portao.resolve();
+    await tela.ate(() => tela.titulo === fala.ingles, () => 'A resposta não entrou na conversa');
+    assert.ok(!tela.texto().includes(fala.ingles), 'A resposta chegou antes da volta');
+    tela.alternar(false);
+    await tela.ver(fala.ingles);
+    await tela.ver('Sua vez');
+    assert.equal(tela.foco.tagName, 'H1', 'O botão de envio saiu da tela, e o foco vai para a fala');
+    assert.ok(!tela.texto().includes('interrompida'));
+    assert.deepEqual([recebidos, reservas(), navegador.externos.length], [[200], ['pratica'], 1]);
+    assert.deepEqual([navegador.tocados, navegador.falados, navegador.trilhasVivas], [[], [], 0]);
+
+    portao = Promise.withResolvers();
+    await tela.tocar('Escrever');
+    await tela.escrever('Tomorrow is fine.');
+    await tela.tocar('Conferir antes de enviar');
+    await tela.tocar('Enviar resposta');
+    tela.alternar(true);
+    tela.alternar(false);
+    await tela.ver('Enviando…');
+    assert.equal(sinais.at(-1).aborted, false);
+    await tela.tocar('Meu plano');
+    await tela.ver('Seu plano de conversas');
+    assert.equal(sinais.at(-1).aborted, true, 'Sair da prática cancela o envio');
+    portao.resolve();
+    tela.fechar();
+  });
+
   await t.test('o ensaio local e a escrita levam a conversa ao progresso e ao caderno sem envio de áudio', async t => {
     const { navegador, conta } = preparar(t);
     const tela = await entrar(navegador);

@@ -159,22 +159,177 @@ test('o ACK de um tema anterior não diz que o rascunho editado foi salvo', asyn
   assert.equal(f.gravacoes[0].tema, pedido);
 });
 
-test('ocultar cancela a resposta atrasada e deixa o texto disponível para nova tentativa', async t => {
-  const espera = Promise.withResolvers();
-  const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () => espera.promise });
-  await setImmediate();
-  f.clicar('Retomar meu tema');
-  const envio = f.clicar('Começar a conversa');
-  const rede = f.chamadas.at(-1);
-  assert.equal(rede.method, 'POST');
-  f.doc.hidden = true;
+// Decisão da #96: ocultar a página não cancela um envio confirmado, que já pode ter gasto a reserva.
+const seguinte = { ...resposta, ingles: 'What time works best for you?' };
+const interrompida = 'A solicitação foi interrompida. Você pode tentar de novo.';
+const ocultacoes = {
+  visibilitychange(f) { f.doc.hidden = true; f.doc.dispatchEvent(new Event('visibilitychange')); },
+  pagehide(f) { f.janela.dispatchEvent(new Event('pagehide')); }
+};
+function mostrarPagina(f) {
+  f.doc.hidden = false;
   f.doc.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(rede.signal.aborted, true);
-  assert.match(f.status(), /interrompida/);
-  espera.resolve(Response.json(resposta));
+}
+// O resumo tem dois status, e o do limite do campo costuma estar vazio.
+const recado = f => f.buscar(no => no.role === 'status' && no.textContent)?.textContent ?? '';
+const envios = f => f.chamadas.filter(({ method }) => method === 'POST');
+
+// Leva a prática até um envio que só termina quando `espera` responde.
+async function enviarNaFase(t, fase, espera = Promise.withResolvers()) {
+  const anteriores = { tema: 0, resposta: 1, resumo: 7 }[fase];
+  const falas = [];
+  let feitos = 0;
+  const f = fixture(t, {
+    ativo: true, dados: { tema: pedido }, falar: async frase => { falas.push(frase); return true; },
+    post: () => feitos++ < anteriores ? Response.json(resposta) : espera.promise
+  });
+  await setImmediate();
+  f.editar(pedido);
+  for (let i = 0; i < anteriores; i++) {
+    f.clicar('Conferir antes de enviar');
+    await f.clicar(i ? 'Enviar resposta' : 'Começar a conversa');
+    if (i < 6) f.editar('Yes, Friday works for me.');
+  }
+  const campo = f.campo();
+  if (fase !== 'resumo') f.clicar('Conferir antes de enviar');
+  const rotulo = { tema: 'Começar a conversa', resposta: 'Enviar resposta', resumo: 'Confirmar resumo e continuar' }[fase];
+  const enviar = f.buscar(no => no.tag === 'button' && no.textContent === rotulo);
+  const rascunho = campo.value;
+  const envio = enviar.onclick();
+  assert.equal(envios(f).length, anteriores + 1);
+  return { f, espera, campo, rascunho, enviar, envio, falas, rede: envios(f).at(-1) };
+}
+
+for (const fase of ['tema', 'resposta', 'resumo']) {
+  test(`ocultar a página mantém o envio (${fase}) e a resposta entra na conversa sem outro pedido`, async t => {
+    const { f, espera, campo, rascunho, enviar, envio, falas, rede } = await enviarNaFase(t, fase);
+    const { paradas, montagens } = f, total = envios(f).length;
+    ocultacoes.visibilitychange(f);
+    assert.equal(rede.signal.aborted, false);
+    assert.equal(recado(f), 'Enviando…');
+    assert.equal(campo.readOnly, true);
+    assert.equal(campo.value, rascunho);
+    assert.equal(enviar['aria-disabled'], 'true');
+    assert.equal(f.paradas, paradas + 1, 'O áudio para');
+    assert.equal(f.montagens, montagens, 'O gravador só volta quando o envio termina');
+    enviar.onclick();
+    assert.equal(envios(f).length, total);
+
+    espera.resolve(Response.json(seguinte));
+    await envio;
+    const conferir = () => {
+      assert.equal(f.buscar(no => no.tag === 'h1').textContent, seguinte.ingles);
+      assert.equal(recado(f), '');
+      assert.equal(envios(f).length, total);
+      assert.equal(f.montagens, montagens + 1);
+      assert.deepEqual(falas, []);
+    };
+    conferir();
+    mostrarPagina(f);
+    await setImmediate();
+    conferir();
+  });
+}
+
+test('ocultar durante o envio do resumo para a fala do Charles que estava tocando', async t => {
+  const { f, espera, envio } = await enviarNaFase(t, 'resumo');
+  const ouvir = f.buscar(no => no.tag === 'button' && no.textContent === 'Ouvir');
+  ouvir.onclick();
+  assert.equal(ouvir.textContent, 'Parar');
+  const { paradas } = f;
+  ocultacoes.visibilitychange(f);
+  assert.equal(f.paradas, paradas + 1);
+  assert.equal(ouvir.textContent, 'Ouvir');
+  espera.resolve(Response.json(seguinte));
   await envio;
-  assert.equal(f.texto(), pedido);
-  assert.equal(f.buscar(no => no.textContent === resposta.ingles), undefined);
+});
+
+test('a falha com a página oculta deixa o recado de quando a página está visível', async t => {
+  const semResposta = 'A resposta não chegou. Você pode tentar o mesmo envio de novo.';
+  const erro = status => ({ espera }) => espera.resolve(Response.json({ erro: `Falha sintética ${status}.` }, { status }));
+  const casos = {
+    'erro 429': [erro(429), 'Falha sintética 429.'],
+    'erro 502': [erro(502), 'Falha sintética 502.'],
+    'erro 503': [erro(503), 'Falha sintética 503.'],
+    'erro sem texto': [({ espera }) => espera.resolve(new Response(null, { status: 504 })),
+      'Não consegui responder agora. Você pode tentar de novo.'],
+    'rede caída': [({ espera }) => espera.reject(new TypeError('Rede sintética')), semResposta],
+    'prazo de 25 s': [({ prazo }) => prazo.abort(new DOMException('Prazo sintético', 'TimeoutError')), semResposta]
+  };
+  for (const [nome, [falhar, esperado]] of Object.entries(casos)) {
+    for (const oculta of [false, true]) await t.test(`${nome}, página ${oculta ? 'oculta' : 'visível'}`, async t => {
+      const prazo = new AbortController();
+      const tempos = [];
+      t.mock.method(AbortSignal, 'timeout', tempo => { tempos.push(tempo); return prazo.signal; });
+      const { f, espera, rascunho, envio, rede } = await enviarNaFase(t, 'tema');
+      rede.signal.addEventListener('abort', () => espera.reject(rede.signal.reason));
+      if (oculta) ocultacoes.visibilitychange(f);
+      assert.equal(rede.signal.aborted, false);
+      assert.deepEqual(tempos, [25_000, 25_000], 'Um prazo para o aviso e um para o envio');
+      falhar({ espera, prazo });
+      await envio;
+      assert.equal(recado(f), esperado);
+      mostrarPagina(f);
+      assert.equal(recado(f), esperado);
+      assert.equal(f.texto(), rascunho);
+      assert.equal(envios(f).length, 1);
+    });
+  }
+});
+
+test('ocultar enquanto o corpo de um 503 chega não troca o recado do servidor', async t => {
+  const corpo = Promise.withResolvers();
+  const { f, espera, envio, rede } = await enviarNaFase(t, 'tema');
+  espera.resolve({ ok: false, status: 503, json: () => corpo.promise });
+  await setImmediate();
+  ocultacoes.visibilitychange(f);
+  assert.equal(rede.signal.aborted, false);
+  assert.equal(recado(f), 'Enviando…');
+  corpo.resolve({ erro: 'Falha sintética 503.' });
+  await envio;
+  assert.equal(recado(f), 'Falha sintética 503.');
+});
+
+for (const [evento, ocultar] of Object.entries(ocultacoes)) {
+  test(`${evento} cancela a consulta do aviso, que não gasta envio`, async t => {
+    const primeira = fixture(t, { ativo: true });
+    ocultar(primeira);
+    assert.equal(primeira.chamadas[0].signal.aborted, true);
+    assert.equal(primeira.status(), interrompida);
+
+    const nova = fixture(t);
+    await setImmediate();
+    const consulta = nova.clicar('Ler aviso e tentar reconectar');
+    assert.equal(nova.chamadas.at(-1).signal.aborted, false);
+    ocultar(nova);
+    assert.equal(nova.chamadas.at(-1).signal.aborted, true);
+    await consulta;
+    assert.equal(nova.status(), interrompida);
+    assert.deepEqual([...envios(primeira), ...envios(nova)], []);
+  });
+}
+
+test('um evento de visibilidade com a página visível não cancela a consulta do aviso', async t => {
+  const f = fixture(t, { ativo: true });
+  mostrarPagina(f);
+  assert.equal(f.chamadas[0].signal.aborted, false);
+  assert.equal(f.status(), 'Consultando o aviso…');
+  await setImmediate();
+  assert.equal(f.status(), '');
+});
+
+test('bloquear ou voltar depois de ocultar a página ainda cancela o envio', async t => {
+  for (const acao of ['Bloquear novos envios', 'Voltar']) {
+    const { f, espera, envio, rede } = await enviarNaFase(t, 'tema');
+    ocultacoes.visibilitychange(f);
+    mostrarPagina(f);
+    assert.equal(rede.signal.aborted, false);
+    f.clicar(acao);
+    assert.equal(rede.signal.aborted, true, acao);
+    espera.resolve(Response.json(seguinte));
+    await envio;
+    assert.equal(f.buscar(no => no.textContent === seguinte.ingles), undefined);
+  }
 });
 
 test('a revisão do resumo exibe mais linhas que o campo de resposta', async t => {
@@ -251,19 +406,19 @@ test('guardar tema após o começo da conversa conserva o tema e a resposta em e
   assert.deepEqual(f.gravacoes, [{ tema: pedido }]);
 });
 
-test('pagehide interrompe o envio sem descartar o rascunho da prática livre', async t => {
-  const espera = Promise.withResolvers();
-  const f = fixture(t, { ativo: true, dados: { tema: pedido }, post: () => espera.promise });
-  await setImmediate();
-  f.clicar('Retomar meu tema');
-  const envio = f.clicar('Começar a conversa');
-  const rede = f.chamadas.at(-1);
-  f.janela.dispatchEvent(new Event('pagehide'));
-  assert.equal(rede.signal.aborted, true);
-  espera.resolve(Response.json(resposta));
+test('pagehide mantém o envio e o rascunho da prática livre', async t => {
+  const { f, espera, campo, rascunho, envio, rede } = await enviarNaFase(t, 'tema');
+  const { montagens } = f;
+  ocultacoes.pagehide(f);
+  assert.equal(rede.signal.aborted, false);
+  assert.equal(recado(f), 'Enviando…');
+  assert.equal(f.montagens, montagens);
+  assert.equal(campo.value, rascunho);
+  assert.equal(f.texto(), rascunho);
+  espera.resolve(Response.json(seguinte));
   await envio;
-  assert.equal(f.texto(), pedido);
-  assert.equal(f.buscar(no => no.textContent === resposta.ingles), undefined);
+  assert.ok(f.buscar(no => no.textContent === seguinte.ingles));
+  assert.equal(envios(f).length, 1);
 });
 
 test('ocultar para o áudio sem remontar o gravador ou exibir falha tardia', async t => {

@@ -189,7 +189,8 @@ export function livre(ctx, temaInicial = '') {
   const requisitar = (url, signal, opcoes) =>
     janela.fetch(url, { signal, cache: 'no-store', redirect: 'error', ...opcoes });
   async function executar(acao, emCurso, erroRede) {
-    const controle = new AbortController();
+    // O 503 retira `aviso` antes do fim do envio, então o próprio pedido diz se é um envio.
+    const controle = Object.assign(new AbortController(), { envio: Boolean(aviso) });
     pedido = controle;
     const prazo = AbortSignal.any([controle.signal, AbortSignal.timeout(25_000)]);
     atualizar();
@@ -563,9 +564,11 @@ export function livre(ctx, temaInicial = '') {
     return true;
   });
   function ocultar() {
+    pararEscuta();
+    // Um envio confirmado já pode ter gasto a reserva. Ele segue com a página oculta, e `executar` conclui a tela.
+    if (pedido?.envio) return;
     if (pedido) mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
     cancelarPedido();
-    pararEscuta();
     atualizar();
     if (!gravador) montarVoz();
   }
