@@ -2,7 +2,9 @@ import { orientacoesGuiadas } from './apoio.js';
 import { montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
 import { inserirOnda, montarMesa, rotular } from './mesa-ui.js';
 import { exemploDaEtapa } from './exemplos.js';
-import { iniciarGuiada, transitarGuiada, salvarPendenciaGuiada, registrarGuiada } from './guiada-evidencia.js';
+import {
+  iniciarGuiada, transitarGuiada, pausaDaVersao, salvarPendenciaGuiada, registrarGuiada
+} from './guiada-evidencia.js';
 
 const notasEscuta = {
   primeira: 'Você entendeu na primeira escuta.',
@@ -27,6 +29,8 @@ export function guiada(ctx, cena) {
   const preferencia = dadosConfirmados.preferencias?.ajuda ?? 'normal';
   const orientacoes = orientacoesGuiadas(dadosConfirmados, cena, cenas);
   let estado = iniciarGuiada(dadosConfirmados, cena, { cenas, inedita });
+  // O instante da pausa só cresce, mesmo com o relógio do aparelho atrás. A fila pode ter uma pausa ainda sem ACK.
+  let relogio = pausaDaVersao(ctx.dados, cena)?.quando ?? 0;
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
   let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada;
   let confirmado, salvando, pausando;
@@ -101,8 +105,8 @@ export function guiada(ctx, cena) {
     try {
       const dados = ctx.dados;
       const novos = estado.encerrada
-        ? registrarGuiada(dados, estado, { cenas, registrar })
-        : salvarPendenciaGuiada(dados, estado, Date.now());
+        ? registrarGuiada(dados, estado, { cenas, registrar, relogio })
+        : salvarPendenciaGuiada(dados, estado, relogio = Math.max(Date.now(), relogio + 1));
       const ponto = novoPasso(dados, novos);
       const ok = await ctx.salvar(novos);
       if (vida.signal.aborted || salvando !== escrita) return;

@@ -520,6 +520,53 @@ test('versão nova recomeça e pendência antiga sem versão pertence somente à
   assert.equal(falar(legadaSemModo).resultado.resolveu, false);
 });
 
+function concluidaComRelogioAtras(pausa = {}) {
+  const pendencia = { versao: 1, etapa: 'confirmacao', quando: agora + 120_000, modo: 'fala', inedita: false, ...pausa };
+  const dados = { progresso: [], pendentes: { [cena.id]: pendencia } };
+  return { dados, pendencia, final: finalizar(abrir()) };
+}
+
+test('resultado com o relógio atrás encerra a pausa da própria tentativa e herda a novidade dela', () => {
+  const { dados, pendencia, final } = concluidaComRelogioAtras();
+  assert.equal(final.resultado.inedita, true);
+  const novas = registrarGuiada(dados, final, { cenas: [cena], relogio: pendencia.quando });
+  assert.deepEqual(novas.pendentes, {});
+  assert.equal(novas.progresso.length, 1);
+  assert.equal(novas.progresso[0].quando, agora);
+  assert.equal(novas.progresso[0].inedita, false);
+  assert.equal(dados.pendentes[cena.id], pendencia);
+  assert.equal(pendencia.quando, agora + 120_000);
+});
+
+test('resultado com o relógio atrás mantém a pausa de outra tentativa, de outra versão ou sem o relógio', () => {
+  const { dados, pendencia, final } = concluidaComRelogioAtras();
+  for (const opcoes of [{ relogio: pendencia.quando - 1 }, {}, undefined]) {
+    const novas = registrarGuiada(dados, final, opcoes);
+    assert.equal(novas.pendentes[cena.id], pendencia);
+    assert.equal(novas.progresso.length, 1);
+  }
+  const outra = concluidaComRelogioAtras({ versao: 2 });
+  const novas = registrarGuiada(outra.dados, outra.final, { relogio: outra.pendencia.quando });
+  assert.equal(novas.pendentes[cena.id], outra.pendencia);
+  assert.equal(novas.progresso.length, 1);
+});
+
+test('o relógio da tentativa só muda o que chega ao registro quando a pausa está adiante do resultado', () => {
+  for (const [quando, igual] of [[agora - 1, true], [agora, true], [agora + 1, false]]) {
+    const { dados, pendencia, final } = concluidaComRelogioAtras({ quando });
+    let recebidos;
+    registrarGuiada(dados, final, { relogio: agora + 1, registrar(origem) { recebidos = origem; return origem; } });
+    assert.equal(recebidos === dados, igual);
+    assert.deepEqual(recebidos.pendentes[cena.id], { ...pendencia, quando: Math.min(quando, agora) });
+  }
+});
+
+test('repetir com o relógio atrás um resultado já registrado devolve os mesmos dados', () => {
+  const { dados, pendencia, final } = concluidaComRelogioAtras();
+  const comResultado = { ...dados, progresso: [final.resultado] };
+  assert.equal(registrarGuiada(comResultado, final, { relogio: pendencia.quando }), comResultado);
+});
+
 test('novidade vem do catálogo e uma escuta interrompida continua sem crédito ao retomar', () => {
   const aparentada = { ...cena, id: 'outro-balcao' };
   const vistos = { pendentes: { [aparentada.id]: { versao: 1, etapa: 'abertura', quando: agora } } };

@@ -1405,6 +1405,77 @@ test('Um passo com o mesmo instante de uma pausa já salva não toma o ACK de um
   assert.equal(f.aviso.textContent, avisoDeGravacao);
 });
 
+async function reabrirComRelogioAtras(t, etapa) {
+  const f = await abrirCena(t, etapa);
+  let agora = Date.now();
+  t.mock.method(Date, 'now', () => agora);
+  await f.botao('Pausar').onclick();
+  const anterior = f.atual.ctx.confirmados.pendentes[cena.id];
+  assert.equal(anterior.quando, agora);
+  agora -= 60_000;
+  assert.equal(f.ciclo.ir('cena', cena.id), true);
+  return Object.assign(f, { ctx: f.atual.ctx, anterior, agora });
+}
+
+test('Com o relógio atrás, Pausar envia o passo atual depois do reenvio de outro item', async t => {
+  const f = await reabrirComRelogioAtras(t, 'abertura');
+  const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+  f.respostas.push(semServico);
+  assert.equal(await f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }), false);
+  const chamadas = f.chamadas.length;
+  f.concluir();
+  await setImmediate();
+  assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'cena');
+  assert.equal(f.chamadas.length, chamadas);
+  assert.equal(aviso.textContent, avisoDeGravacao);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], f.anterior);
+  assert.equal(aviso.textContent, avisoDeGravacao);
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'inicio');
+  assert.equal(f.chamadas.length, chamadas + 2);
+  const enviada = JSON.parse(f.chamadas.at(-1).body).dados.pendentes[cena.id];
+  assert.equal(enviada.etapa, 'virada');
+  assert.ok(enviada.quando > f.anterior.quando);
+  assert.deepEqual(f.atual.ctx.confirmados.pendentes[cena.id], enviada);
+});
+
+test('Com o relógio atrás, o segundo Pausar no mesmo passo reenvia a pausa sem confirmação', async t => {
+  const f = await reabrirComRelogioAtras(t);
+  f.respostas.push(semServico);
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'cena');
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], f.anterior);
+  const { body } = f.chamadas.at(-1);
+  const chamadas = f.chamadas.length;
+  await f.botao('Pausar').onclick();
+  assert.equal(f.estado.rota.nome, 'inicio');
+  assert.equal(f.chamadas.length, chamadas + 1);
+  assert.equal(f.chamadas.at(-1).body, body);
+  const { quando, ...passo } = f.anterior;
+  assert.deepEqual(f.atual.ctx.confirmados.pendentes[cena.id], { ...passo, quando: quando + 1 });
+});
+
+test('Com o relógio atrás, reabrir a cena com uma pausa na fila ainda permite encerrar essa pausa', async t => {
+  const f = await reabrirComRelogioAtras(t);
+  f.respostas.push(semServico);
+  await f.botao('Pausar').onclick();
+  assert.equal(f.ciclo.ir('inicio'), true);
+  assert.equal(f.ciclo.ir('cena', cena.id), true);
+  const { ctx } = f.atual;
+  assert.equal(ctx.confirmados.pendentes[cena.id].quando, f.anterior.quando);
+  assert.ok(ctx.dados.pendentes[cena.id].quando > f.anterior.quando);
+  f.concluir();
+  await setImmediate();
+  assert.equal(ctx.confirmados.progresso, undefined);
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.equal(await f.botao('Tentar salvar').onclick(), true);
+  assert.deepEqual(ctx.confirmados.pendentes, { hotel: f.pendentes.hotel });
+  assert.deepEqual(ctx.confirmados.progresso.map(item => item.quando), [f.agora]);
+});
+
 test('A tarefa atual não usa a confirmação de uma pausa de outra versão', async t => {
   const f = await prepararPausa(t);
   const dados = f.ctx.dados;
