@@ -18,7 +18,7 @@ const controles = [...toolbar.querySelectorAll('[data-pagina]')];
 const falasLegadas = [...falas, ...desafios.map(linha => linha.slice(0, 2))];
 const historico = [{ nome: 'inicio' }];
 const marca = crypto.randomUUID();
-let posicao = 0, encerrada = false, devolvendo = false, titulo;
+let posicao = 0, encerrada = false, devolvendo = false, mudouEtapa = false, titulo;
 history.replaceState({ marca, posicao }, '');
 
 function mostrarFoco() {
@@ -63,6 +63,7 @@ const ciclo = criarCiclo({
 });
 
 for (const controle of controles) {
+  // O menu também se fecha quando a tela pergunta antes de sair.
   controle.onclick = () => { if (ciclo.ir(controle.dataset.pagina)) menu.open = false; };
 }
 menu.addEventListener('keydown', evento => {
@@ -76,6 +77,14 @@ function fecharMenuFora(evento) {
 }
 document.addEventListener('focusin', fecharMenuFora);
 document.addEventListener('click', fecharMenuFora);
+// A posição já voltou para a tela que perguntou. Se a pessoa saiu, a página pedida está aberta e falta andar até a entrada dela.
+function acompanhar(saiu, destino) {
+  if (!saiu) return;
+  const passos = destino - posicao;
+  posicao = destino;
+  // Com a volta ainda a caminho, o próprio `popstate` dela segue para o destino.
+  if (!devolvendo) history.go(passos);
+}
 window.addEventListener('popstate', ({ state }) => {
   if (encerrada) return;
   if (state?.marca !== marca) {
@@ -85,18 +94,23 @@ window.addEventListener('popstate', ({ state }) => {
   }
   if (state.posicao === posicao) {
     // O navegador repõe a rolagem antiga depois deste evento. A etapa aberta começa no alto, com o título à vista.
-    if (devolvendo) requestAnimationFrame(mostrarFoco);
+    if (mudouEtapa) requestAnimationFrame(mostrarFoco);
     devolvendo = false;
     return;
   }
   // Enquanto a posição não volta, outro toque não muda de etapa nem de página.
   if (!devolvendo) {
-    devolvendo = state.posicao < posicao && ciclo.voltar();
+    devolvendo = mudouEtapa = state.posicao < posicao && ciclo.voltar();
     const { nome, argumento } = historico[state.posicao];
-    if (!devolvendo && ciclo.ir(nome, argumento, false)) {
+    const saida = !devolvendo && ciclo.ir(nome, argumento, false);
+    if (saida === true) {
       posicao = state.posicao;
       menu.open = false;
       return;
+    }
+    if (saida) {
+      devolvendo = true;
+      void saida.then(saiu => acompanhar(saiu, state.posicao));
     }
   }
   history.go(posicao - state.posicao);

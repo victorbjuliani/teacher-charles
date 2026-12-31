@@ -95,6 +95,7 @@ function fixture(montarCiclo) {
         ir(nome, argumento, gravar = true) {
           registros.ir.push({ nome, argumento, gravar });
           if (!permitir) return false;
+          if (permitir.then) return permitir;
           if (gravar) injecao.aoNavegar({ nome, argumento });
           return true;
         },
@@ -417,6 +418,54 @@ test('a etapa aberta pelo voltar começa no alto e a saída recusada mantém a r
   janela.assentar();
   assert.equal(janela.atual, 2);
   assert.equal(quadros.length, 0);
+});
+
+test('a pergunta aberta pelo voltar devolve a posição na hora, e a resposta acerta o histórico', async () => {
+  for (const [saiu, rapida] of [[false, false], [true, false], [false, true], [true, true]]) {
+    const caso = `saiu: ${saiu}, antes de a posição voltar: ${rapida}`;
+    const { f, janela, abertas } = naPratica(0);
+    const resposta = Promise.withResolvers();
+    f.permitir(resposta.promise);
+    janela.andar(-1);
+    if (!rapida) {
+      janela.assentar();
+      assert.equal(janela.atual, 2, caso);
+    }
+    resposta.resolve(saiu);
+    await resposta.promise;
+    await null;
+    janela.assentar();
+    assert.equal(janela.atual, saiu ? 1 : 2, caso);
+    assert.equal(janela.entradas.length, 3, caso);
+    assert.deepEqual(abertas(), ['frases'], 'Sem pedir a saída outra vez');
+    assert.deepEqual([f.registros.quadros, f.registros.rolagem], [[], []], 'A pergunta não mexe na rolagem');
+
+    // O histórico continua certo no toque seguinte.
+    f.permitir(true);
+    janela.andar(-1);
+    janela.assentar();
+    assert.deepEqual([janela.atual, abertas().at(-1)], saiu ? [0, 'inicio'] : [1, 'frases'], caso);
+  }
+});
+
+test('outro voltar antes de a posição voltar não pede a saída de novo, e avançar também pergunta', async () => {
+  const { f, janela, abertas } = naPratica(0);
+  f.opcoes.aoNavegar({ nome: 'ajuda' });
+  janela.andar(-1);
+  const resposta = Promise.withResolvers();
+  f.permitir(resposta.promise);
+  janela.andar(-1);
+  janela.andar(-1);
+  assert.deepEqual(abertas(), ['livre', 'frases']);
+  janela.assentar();
+  assert.equal(janela.atual, 2);
+  janela.andar(1);
+  janela.assentar();
+  assert.deepEqual([janela.atual, abertas().at(-1)], [2, 'ajuda']);
+  resposta.resolve(false);
+  await resposta.promise;
+  janela.assentar();
+  assert.deepEqual([janela.atual, janela.entradas.length], [2, 4]);
 });
 
 test('depois de recarregar, a entrada antiga vira o início e a prática aberta dali volta por etapas', () => {

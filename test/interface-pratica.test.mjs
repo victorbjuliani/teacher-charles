@@ -70,7 +70,6 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   const vida = new AbortController();
   t.after(() => vida.abort());
   janela.crypto = crypto;
-  janela.confirm = () => true;
   const chamadas = [], gravacoes = [], recomendacoes = [];
   let montagens = 0, paradas = 0;
   janela.fetch = async (url, opcoes) => {
@@ -82,7 +81,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   const ctx = {
     raiz, signal: vida.signal, conta: 'conta-sintetica', dados, confirmados, habilidades: [habilidade],
     cenas: [{ id: 'reserva', habilidade: habilidade.id }],
-    aoSair() {}, aoVoltar() {}, ir() {}, pararAudio() { paradas++; }, avisar, falar,
+    aoSair() {}, aoVoltar() {}, ir() {}, perguntar: async () => true, pararAudio() { paradas++; }, avisar, falar,
     montarVoz(container, opcoes) {
       montagens++;
       const painel = doc.createElement('section');

@@ -8,7 +8,12 @@ const respostasPorRodada = 6;
 const camposAviso = ['processador', 'finalidade', 'retencao', 'versaoAviso'];
 const camposFala = ['ingles', 'traducao', 'dica', 'exemplo', 'sentido'];
 const indisponivel = 'A conversa livre está indisponível. Você pode praticar com os áudios.';
-const descarte = 'O diálogo e os rascunhos desta prática serão descartados. Quer continuar?';
+const descarte = 'O diálogo e os rascunhos desta prática serão descartados.';
+const perguntas = {
+  sair: { titulo: 'Sair da conversa?', frase: descarte, manter: 'Continuar a conversa', descartar: 'Sair e descartar' },
+  mudar: { titulo: 'Mudar de assunto?', frase: descarte, manter: 'Manter este assunto', descartar: 'Mudar e descartar' },
+  pausar: { titulo: 'Pausar agora?', frase: 'A gravação será descartada.', descartar: 'Pausar e descartar' }
+};
 const ideias = [
   { objeto: 1, lugar: 'No café', nome: 'Combinar um horário', id: 'combinar',
     tema: 'Quero combinar um horário para tomar café com uma amiga.' },
@@ -337,8 +342,10 @@ export function livre(ctx, temaInicial = '') {
     }, ...estilo);
     return [controle, recado];
   }
-  function trocarTema() {
-    if (!janela.confirm(descarte)) return;
+  // Depois da resposta, a tela pode ser outra ou já ter saído.
+  const confirmar = async (no, textos) => await ctx.perguntar(textos) && painel.contains(no);
+  async function trocarTema(no) {
+    if (!await confirmar(no, perguntas.mudar)) return;
     limparDialogo();
     versaoLida = null;
     fase = 'tema';
@@ -416,8 +423,9 @@ export function livre(ctx, temaInicial = '') {
     linha.append(voz, botao('Escrever', () => ir('escrever'), 'apoio', 'lapis'));
     return linha;
   }
-  const pausar = () => manterAoGravar(botao('Pausar', () => {
-    if (gravador?.pendente?.() && !janela.confirm('A gravação será descartada. Quer pausar?')) return;
+  const pausar = () => manterAoGravar(botao('Pausar', async no => {
+    const manter = gravador?.gravando?.() ? 'Continuar gravando' : 'Voltar à gravação';
+    if (gravador?.pendente?.() && !await confirmar(no, { ...perguntas.pausar, manter })) return;
     ir('pausa');
   }, 'simples', 'pausa'));
   const voltar = () => botao('Voltar', () => ir('inicio'));
@@ -586,7 +594,7 @@ export function livre(ctx, temaInicial = '') {
   // O tema que já está na conta não se perde ao sair.
   const rascunho = () => campo.value.trim() && campo.value.trim() !== confirmados().tema?.trim();
   ctx.aoSair(() =>
-    vida.signal.aborted || !(fala || rascunho() || gravador?.pendente?.()) || janela.confirm(descarte));
+    vida.signal.aborted || !(fala || rascunho() || gravador?.pendente?.()) || ctx.perguntar(perguntas.sair));
   // O voltar do aparelho segue o botão da tela. Na primeira etapa, quem decide é a navegação.
   ctx.aoVoltar(() => {
     if (etapa === 'inicio') return false;

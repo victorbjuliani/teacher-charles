@@ -40,7 +40,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Convite para falar ou escrever, ideias, conferência e conversa | Telas, Chrome | PASS | Professor simulado |
 | Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica`, Pacote | PASS | Contrato do pedido e resposta simulada |
 | Sexta resposta com resumo editável, e rodada nova só com o resumo | Pacote, Telas, Chrome | PASS | Professor simulado |
-| Mudar de assunto, encerrar e sair com confirmação de descarte | `pratica`, Telas, Chrome | PASS | |
+| Mudar de assunto, pausar gravando, encerrar e sair com a pergunta do app antes de descartar | `pergunta`, `pratica`, `guiada`, `interface-entrada`, Telas, Chrome | PASS | O voltar do navegador. O gesto do Android com a pergunta aberta é NOT_RUN |
 | Sugerir uma revisão do plano sem mudar a autonomia | `pratica`, `tema-livre` | PASS | |
 | Bloquear novos envios em qualquer etapa | `interface-pratica`, `pratica`, Telas, Chrome | PASS | Na dica, o ensaio é descartado e o microfone é desligado |
 | Qualidade da conversa, da transcrição e da análise de clareza | Provedores reais | NOT_RUN | |

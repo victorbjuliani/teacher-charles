@@ -714,6 +714,19 @@ test('a mesa muda de composição pela largura e pela letra, sem reduzir a fonte
   }
 });
 
+test('a pergunta cabe na janela estreita, com os botões empilhados na largura toda', () => {
+  const regra = lerRegras('interface.css');
+  assert.deepEqual(regra('.pergunta'), ['width: min(92vw, 26rem)', 'max-width: none', 'margin: auto',
+    'padding: 1.5rem clamp(1rem, 5vw, 1.5rem) 1.25rem', 'color: var(--ink)', 'text-align: center', 'overscroll-behavior: contain']);
+  assert.deepEqual(regra('.pergunta::backdrop'), ['background: oklch(27% .048 197 / .6)']);
+  assert.deepEqual(regra('.pergunta > p'), ['margin-block: .5rem 1.25rem']);
+  assert.deepEqual(regra('.pergunta > button'), ['display: flex', 'width: 100%']);
+  assert.deepEqual(regra('.pergunta > .simples'), ['margin-block-start: .6rem']);
+  // As duas regras têm o mesmo peso, e a folga da pergunta só vale se vier depois da do papel.
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  assert.ok(css.indexOf('.charles-app .papel {') < css.indexOf('.charles-app .pergunta {'));
+});
+
 function medidasWebp(nome) {
   const bytes = readFileSync(new URL('../public/img/' + nome, import.meta.url));
   assert.equal(bytes.toString('ascii', 12, 16), 'VP8 ', nome);

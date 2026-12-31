@@ -33,7 +33,6 @@ const cena = {
 function documentoGuiada() {
   const doc = new EventTarget();
   doc.defaultView = Object.assign(new EventTarget(), {
-    confirm: () => true,
     MutationObserver: class { observe() {} disconnect() {} }
   });
   class No {
@@ -327,6 +326,37 @@ test('a mesma guarda atende navegação e voltar, com foco e cancelamento por co
   assert.equal(f.estado.expirada, false);
   assert.equal(await ctx.salvar({ tema: 'Ação atrasada' }), false);
   assert.equal(f.chamadas.length, 1);
+});
+
+test('a resposta que a página espera antes de sair só vale se ela continua montada e à vista', async t => {
+  const f = fixture(t);
+  await f.ciclo.iniciar();
+  f.ciclo.ir('livre');
+  const { ctx } = f.atual;
+  const pedir = () => {
+    const resposta = Promise.withResolvers();
+    ctx.aoSair(() => resposta.promise);
+    return { saida: f.ciclo.ir('frases'), responder: resposta.resolve };
+  };
+  const recusada = pedir();
+  recusada.responder(false);
+  assert.equal(await recusada.saida, false);
+  assert.equal(f.atual.nome, 'livre');
+
+  const oculta = pedir();
+  f.ciclo.visibilidade(true);
+  oculta.responder(true);
+  assert.equal(await oculta.saida, false);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(f.atual.nome, 'livre');
+
+  const trocada = pedir();
+  ctx.aoSair(() => true);
+  assert.equal(f.ciclo.ir('ajuda'), true);
+  trocada.responder(true);
+  assert.equal(await trocada.saida, false);
+  assert.equal(f.atual.nome, 'ajuda');
+  assert.equal(f.navegacoes.length, 2);
 });
 
 test('o voltar chega só à página montada e à vista', async t => {

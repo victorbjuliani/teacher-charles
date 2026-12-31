@@ -97,6 +97,10 @@ const frases = {
   virada: 'Near the front works for me.',
   confirmacao: "I'll take the aisle seat near the front."
 };
+const pergunta = {
+  titulo: 'Sair desta resposta?', frase: 'O rascunho e a gravação desta resposta serão descartados.',
+  manter: 'Continuar respondendo', descartar: 'Sair e descartar'
+};
 const catalogoComReserva = [cena, { ...cena, id: 'hotel', tipo: 'reserva' }];
 
 function avaliar(cena, etapa, texto) {
@@ -145,7 +149,16 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     aoSair(fn) { politicaSair = fn; },
     aoVoltar(fn) { voltar = fn; },
     aoConfirmarDados(fn) { quandoConfirmar = fn; },
-    ir(...args) { if (politicaSair()) rotas.push(args); },
+    // Como no ciclo da página: sem nada a perder, sai na hora. Com pergunta, espera a resposta.
+    ir(...args) {
+      const seguir = saiu => { if (saiu === true) rotas.push(args); };
+      const resposta = politicaSair();
+      return resposta?.then ? resposta.then(seguir) : seguir(resposta);
+    },
+    async perguntar(textos) {
+      confirmacoes.push(textos);
+      return await decidir?.() ?? true;
+    },
     avisar(texto) { avisos.push(texto); },
     sessaoExpirada() { expirou++; },
     async salvar(novos) {
@@ -194,10 +207,6 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     confirmados = snapshot;
     quandoConfirmar?.();
   }
-  doc.defaultView.confirm = texto => {
-    confirmacoes.push(texto);
-    return decidir?.() ?? true;
-  };
   const desmontar = guiada(ctx, cenaAtual);
   function no(tag, texto, visivel = true) {
     return [...raiz.nos()].find(item => item.tagName === tag && (!texto || item.textContent === texto) &&
@@ -719,7 +728,7 @@ test('cancelar a pausa preserva a gravação e confirmar encerra antes de salvar
   const gravacao = tela.vozes[0];
   const antes = tela.escritas.length;
   const pausar = tela.no('button', 'Pausar');
-  pausar.click();
+  await pausar.click();
   assert.equal(tela.marcado, pausar);
   assert.equal(gravacao.aberta, true);
   assert.equal(gravacao.desmontada, false);
@@ -730,13 +739,14 @@ test('cancelar a pausa preserva a gravação e confirmar encerra antes de salvar
   aceita = true;
   rede = Promise.withResolvers();
   const pausa = pausar.click();
+  await setImmediate();
   assert.equal(gravacao.aberta, false);
   assert.equal(gravacao.desmontada, true);
   assert.equal(pausar.getAttribute('aria-disabled'), 'true');
   assert.equal(tela.no('button', 'Gravar minha resposta'), undefined);
   pausar.click();
   assert.equal(tela.escritas.length, antes + 1);
-  assert.equal(tela.confirmacoes.length, 2);
+  assert.deepEqual(tela.confirmacoes, [pergunta, pergunta]);
   assert.deepEqual(tela.rotas, []);
   assert.equal(campo.value, '');
   assert.doesNotMatch(JSON.stringify(tela.escritas.at(-1)), /Aisle, please/);
@@ -754,6 +764,21 @@ test('cancelar a pausa preserva a gravação e confirmar encerra antes de salvar
   await novaPausa;
   assert.deepEqual(tela.rotas, [['inicio']]);
   assert.equal(tela.confirmacoes.length, 2);
+});
+
+test('a resposta à pergunta não pausa a conversa que saiu da tela enquanto isso', async () => {
+  const resposta = Promise.withResolvers();
+  const tela = fixture({ decidir: () => resposta.promise });
+  await abrir(tela);
+  tela.clique('Gravar minha resposta');
+  const { length } = tela.escritas;
+  const pausa = tela.clique('Pausar');
+  tela.controle.abort();
+  resposta.resolve(true);
+  await pausa;
+  assert.equal(tela.vozes.length, 1);
+  assert.equal(tela.escritas.length, length);
+  assert.deepEqual(tela.rotas, []);
 });
 
 test('a voz oculta os controles de escrita, preserva seu rascunho e protege a saída', async () => {
@@ -774,7 +799,8 @@ test('a voz oculta os controles de escrita, preserva seu rascunho e protege a sa
   assert.equal([...tela.raiz.nos()].filter(no => no.tagName === 'textarea' && no.visivel).length, 1);
   assert.equal(tela.no('textarea').className, 'transcricao');
   assert.equal(tela.no('textarea').lang, 'en');
-  tela.ctx.ir('inicio');
+  await tela.ctx.ir('inicio');
+  assert.deepEqual(tela.confirmacoes, [pergunta]);
   assert.deepEqual(tela.rotas, []);
   tela.vozes[0].opcoes.aoEscrever();
   assert.equal(tela.no('textarea'), campo);
@@ -854,7 +880,7 @@ test('não toca a fala por cima da gravação nem sai sem consentimento', async 
   await abrir(tela);
   tela.clique('Gravar minha resposta');
   await tela.clique('Pausar');
-  tela.ctx.ir('inicio');
+  await tela.ctx.ir('inicio');
   assert.deepEqual(tela.rotas, []);
   tela.clique('Ouvir novamente');
   assert.equal(tela.audios.length, 1);
@@ -1327,7 +1353,7 @@ test('transcrição reaproveitada é descartada ao pausar ou desmontar', async (
   const campo = tela.no('textarea', undefined, false);
   assert.equal(campo.value, transcricao);
   await tela.clique('Pausar');
-  assert.equal(tela.confirmacoes.length, 1);
+  assert.deepEqual(tela.confirmacoes, [pergunta]);
   assert.equal(campo.value, '');
   assert.deepEqual(tela.rotas, [['inicio']]);
 
