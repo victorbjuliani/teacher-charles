@@ -115,13 +115,14 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
   const statusDaVoz = () => raiz.querySelector('.voz > [role="status"]');
   // Desmontar apaga o lugar guardado. Só a mesma tela, com a conta conferida, volta a ele.
   function reaparecer() {
-    const { foco, topo, texto } = lugar;
+    const { foco, topo, mesa, texto } = lugar;
     lugar = undefined;
     const status = statusDaVoz(), recado = status?.textContent;
     const novo = recado && recado !== texto;
     if (novo) status.textContent = '';
     publicar();
-    documento.defaultView.scrollTo(0, topo);
+    // Cada etapa da conversa nasce numa `.mesa` nova. A que abriu com a página oculta começa no alto.
+    documento.defaultView.scrollTo(0, raiz.querySelector('.mesa') === mesa ? topo : 0);
     foco?.focus({ preventScroll: true });
     if (documento.activeElement !== foco) {
       const titulo = raiz.querySelector('h1');
@@ -238,7 +239,8 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     if (!oculta) return conferir();
     consulta++;
     if (liberada()) lugar = {
-      foco: documento.activeElement, topo: documento.defaultView.scrollY, texto: statusDaVoz()?.textContent
+      foco: documento.activeElement, topo: documento.defaultView.scrollY,
+      mesa: raiz.querySelector('.mesa'), texto: statusDaVoz()?.textContent
     };
     verificada = false;
     audio.pararAudio();
