@@ -406,6 +406,7 @@ test('guardar tema após o começo da conversa conserva o tema e a resposta em e
   assert.deepEqual(f.gravacoes, [{ tema: pedido }]);
 });
 
+// Pela decisão da #96, vale no pagehide a mesma regra: a tela não cancela o envio por conta própria.
 test('pagehide mantém o envio e o rascunho da prática livre', async t => {
   const { f, espera, campo, rascunho, envio, rede } = await enviarNaFase(t, 'tema');
   const { montagens } = f;
