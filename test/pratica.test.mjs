@@ -1269,6 +1269,21 @@ async function responderComAudio(tela, texto, pronuncia, modo = 'fala') {
   return tela.enviarTexto();
 }
 
+test('só a vez de responder entrega ao gravador o título “Sua vez”, que é o da tela', async () => {
+  const tela = await pronta({ inicial: hotel });
+  assert.equal(tela.estados.voz.at(-1).suaVez, undefined, 'a gravação do tema não responde ao Charles');
+  await tela.enviarTexto();
+  const titulo = () => tela.procurar(no => no.tag === 'h2' && no.textContent === 'Sua vez');
+  assert.ok(titulo());
+  assert.equal(tela.estados.voz.at(-1).suaVez, titulo());
+  const montagens = tela.estados.voz.length;
+  tela.clicar('Escrever');
+  assert.equal(titulo(), undefined);
+  tela.clicar('Voltar');
+  assert.equal(tela.estados.voz.length, montagens, 'o gravador é o mesmo depois de voltar');
+  assert.equal(tela.estados.voz.at(-1).suaVez, titulo());
+});
+
 const trechoDevagar = tela => tela.procurar(no => no.tag === 'button' && no.textContent === 'Devagar',
   tela.procurar(no => no.className === 'dica'));
 

@@ -49,3 +49,25 @@ export function montarMesa(pai, arte) {
   pai.append(mesa);
   return balao;
 }
+
+// Posições em px do documento. No mínimo, `fim` fica 12 px acima da borda de baixo. No teto, `inicio` fica 8 px abaixo da faixa de avisos.
+// Entre os dois a página não se move. Se o trecho não cabe, vale o teto.
+export function alvoDaRolagem({ inicio, fim, altura, rolagem, faixa = 0 }) {
+  const teto = inicio - 8 - faixa, minimo = fim + 12 - altura;
+  return Math.max(0, Math.min(teto, Math.max(rolagem, minimo)));
+}
+
+// Move a página o mínimo para o trecho caber na janela. O foco que acompanha usa `preventScroll`.
+export function trazerParaVista(inicio, fim) {
+  const { top, bottom } = inicio.getBoundingClientRect?.() ?? {};
+  // Fora do documento ou escondido, o começo mede zero. Sem tamanho, a página não se move.
+  if (!(bottom > top)) return;
+  const documento = inicio.ownerDocument;
+  const { innerHeight: altura, scrollY: rolagem } = documento.defaultView;
+  const alvo = alvoDaRolagem({
+    inicio: top + rolagem,
+    fim: fim.getBoundingClientRect().bottom + rolagem,
+    altura, rolagem, faixa: documento.querySelector?.('.avisos')?.getBoundingClientRect().height
+  });
+  if (alvo !== rolagem) documento.defaultView.scrollTo(0, alvo);
+}

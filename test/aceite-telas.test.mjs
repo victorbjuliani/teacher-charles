@@ -7,6 +7,9 @@ import { semResposta, simularRelogio } from './support/relogio.mjs';
 import { criarNavegador, icones } from './support/tela-aceite.mjs';
 
 const envioComAnalise = 'Enviar áudio para transcrever e conferir a clareza';
+const ateResponder = 'A gravação está só neste aparelho. Ouvir minha gravação Gravar de novo Descartar ' +
+  'Responder ao Charles Para usar sua voz, confira antes como o áudio será enviado. Ver como transcrever';
+const gravacaoPronta = tela => tela.doc.documentElement.querySelector('.voz').rotulo;
 const dicaAisle = { tipo: 'dica', trecho: 'aisle', dica: 'Em “aisle”, o “s” não tem som.' };
 const daPratica = 'O diálogo e os rascunhos desta prática serão descartados.';
 const perguntas = {
@@ -117,6 +120,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         await tela.ver('Sua vez');
       }
       await tela.gravar('Gravar minha resposta');
+      assert.equal(gravacaoPronta(tela), `${ateResponder} Só praticar, sem enviar Prefiro escrever`);
       assert.equal(navegador.enviados('/api/pronuncia').length, i, 'Gravar não envia o áudio');
       await tela.tocar('Ver como transcrever');
       await tela.ver(avisoPronuncia.finalidade);
@@ -476,7 +480,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Ouvir o Charles');
     await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
     await tela.gravar('Gravar minha resposta');
-    await tela.tocar('Concluir ensaio local');
+    await tela.tocar('Só praticar, sem enviar');
     await tela.ver('Você praticou em voz alta.');
     for (const resposta of ['Friday at ten is great.', 'Eleven is fine.', 'See you on Friday at eleven.']) {
       if (!tela.tem('Escrever')) await tela.tocar('Ouvir');
@@ -556,6 +560,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.deepEqual(corpo(0), { tema, historico: [] });
 
     await tela.gravar('Gravar minha resposta');
+    assert.equal(gravacaoPronta(tela), `${ateResponder} Prefiro escrever`);
     await tela.tocar('Ver como transcrever');
     await tela.tocar(envioComAnalise);
     await tela.tocar('Usar este texto');
@@ -1166,7 +1171,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.gravar('Gravar minha resposta');
     await tela.tocar('Ver como transcrever');
     await tela.ver('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
-    assert.ok(tela.tem('Prefiro escrever') && tela.tem('Concluir ensaio local'));
+    assert.ok(tela.tem('Prefiro escrever') && tela.tem('Só praticar, sem enviar'));
     assert.deepEqual([navegador.externos, navegador.enviados('/api/transcricao')], [[], []]);
     tela.fechar();
   });

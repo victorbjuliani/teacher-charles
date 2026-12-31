@@ -24,6 +24,7 @@ const saida = {
   titulo: 'Sair desta resposta?', frase: 'O rascunho e a gravação desta resposta serão descartados.',
   manter: 'Continuar respondendo', descartar: 'Sair e descartar'
 };
+const naoReconhecida = 'Não consegui reconhecer essa resposta. Tente de novo.';
 const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
 
 export function guiada(ctx, cena) {
@@ -40,7 +41,7 @@ export function guiada(ctx, cena) {
   let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
-  let passoComAviso, fecharDica;
+  let passoComAviso, fecharDica, suaVez;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -48,6 +49,8 @@ export function guiada(ctx, cena) {
   const aviso = status('erro');
   const observador = new doc.defaultView.MutationObserver(() => {
     opcoes.hidden = Boolean(gravador?.pendente());
+    // O recado fala da resposta anterior e não pode parecer falha da gravação nova.
+    if (opcoes.hidden && nota.textContent.startsWith(naoReconhecida)) mostrarNota();
     const transcricao = voz.querySelector('textarea');
     if (transcricao) transcricao.lang = 'en';
   });
@@ -287,7 +290,7 @@ export function guiada(ctx, cena) {
   function montarVoz(etapa) {
     const atual = vez = Symbol();
     gravador = ctx.montarVoz(voz, {
-      conta: ctx.conta, signal: vida.signal,
+      conta: ctx.conta, signal: vida.signal, suaVez,
       aoConfirmar: (texto, modo, pronuncia) => {
         if (vez === atual) responder(etapa, 'responder', { texto, modo }, pronuncia);
       },
@@ -347,7 +350,7 @@ export function guiada(ctx, cena) {
         rascunhoDaVoz = true;
       }
       mostrarNota(esclarecer
-        ? `Não consegui reconhecer essa resposta. Tente de novo. ${cena.tarefas[etapa]}`
+        ? `${naoReconhecida} ${cena.tarefas[etapa]}`
         : estado.feedback.feedback);
       foco(nota);
     }
@@ -355,7 +358,7 @@ export function guiada(ctx, cena) {
   }
   function prepararResposta(etapa) {
     resposta = criar('section', '', 'guiada-resposta');
-    const titulo = criar('h2', 'Sua vez');
+    suaVez = criar('h2', 'Sua vez');
     tarefa = criar('p', cena.tarefas[etapa]);
     nota = status();
     mostrarNota(estado.feedback?.feedback);
@@ -383,7 +386,7 @@ export function guiada(ctx, cena) {
     exemplo(apoios);
     opcoes.append(escreverResposta, editor, apoios,
       acoes(continuar, botao('Encerrar conversa', () => responder(etapa, 'encerrar'))));
-    resposta.append(titulo, tarefa, nota, voz, opcoes);
+    resposta.append(suaVez, tarefa, nota, voz, opcoes);
   }
   function montar() {
     const { etapa } = estado, fala = cena[etapa];

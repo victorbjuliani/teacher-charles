@@ -498,7 +498,7 @@ test('montagem mantém foco e a escuta anterior; ensaio nunca envia', async t =>
   assert.ok(tela.doc.activeElement === ouvir, 'foco esperado');
   assert.deepEqual(tela.revogados, ['blob:teste-1']);
   assert.equal(tela.status(), 'A gravação está só neste aparelho.');
-  await tela.clicar('Concluir ensaio local');
+  await tela.clicar('Só praticar, sem enviar');
   assert.deepEqual(fluxo.eventos, [['ensaio']]);
   assert.deepEqual(tela.pedidos, []);
   assert.ok(tela.doc.activeElement === tela.botao('Gravar outra fala'), 'foco esperado');
@@ -508,7 +508,7 @@ test('ensaio é opcional, o áudio local para sem perder foco e pode ser repetid
   const tela = navegador(t);
   montar(tela, { aoEnsaio: undefined });
   await gravar(tela);
-  assert.equal(tela.buscar('Concluir ensaio local'), undefined);
+  assert.equal(tela.buscar('Só praticar, sem enviar'), undefined);
   const botao = tela.botao('Ouvir minha gravação');
   botao.click();
   const parou = tela.botao('Parar de ouvir');
@@ -527,6 +527,135 @@ test('ensaio é opcional, o áudio local para sem perder foco e pode ser repetid
   assert.deepEqual(tela.revogados, ['blob:teste-1', 'blob:teste-2']);
   await tela.clicar('Descartar');
   assert.deepEqual(tela.pedidos, []);
+});
+
+// Medidas de uma janela de 390 × 720 com “Sua vez” no meio da página. Fora do painel, o botão não tem medida.
+function comResposta(t, tela, opcoes) {
+  const janela = Object.assign(tela.doc.defaultView, {
+    innerHeight: 720, scrollY: 0, scrollTo(_, topo) { rolagens.push(topo); this.scrollY = topo; }
+  });
+  const rolagens = [], focos = [];
+  const posicoes = { 'Sua vez': [500, 530], 'Ver como transcrever': [860, 900] };
+  substituir(t, Elemento.prototype, 'getBoundingClientRect', function () {
+    const [topo, base] = tela.raiz.contains(this) && posicoes[this.textContent] || [0, 0];
+    return { top: topo - janela.scrollY, bottom: base - janela.scrollY };
+  });
+  substituir(t, Elemento.prototype, 'focus', function (...args) {
+    focos.push([this.textContent, ...args]);
+    this.ownerDocument.activeElement = this;
+  });
+  const suaVez = Object.assign(tela.doc.createElement('h2'), { textContent: 'Sua vez' });
+  tela.raiz.append(suaVez);
+  return { ...montar(tela, { suaVez, ...opcoes }), janela, rolagens, focos };
+}
+const painelDaVoz = tela => tela.raiz.todos().find(el => el.tagName === 'SECTION').filhos[1].filhos;
+const esboco = el => [el.tagName, el.className ?? '', el.tagName === 'DIV' ? el.filhos.map(esboco) : el.textContent];
+const ouvirPronta = ['BUTTON', 'principal', 'Ouvir minha gravação'];
+const repetir = [['BUTTON', 'apoio', 'Gravar de novo'], ['BUTTON', 'simples', 'Descartar']];
+const praticar = ['BUTTON', 'apoio', 'Só praticar, sem enviar'];
+const verComo = ['BUTTON', 'apoio', 'Ver como transcrever'];
+const escreverPronta = ['BUTTON', 'apoio voz-escrever', 'Prefiro escrever'];
+
+test('na vez de responder, a gravação pronta dá nome ao caminho até o Charles', async t => {
+  for (const [caso, opcoes, seguinte] of [
+    ['na conversa guiada', {}, [praticar]], ['na prática livre', { aoEnsaio: undefined }, []]
+  ]) await t.test(caso, async t => {
+    const tela = navegador(t);
+    const { eventos } = comResposta(t, tela, opcoes);
+    await gravar(tela);
+    assert.equal(tela.status(), 'A gravação está só neste aparelho.');
+    assert.deepEqual(painelDaVoz(tela).map(esboco), [
+      ouvirPronta,
+      ['DIV', 'voz-atalhos', repetir],
+      ['DIV', 'voz-responder', [['H3', '', 'Responder ao Charles'],
+        ['P', '', 'Para usar sua voz, confira antes como o áudio será enviado.'], verComo]],
+      ...seguinte,
+      escreverPronta
+    ]);
+    if (!seguinte.length) return;
+    await tela.clicar('Só praticar, sem enviar');
+    assert.deepEqual(eventos, [['ensaio']]);
+    assert.deepEqual(tela.pedidos, []);
+  });
+});
+
+test('a página se move até “Sua vez” e “Ver como transcrever” caberem em toda chegada à gravação pronta', async t => {
+  let falha = false, oferecido = aviso;
+  const tela = navegador(t, { fetch({ method }) {
+    if (falha) throw new TypeError('Falha sintética de rede');
+    return resposta(method ? {} : oferecido, method ? 503 : 200);
+  } });
+  const { janela, rolagens, focos } = comResposta(t, tela);
+  const chegou = (caso, alvo = 192) => {
+    assert.deepEqual(rolagens.splice(0), [alvo], caso);
+    assert.deepEqual(focos.at(-1), ['Ouvir minha gravação', { preventScroll: true }], caso);
+    janela.scrollY = 0;
+  };
+  await gravar(tela);
+  chegou('ao parar');
+  await tela.clicar('Ver como transcrever');
+  assert.deepEqual(rolagens, [], 'o aviso não rola a página');
+  assert.equal(focos.at(-1)[1], undefined, 'o foco do aviso rola como antes');
+  await tela.clicar('Voltar à gravação');
+  chegou('ao voltar do aviso');
+  falha = true;
+  await tela.clicar('Ver como transcrever');
+  assert.match(tela.status(), /Não consegui consultar o aviso/);
+  chegou('depois de uma falha na consulta');
+  janela.scrollY = 600;
+  await tela.clicar('Ver como transcrever');
+  chegou('depois de uma falha na consulta, com “Sua vez” acima da janela', 492);
+  falha = false;
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Enviar áudio para transcrever');
+  assert.match(tela.status(), /indisponível agora/);
+  chegou('depois de uma falha no envio');
+  janela.scrollY = 400;
+  await tela.clicar('Gravar de novo');
+  await tela.clicar('Parar gravação');
+  assert.deepEqual(rolagens, [], 'com o trecho à vista a página não se move');
+  await tela.clicar('Ver como transcrever');
+  janela.scrollY = 600;
+  await tela.clicar('Voltar à gravação');
+  chegou('ao voltar do aviso com “Sua vez” acima da janela', 492);
+  oferecido = avisosComAnalise;
+  await tela.clicar('Ver como transcrever');
+  tela.botao(enviarAnalise);
+  await tela.clicar('Voltar à gravação');
+  chegou('ao voltar do aviso com análise de clareza');
+  await tela.clicar('Ver como transcrever');
+  janela.scrollY = 600;
+  await tela.clicar('Voltar à gravação');
+  chegou('ao voltar do aviso com análise de clareza e “Sua vez” acima da janela', 492);
+});
+
+test('o tema, o ensaio da dica e a tela sem transcrição ficam sem o bloco e sem a rolagem', async t => {
+  await t.test('tema', async t => {
+    const tela = navegador(t);
+    const { rolagens, focos } = comResposta(t, tela, { suaVez: undefined, aoEnsaio: undefined });
+    await gravar(tela);
+    assert.deepEqual(painelDaVoz(tela).map(esboco), [ouvirPronta, ['DIV', 'voz-atalhos', repetir], verComo, escreverPronta]);
+    assert.deepEqual([rolagens, focos.at(-1).filter(Boolean)], [[], ['Ouvir minha gravação']]);
+  });
+  await t.test('ensaio da dica', async t => {
+    const tela = navegador(t);
+    const { rolagens, focos } = comResposta(t, tela, { suaVez: undefined, somenteEnsaio: true });
+    await gravar(tela);
+    assert.deepEqual(painelDaVoz(tela).map(esboco), [ouvirPronta, ['DIV', 'voz-atalhos', [...repetir, praticar]]]);
+    assert.deepEqual([rolagens, focos.at(-1).filter(Boolean)], [[], ['Ouvir minha gravação']]);
+  });
+  await t.test('sem “Ver como transcrever”', async t => {
+    const tela = navegador(t, { fetch: ({ method }) => resposta(method ? {} : aviso, method ? 422 : 200) });
+    const { janela, rolagens, focos } = comResposta(t, tela);
+    await gravar(tela);
+    rolagens.length = janela.scrollY = 0;
+    await tela.clicar('Ver como transcrever');
+    await tela.clicar('Enviar áudio para transcrever');
+    assert.match(tela.status(), /não gerou texto/);
+    assert.deepEqual(painelDaVoz(tela).map(esboco),
+      [ouvirPronta, ['DIV', 'voz-atalhos', [...repetir, praticar]], escreverPronta]);
+    assert.deepEqual([rolagens, focos.at(-1).filter(Boolean)], [[], ['Ouvir minha gravação']]);
+  });
 });
 
 test('captura MP4 no iOS e usa o tipo do trecho se o navegador escolher o formato', async t => {
@@ -885,7 +1014,7 @@ test('aviso incompleto ou inválido só deixa ensaiar e escrever', async t => {
     assert.equal(tela.pedidos[0].method, undefined);
     tela.botao('Ouvir minha gravação');
     tela.botao('Prefiro escrever');
-    await tela.clicar('Concluir ensaio local');
+    await tela.clicar('Só praticar, sem enviar');
     assert.deepEqual(eventos, [['ensaio']]);
   });
 });
@@ -1017,7 +1146,7 @@ test('429 e 503 com a reserva consumida encerram os envios da gravação, e regr
         ? 'A transcrição com análise de clareza está indisponível agora. Você pode regravar mais tarde ou escrever.'
         : 'A transcrição está indisponível agora. Você pode regravar mais tarde ou escrever.');
       assert.deepEqual(tela.raiz.todos().filter(el => el.tagName === 'BUTTON').map(el => el.textContent),
-        ['Ouvir minha gravação', 'Gravar de novo', 'Descartar', 'Concluir ensaio local', 'Prefiro escrever']);
+        ['Ouvir minha gravação', 'Gravar de novo', 'Descartar', 'Só praticar, sem enviar', 'Prefiro escrever']);
       assert.equal(tela.doc.activeElement, tela.botao('Ouvir minha gravação'));
       antigo.onclick();
       await tela.clicar('Ouvir minha gravação');
@@ -2005,7 +2134,7 @@ test('clareza: gravador só de ensaio permite repetir, concluir e descartar sem 
   await tela.clicar('Descartar');
   assert.equal(desmontar.pendente(), false);
   await gravar(tela);
-  await tela.clicar('Concluir ensaio local');
+  await tela.clicar('Só praticar, sem enviar');
   assert.equal(desmontar.pendente(), false);
   await gravar(tela);
   tela.ocultar();

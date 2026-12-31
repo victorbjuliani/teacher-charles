@@ -29,6 +29,22 @@
 }
 .voz :is(.voz-atalhos button, .voz-envio) { white-space: normal; overflow-wrap: anywhere; }
 
+/* Depois de gravar a resposta, o caminho até o Charles. */
+.voz-responder {
+  display: grid;
+  gap: .5rem;
+  width: 100%;
+  margin-block-start: .25rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+.voz-responder > :is(h3, p) { margin: 0; }
+.voz-responder > h3 { color: var(--ink); font-size: 1.3rem; font-weight: 730; letter-spacing: -.04em; }
+.voz-responder > .apoio { width: 100%; margin-block-start: .25rem; }
+@container charles (min-width: 48rem) {
+  .voz-responder { max-inline-size: 26rem; }
+}
+
 /* A mesa durante a conversa, comum às práticas guiada e livre. */
 .conversa .balao { text-align: start; }
 .conversa .balao > * + :not(:empty),

@@ -23,6 +23,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Retomada, revisão devida e sugestão, nessa ordem, com o motivo | `evolucao`, `interface-inicio`, Telas | PASS | Datas simuladas |
 | Exemplo aceito em inglês e tradução sem avanço nas 72 etapas | Pacote | PASS | Avaliador local |
 | Paráfrase, contradição, omissão, ambiguidade, cópia e correção | `cenas`, `parafrases`, `contracoes`, `ofertas`, `onibus` | PASS | Casos de referência |
+| Recado da resposta não reconhecida sai ao gravar de novo, e a instrução da etapa volta | `guiada`, Chrome | PASS | Os outros recados continuam durante a gravação |
 | Reserva quando o modelo já foi visto e aviso ao esgotar as situações | `evolucao` | PASS | Sem IA |
 | Escuta e conversa registradas em separado, com o apoio usado | `guiada-evidencia`, Pacote, Telas | PASS | |
 | Fala, transcrição editada, escrita e ensaio distinguidos | `guiada-evidencia`, `voz`, Telas | PASS | |
@@ -50,7 +51,8 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 
 | Requisito | Prova | Resultado | Alcance |
 | --- | --- | --- | --- |
-| Ensaio local, com ouvir, repetir e descartar, sem envio | `voz`, Telas, Chrome | PASS | Microfone simulado |
+| Ensaio local, com ouvir, repetir e descartar, sem envio. Na conversa guiada, termina em “Só praticar, sem enviar” | `voz`, Telas, Chrome | PASS | Microfone simulado |
+| Resposta gravada com “Responder ao Charles”, e a página se move até “Sua vez” e “Ver como transcrever” caberem | `voz`, `rolagem`, Telas, Chrome | PASS | Conversa guiada e prática livre em 390 × 720 com as duas letras, 360 × 672 e 320 × 640, ao parar e na volta dos dois avisos |
 | Microfone desligado ao parar, sair ou ocultar a página | `voz`, Telas | PASS | Trilha simulada |
 | Aviso com destinatário, finalidade e prazo antes de enviar áudio ou texto | `voz`, `pratica`, Telas, Chrome | PASS | |
 | Avisos próprios para texto, transcrição e análise, com versão conferida no servidor | Serviços | PASS | |
