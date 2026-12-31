@@ -623,7 +623,7 @@ for (const inedita of [true, false]) {
     assert.deepEqual(progresso.map(item => [item.quando, item.inedita, item.resolveu]), [[agora, inedita, true]]);
     const plano = recomendar(tela.ctx.confirmados, [cena], agora);
     assert.equal(plano.retomar, false);
-    assert.equal(plano.cena, cena);
+    assert.notEqual(plano.motivo, recomendar({}, [cena], agora).motivo);
     const antes = resumir({}, [cena], cena.habilidade, agora);
     const resumo = resumir(tela.ctx.confirmados, [cena], cena.habilidade, agora);
     assert.equal(antes.escuta, null);
