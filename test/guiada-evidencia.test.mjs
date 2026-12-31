@@ -567,6 +567,16 @@ test('repetir com o relógio atrás um resultado já registrado devolve os mesmo
   assert.equal(registrarGuiada(comResultado, final, { relogio: pendencia.quando }), comResultado);
 });
 
+test('com o relógio atrás, uma conversa aparentada do histórico ainda tira a novidade da pausa', () => {
+  const aparentada = { ...cena, id: 'outro-balcao' };
+  const { dados, pendencia, final } = concluidaComRelogioAtras({ inedita: true });
+  const { progresso } = registrar({}, aparentada, { ...final.resultado, quando: agora - 60_000 });
+  const novas = registrarGuiada({ ...dados, progresso }, final, { cenas: [cena, aparentada], relogio: pendencia.quando });
+  assert.deepEqual(novas.pendentes, {});
+  const salvo = novas.progresso.find(item => item.id === cena.id);
+  assert.deepEqual([salvo?.quando, salvo?.inedita], [agora, false]);
+});
+
 test('novidade vem do catálogo e uma escuta interrompida continua sem crédito ao retomar', () => {
   const aparentada = { ...cena, id: 'outro-balcao' };
   const vistos = { pendentes: { [aparentada.id]: { versao: 1, etapa: 'abertura', quando: agora } } };

@@ -679,6 +679,34 @@ test('a pausa de uma versão anterior não adianta o instante da tentativa nova'
   assert.deepEqual([salva.versao, salva.etapa, salva.quando], [2, 'abertura', agora]);
 });
 
+test('Pausar lê o relógio uma vez para gravar e guarda o instante dessa leitura', async t => {
+  let agora = 1_800_000_000_000;
+  const relogio = t.mock.method(Date, 'now', () => ++agora);
+  const tela = fixture();
+  await abrir(tela);
+  await tela.texto(frases.abertura);
+  const leituras = relogio.mock.callCount();
+  const gravacoes = tela.escritas.length;
+  await tela.clique('Pausar');
+  assert.equal(tela.escritas.length - gravacoes, 1);
+  assert.equal(relogio.mock.callCount() - leituras, 1);
+  assert.equal(tela.ctx.confirmados.pendentes.terminal.quando, relogio.mock.calls[leituras].result);
+});
+
+test('com a primeira pausa da cena ainda na fila, Pausar grava o passo seguinte depois dela', async t => {
+  const agora = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => agora);
+  const terminal = pausaAdiante(agora, { etapa: 'abertura', modo: undefined });
+  const tela = fixture({ dados: { pendentes: { terminal } }, persistidos: {} });
+  await abrir(tela);
+  await tela.texto(frases.abertura);
+  await tela.clique('Pausar');
+  const salva = tela.ctx.confirmados.pendentes?.terminal;
+  assert.equal(salva?.etapa, 'virada');
+  assert.ok(salva.quando > terminal.quando);
+  assert.equal(fixture({ dados: tela.ctx.confirmados }).no('h1').textContent, 'Mudança de planos');
+});
+
 test('cancelar a pausa preserva a gravação e confirmar encerra antes de salvar uma única vez', async () => {
   let aceita = false, rede;
   const tela = fixture({ decidir: () => aceita, salvar: () => rede?.promise ?? true });
