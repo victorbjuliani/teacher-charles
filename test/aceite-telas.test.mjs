@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { avisoPratica, avisoPronuncia, avisoTranscricao, configurarFixture, configPronuncia, fala, modeloCharles,
   modeloPronuncia } from './servicos-fixture.mjs';
 import { empacotarParaAceite } from './support/artefato-aceite.mjs';
+import { semResposta, simularRelogio } from './support/relogio.mjs';
 import { criarNavegador, icones } from './support/tela-aceite.mjs';
 
 const envioComAnalise = 'Enviar áudio para transcrever e conferir a clareza';
@@ -15,8 +16,14 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
 
   function preparar(t, config = comServicos(), escutado = [], falhar = () => {}) {
     const base = pacote.abrir(t, config);
+    const mudos = [];
     const navegador = criarNavegador(t, {
-      pacote, requisitar: base.requisitar,
+      pacote,
+      requisitar(caminho, opcoes = {}) {
+        if (caminho !== '/api/conta' || (opcoes.method ?? 'GET') !== mudos[0]) return base.requisitar(caminho, opcoes);
+        mudos.shift();
+        return semResposta(opcoes.signal);
+      },
       provedor: async destino => {
         const falha = falhar();
         if (falha) return Response.json({ error: { message: 'falha sintética' } }, { status: falha });
@@ -27,7 +34,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         return modeloPronuncia(...escutado.shift());
       }
     });
-    return { base, navegador, conta: async papel => (await base.requisitar('/api/conta', { papel })).json() };
+    return { base, navegador, mudos, conta: async papel => (await base.requisitar('/api/conta', { papel })).json() };
   }
   async function entrar(navegador) {
     const tela = await navegador.abrir();
@@ -168,6 +175,63 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.ver(recado);
     assert.equal(tela.rolagem, 80, 'A volta devolve a posição');
     assert.equal(tela.foco.rotulo, 'Gravar minha resposta', 'O foco volta ao controle');
+    tela.fechar();
+  });
+
+  await t.test('conta sem resposta na abertura, na volta e ao pausar oferece “Tentar de novo” aos 20 s', async t => {
+    const { navegador, mudos, conta } = preparar(t);
+    const relogio = simularRelogio(t);
+    const falha = 'Não foi possível conferir a conta. Tente de novo.';
+    async function vencer(tela, recado) {
+      await relogio.avancar(19_999);
+      assert.equal(tela.tem('Tentar de novo'), false);
+      assert.equal(tela.texto().includes(recado), false);
+      await relogio.avancar(1);
+      assert.ok(tela.texto().includes(recado));
+      assert.equal(tela.tem('Tentar de novo'), true);
+    }
+
+    mudos.push('GET');
+    const abertura = navegador.abrir();
+    while (mudos.length) await relogio.avancar(0);
+    await relogio.avancar(20_000);
+    const tela = await abertura;
+    assert.ok(tela.texto().includes(falha));
+    assert.equal(tela.texto().includes('Boas-vindas!'), false);
+    await tela.tocar('Tentar de novo');
+    await tela.ver('Boas-vindas!');
+    assert.equal(tela.tem('Tentar de novo'), false);
+    await tela.tocar('Ir para meu plano');
+    await tela.ver('Seu plano de conversas');
+
+    mudos.push('GET');
+    tela.alternar(true);
+    tela.alternar(false);
+    await vencer(tela, falha);
+    assert.equal(tela.texto().includes('Seu plano de conversas'), false);
+    await tela.tocar('Tentar de novo');
+    await tela.ver('Seu plano de conversas');
+    assert.equal(tela.texto().includes(falha), false);
+
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    await tela.tocar('Começar a conversa');
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+    await tela.ver('Sua vez');
+    await tela.ate(() => !relogio.armados, () => 'As gravações da escuta não terminaram');
+    // Ninguém escolhe a resposta e pausa no mesmo milissegundo. O passo usa o instante para se identificar.
+    const { now } = Date;
+    t.mock.method(Date, 'now', () => now() + 1_000);
+    mudos.push('PUT');
+    await tela.tocar('Pausar');
+    await vencer(tela, 'Ainda não foi salvo. Toque em Pausar para salvar o que você fez.');
+    const [envio] = navegador.enviados('/api/conta').slice(-1);
+    await tela.tocar('Pausar');
+    await tela.ver('Seu plano de conversas');
+    assert.equal(navegador.enviados('/api/conta').at(-1).corpo, envio.corpo);
+    assert.deepEqual((await conta('dona')).dados, JSON.parse(envio.corpo).dados);
+    assert.equal(tela.tem('Tentar de novo'), false);
+    assert.equal(relogio.armados, 0);
     tela.fechar();
   });
 

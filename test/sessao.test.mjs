@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { abrirSessao, montarConta } from '../public/sessao.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
+import { assentar, ate, corpoSemFim, semResposta, simularRelogio } from './support/relogio.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 
 const fonte = Buffer.from(fonteWorker({})).toString('base64');
@@ -1385,4 +1386,360 @@ test('a conta abre com o caderno e separa as seções sem cartões', async t => 
   assert.equal(tela.achar('Apagar meus dados').className, 'simples');
   assert.equal(tela.achar('Cancelar').pai.pai.className, 'conta-confirmacao');
   assert.equal(tela.achar('Cancelar').pai.pai.hidden, true);
+});
+
+const falhaConsulta = ['erro', 'Não foi possível conferir a conta. Tente de novo.', true];
+const naoSalvo = ['erro', 'Ainda não foi salvo.', true];
+const exclusaoIncerta = ['erro', 'A exclusão ainda não foi confirmada.', true];
+const dadosNovos = { tema: 'Tema sintético' };
+const gravacoes = [
+  { metodo: 'PUT', falha: naoSalvo, fim: ['mudou', undefined], final: dadosNovos, gravar: sessao => sessao.salvar(dadosNovos) },
+  { metodo: 'DELETE', falha: exclusaoIncerta, fim: ['mudou', 'apagada'], final: {}, gravar: sessao => sessao.apagar() }
+];
+
+function acompanhar(promessa) {
+  const estado = { concluiu: false };
+  promessa.then(valor => Object.assign(estado, { concluiu: true, valor }));
+  return estado;
+}
+
+// Uma gravação de partida deixa a revisão em 1. Os eventos dela saem da lista.
+async function comDados(t) {
+  const f = fixture(t);
+  const relogio = simularRelogio(t);
+  const sessao = await f.abrir();
+  assert.equal(await sessao.salvar({ tema: 'Anterior' }), true);
+  f.eventos.length = 0;
+  return { ...f, relogio, sessao, ultimoSinal: () => f.chamadas.at(-1).signal };
+}
+
+test('abertura sem resposta vira falha repetível aos 20 s, sem encerrar a sessão', async t => {
+  const { abrir, respostas, chamadas, eventos } = fixture(t);
+  const relogio = simularRelogio(t);
+  respostas.push(() => semResposta(chamadas.at(-1).signal));
+  const abertura = abrir();
+  const estado = acompanhar(abertura);
+  await relogio.avancar(19_999);
+  assert.equal(estado.concluiu, false);
+  assert.deepEqual(eventos, []);
+  assert.equal(chamadas[0].signal.aborted, false);
+  await relogio.avancar(1);
+  assert.equal(estado.concluiu, true);
+  assert.deepEqual(eventos, [falhaConsulta]);
+  assert.equal(chamadas[0].signal.aborted, true);
+  assert.equal(relogio.armados, 0);
+  const sessao = await abertura;
+  assert.equal(sessao.conta, undefined);
+  assert.equal(await sessao.repetir(), true);
+  assert.equal(chamadas[1].signal.aborted, false);
+  assert.ok(sessao.conta);
+  assert.deepEqual(eventos, [falhaConsulta, ['mudou', undefined]]);
+  assert.equal(await sessao.salvar(dadosNovos), true);
+});
+
+test('conferência sem resposta mantém os dados confirmados e a próxima responde', async t => {
+  const { respostas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+  respostas.push(() => semResposta(ultimoSinal()));
+  const estado = acompanhar(sessao.conferir());
+  await relogio.avancar(19_999);
+  assert.equal(estado.concluiu, false);
+  assert.deepEqual(eventos, []);
+  await relogio.avancar(1);
+  assert.deepEqual(estado, { concluiu: true, valor: false });
+  assert.deepEqual(eventos, [falhaConsulta]);
+  assert.deepEqual(sessao.dados, { tema: 'Anterior' });
+  assert.equal(await sessao.conferir(), true);
+  assert.deepEqual(eventos, [falhaConsulta]);
+});
+
+for (const { metodo, falha, fim, final, gravar } of gravacoes) {
+  for (const gravou of [false, true]) {
+    test(`${metodo} sem resposta ${gravou ? 'depois' : 'antes'} de gravar repete o mesmo corpo após o prazo`, async t => {
+      const { sqlite, respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+      const chegou = Promise.withResolvers();
+      respostas.push(async efetuar => {
+        const signal = ultimoSinal();
+        if (gravou) assert.equal((await efetuar()).status, 200);
+        chegou.resolve();
+        return semResposta(signal);
+      });
+      const estado = acompanhar(gravar(sessao));
+      await chegou.promise;
+      const envio = chamadas.at(-1);
+      assert.equal(envio.method, metodo);
+      eventos.length = 0;
+      await relogio.avancar(19_999);
+      assert.equal(estado.concluiu, false);
+      assert.deepEqual(eventos, []);
+      assert.equal(envio.signal.aborted, false);
+      await relogio.avancar(1);
+      assert.deepEqual(estado, { concluiu: true, valor: false });
+      assert.deepEqual(eventos, [falha]);
+      assert.equal(envio.signal.aborted, true);
+      assert.equal(relogio.armados, 0);
+      assert.notDeepEqual(JSON.parse(sessao.exportar()), dadosNovos);
+      const antes = chamadas.length;
+      assert.equal(await sessao.repetir(), true);
+      assert.equal(chamadas.length, antes + 1);
+      assert.equal(chamadas.at(-1).method, metodo);
+      assert.equal(chamadas.at(-1).body, envio.body);
+      assert.ok(JSON.parse(envio.body).operacao);
+      assert.deepEqual(eventos, [falha, fim]);
+      assert.deepEqual(JSON.parse(sessao.exportar()), final);
+      assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM charles_operacoes').get().n, 2);
+    });
+  }
+
+  test(`${metodo} que recebe o cabeçalho e não termina o corpo também vence aos 20 s`, async t => {
+    const { respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+    respostas.push(() => corpoSemFim(ultimoSinal()));
+    const estado = acompanhar(gravar(sessao));
+    await assentar();
+    eventos.length = 0;
+    await relogio.avancar(19_999);
+    assert.equal(estado.concluiu, false);
+    assert.deepEqual(eventos, []);
+    await relogio.avancar(1);
+    assert.deepEqual(estado, { concluiu: true, valor: false });
+    assert.deepEqual(eventos, [falha]);
+    assert.equal(relogio.armados, 0);
+    const { body } = chamadas.at(-1);
+    assert.equal(await sessao.repetir(), true);
+    assert.equal(chamadas.at(-1).body, body);
+    assert.deepEqual(JSON.parse(sessao.exportar()), final);
+  });
+
+  for (const status of [200, 401, 409, 413]) {
+    test(`${metodo} respondido com ${status} depois do prazo não muda nada`, async t => {
+      const { respostas, chamadas, eventos, relogio, sessao } = await comDados(t);
+      const atrasada = suspender(respostas, true);
+      const estado = acompanhar(gravar(sessao));
+      assert.equal((await atrasada.pronto).status, 200);
+      eventos.length = 0;
+      await relogio.avancar(20_000);
+      assert.deepEqual(estado, { concluiu: true, valor: false });
+      assert.deepEqual(eventos, [falha]);
+      const { conta, geracao } = sessao, antes = chamadas.length, exportado = sessao.exportar();
+      atrasada.soltar(status === 200 ? undefined : new Response(null, { status }));
+      await assentar();
+      assert.deepEqual(eventos, [falha]);
+      assert.equal(chamadas.length, antes);
+      assert.deepEqual([sessao.conta, sessao.geracao, sessao.exportar()], [conta, geracao, exportado]);
+      assert.equal(await sessao.repetir(), true);
+      assert.deepEqual(eventos, [falha, fim]);
+    });
+  }
+}
+
+test('leitura que recebe o cabeçalho e não termina o corpo também vence aos 20 s', async t => {
+  const { respostas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+  respostas.push(() => corpoSemFim(ultimoSinal()));
+  const estado = acompanhar(sessao.conferir());
+  await relogio.avancar(19_999);
+  assert.equal(estado.concluiu, false);
+  assert.deepEqual(eventos, []);
+  await relogio.avancar(1);
+  assert.deepEqual(estado, { concluiu: true, valor: false });
+  assert.deepEqual(eventos, [falhaConsulta]);
+  assert.equal(relogio.armados, 0);
+  assert.equal(await sessao.conferir(), true);
+});
+
+const chamadasComPrazo = [
+  { metodo: 'GET', falha: falhaConsulta, agir: sessao => sessao.conferir(), repetir: sessao => sessao.conferir() },
+  ...gravacoes.map(({ metodo, falha, gravar }) => ({ metodo, falha, agir: gravar, repetir: sessao => sessao.repetir() }))
+];
+for (const { metodo, falha, agir, repetir } of chamadasComPrazo) {
+  test(`${metodo} com cabeçalho aos 15 s e corpo parado vence aos 20 s contados do pedido`, async t => {
+    const { respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+    const cabecalho = Promise.withResolvers();
+    respostas.push(() => cabecalho.promise);
+    const antes = chamadas.length;
+    const estado = acompanhar(agir(sessao));
+    await assentar();
+    assert.equal(chamadas.length, antes + 1);
+    const envio = chamadas.at(-1);
+    assert.equal(envio.method, metodo);
+    eventos.length = 0;
+    await relogio.avancar(15_000);
+    const resposta = corpoSemFim(ultimoSinal());
+    cabecalho.resolve(resposta);
+    await assentar();
+    assert.equal(resposta.bodyUsed, true, 'A leitura do corpo deveria ter começado aos 15 s');
+    await relogio.avancar(4_999);
+    assert.equal(estado.concluiu, false);
+    assert.deepEqual(eventos, []);
+    assert.equal(envio.signal.aborted, false);
+    await relogio.avancar(1);
+    assert.deepEqual(estado, { concluiu: true, valor: false });
+    assert.deepEqual(eventos, [falha]);
+    assert.equal(envio.signal.aborted, true);
+    assert.equal(relogio.armados, 0);
+    assert.equal(await repetir(sessao), true);
+    assert.equal(chamadas.length, antes + 2);
+    assert.equal(chamadas.at(-1).method, metodo);
+    assert.equal(chamadas.at(-1).body, envio.body);
+  });
+}
+
+for (const status of [200, 401]) {
+  test(`leitura respondida com ${status} depois do prazo não muda nada`, async t => {
+    const { respostas, eventos, relogio, sessao } = await comDados(t);
+    const { conta } = sessao;
+    const atrasada = suspender(respostas);
+    const estado = acompanhar(sessao.conferir());
+    await atrasada.pronto;
+    await relogio.avancar(20_000);
+    assert.deepEqual(estado, { concluiu: true, valor: false });
+    assert.deepEqual(eventos, [falhaConsulta]);
+    atrasada.soltar(status === 200
+      ? Response.json({ conta, dona: true, revisao: 2, dados: { tema: 'Atrasado' } })
+      : new Response(null, { status }));
+    await assentar();
+    assert.deepEqual(eventos, [falhaConsulta]);
+    assert.equal(sessao.conta, conta);
+    assert.deepEqual(sessao.dados, { tema: 'Anterior' });
+    assert.equal(await sessao.conferir(), true);
+  });
+}
+
+test('leitura e gravação respondidas aos 19.999 ms valem e não deixam temporizador', async t => {
+  const { respostas, chamadas, eventos, relogio, sessao } = await comDados(t);
+  for (const { agir, evento } of [
+    { agir: () => sessao.conferir(), evento: [] },
+    { agir: () => sessao.salvar(dadosNovos), evento: [['mudou', undefined]] },
+    { agir: () => sessao.apagar(), evento: [['invalidou'], ['mudou', 'apagada']] }
+  ]) {
+    eventos.length = 0;
+    const lenta = suspender(respostas, true);
+    const acao = agir();
+    await lenta.pronto;
+    assert.equal(relogio.armados, 1);
+    await relogio.avancar(19_999);
+    lenta.soltar();
+    assert.equal(await acao, true);
+    assert.equal(relogio.armados, 0);
+    await relogio.avancar(20_000);
+    assert.equal(chamadas.at(-1).signal.aborted, false);
+    assert.deepEqual(eventos, evento);
+  }
+});
+
+test('falha, conflito, rejeição e perda de acesso antes do prazo não deixam temporizador', async t => {
+  const conflito = ['erro', 'Os dados mudaram em outra aba. Confira o que ficou salvo.', false];
+  const rejeitada = ['erro', 'Não foi possível salvar estes dados. Confira e tente de novo.', false];
+  const excedida = ['erro', 'Os dados excedem o tamanho permitido.', false];
+  const casos = [
+    ['GET', 'rede', falhaConsulta], ['GET', 503, falhaConsulta], ['GET', 401, ['expirou']], ['GET', 403, ['expirou']],
+    ...gravacoes.flatMap(({ metodo, falha }) => [
+      [metodo, 'rede', falha], [metodo, 503, falha], [metodo, 401, ['expirou']], [metodo, 403, ['expirou']],
+      [metodo, 409, conflito], [metodo, 400, rejeitada], [metodo, 413, excedida], [metodo, 415, rejeitada]
+    ])
+  ];
+  for (const [metodo, status, esperado] of casos) await t.test(`${metodo} ${status}`, async t => {
+    const { respostas, eventos, relogio, sessao } = await comDados(t);
+    respostas.push(() => {
+      if (status === 'rede') throw new Error('Rede indisponível');
+      return new Response(null, { status });
+    });
+    const acao = metodo === 'GET' ? sessao.conferir() : gravacoes.find(item => item.metodo === metodo).gravar(sessao);
+    assert.equal(await acao, false);
+    // O conflito ainda confere a conta antes de terminar.
+    if (status === 409) await ate(() => eventos.at(-1)?.[1] === 'recarregada', 'A conta não foi conferida');
+    await assentar();
+    assert.equal(relogio.armados, 0);
+    const avisos = () => eventos.filter(([nome]) => nome === 'erro' || nome === 'expirou');
+    assert.deepEqual(avisos(), [esperado]);
+    await relogio.avancar(20_000);
+    assert.deepEqual(avisos(), [esperado]);
+  });
+});
+
+test('fechar durante a espera encerra sem aviso, na leitura e na gravação', async t => {
+  for (const { nome, agir } of [
+    { nome: 'GET', agir: sessao => sessao.conferir() },
+    ...gravacoes.map(({ metodo, gravar }) => ({ nome: metodo, agir: gravar }))
+  ]) for (const surdo of [false, true]) await t.test(`${nome}${surdo ? ' que ignora o aborto' : ''}`, async t => {
+    const { respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+    respostas.push(() => surdo ? new Promise(() => {}) : semResposta(ultimoSinal()));
+    const estado = acompanhar(agir(sessao));
+    await relogio.avancar(10_000);
+    eventos.length = 0;
+    sessao.fechar();
+    await assentar();
+    assert.equal(chamadas.at(-1).signal.aborted, true);
+    if (!surdo) {
+      assert.deepEqual(estado, { concluiu: true, valor: false });
+      assert.equal(relogio.armados, 0);
+    }
+    await relogio.avancar(20_000);
+    assert.deepEqual(estado, { concluiu: true, valor: false });
+    assert.equal(relogio.armados, 0);
+    assert.deepEqual(eventos, []);
+  });
+});
+
+test('gravação invalidada por dados novos durante a espera não gera aviso no prazo', async t => {
+  const { abrir, respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+  const vizinha = await abrir();
+  respostas.push(() => semResposta(ultimoSinal()));
+  const estado = acompanhar(sessao.salvar({ tema: 'A descartar' }));
+  await assentar();
+  const envio = chamadas.at(-1);
+  assert.equal(await vizinha.salvar({ tema: 'Outra aba' }), true);
+  assert.equal(await vizinha.salvar({ tema: 'Outra aba de novo' }), true);
+  assert.equal(await sessao.conferir(), true);
+  assert.equal(envio.signal.aborted, true);
+  await assentar();
+  assert.deepEqual(estado, { concluiu: true, valor: false });
+  assert.equal(relogio.armados, 0);
+  eventos.length = 0;
+  await relogio.avancar(20_000);
+  assert.deepEqual(eventos, []);
+  assert.deepEqual(sessao.dados, { tema: 'Outra aba de novo' });
+});
+
+test('consulta substituída por outra vence em silêncio', async t => {
+  const { respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+  respostas.push(() => semResposta(ultimoSinal()));
+  const antiga = acompanhar(sessao.conferir());
+  await relogio.avancar(5_000);
+  const { signal } = chamadas.at(-1);
+  assert.equal(await sessao.conferir(), true);
+  await relogio.avancar(15_000);
+  assert.equal(signal.aborted, true);
+  assert.deepEqual(antiga, { concluiu: true, valor: false });
+  assert.deepEqual(eventos, []);
+});
+
+test('a fila inteira pausa no prazo e a nova tentativa segue na ordem', async t => {
+  const { respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+  respostas.push(() => semResposta(ultimoSinal()));
+  const primeira = acompanhar(sessao.salvar(dadosNovos));
+  const segunda = acompanhar(sessao.salvar({ ...dadosNovos, preferencias: { grande: true } }));
+  await relogio.avancar(20_000);
+  assert.deepEqual([primeira, segunda], [{ concluiu: true, valor: false }, { concluiu: true, valor: false }]);
+  assert.deepEqual(eventos, [naoSalvo]);
+  assert.equal(await sessao.repetir(), true);
+  const [envio, repetido, seguinte] = chamadas.slice(-3).map(({ body }) => body);
+  assert.equal(repetido, envio);
+  assert.equal(JSON.parse(seguinte).revisao, 2);
+  assert.deepEqual(JSON.parse(sessao.exportar()), { ...dadosNovos, preferencias: { grande: true } });
+});
+
+test('excluir com um PUT sem resposta espera o prazo e repete o PUT antes do DELETE', async t => {
+  const { respostas, chamadas, eventos, relogio, sessao, ultimoSinal } = await comDados(t);
+  respostas.push(() => semResposta(ultimoSinal()));
+  acompanhar(sessao.salvar(dadosNovos));
+  await assentar();
+  const { body } = chamadas.at(-1);
+  const exclusao = acompanhar(sessao.apagar());
+  await relogio.avancar(20_000);
+  assert.deepEqual(exclusao, { concluiu: true, valor: false });
+  assert.deepEqual(eventos, [['invalidou'], naoSalvo]);
+  assert.equal(await sessao.repetir(), true);
+  assert.deepEqual(chamadas.slice(-2).map(({ method }) => method), ['PUT', 'DELETE']);
+  assert.equal(chamadas.at(-2).body, body);
+  assert.deepEqual(eventos.at(-1), ['mudou', 'apagada']);
+  assert.deepEqual(sessao.dados, {});
 });
