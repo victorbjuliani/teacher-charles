@@ -129,3 +129,4 @@ const online = () => { conexao.hidden = navigator.onLine; };
 for (const evento of ['online', 'offline']) window.addEventListener(evento, online);
 online();
 void ciclo.iniciar();
+document.documentElement.classList.add('abriu');

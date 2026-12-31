@@ -104,6 +104,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Fala em inglês oculta até o pedido, na tela e na árvore de acessibilidade | Telas, Chrome | PASS | |
 | Caderno: guardar, ouvir, traduzir, usar, retirar e desfazer | Telas, Chrome | PASS | |
 | Sem internet: aviso, “Ainda não foi salvo.” e nova tentativa | Chrome, `interface-entrada`, `interface-ciclo` | PASS | Rede cortada no navegador |
+| Abertura que não termina: recado de falha e “Tentar de novo” | Chrome, `abertura`, `interface-entrada` | PASS | Medida própria em 320, 390 e 1280 px. O recado vem na hora quando um script falha e aos 20 s quando a abertura não termina. Folha de estilo que nunca responde fica de fora: o Chrome não pinta a página. Leitor de tela no aparelho é NOT_RUN |
 | Sem rolagem lateral, texto cortado, sobreposição ou alvo menor que 44 px | Chrome | PASS | 42 telas em 12 combinações |
 | Palavras inteiras nos títulos das 24 conversas | Chrome | FAIL | “Caminhada” e “plataforma” se partem em 320 px com letra a 200%. As outras 11 combinações passaram |
 | “Parar gravação” inteiro sem rolar com o celular deitado | Chrome, `interface-conversa` | PASS | Guiada, ensaio da dica, tema e resposta livres em 740 × 360, 844 × 390 e 915 × 412, com folga de 55 px ou mais. Cena do aeroporto e tema do hotel; textos mais longos não foram medidos aqui |

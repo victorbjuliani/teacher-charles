@@ -209,3 +209,16 @@
     .charles-app .navegacao nav .icone { display: none; }
   }
 }
+/* A falha da abertura usa o desenho do aviso sem a tela da conta. Antes de `abriu`, a área só tem esse recado ou o de espera. */
+html:not(.abriu) .charles-app .avisos { max-height: none; }
+.charles-app #abertura-falha { padding-inline: .5rem; text-align: center; }
+.charles-app #abertura-falha::before {
+  content: "";
+  display: block;
+  width: min(10rem, 40vw, 34svh);
+  aspect-ratio: 1;
+  margin: 1.5rem auto .5rem;
+  border-radius: 50%;
+  background: #eedeca url(img/charles-celular.webp) 50% 25% / 224%;
+}
+.charles-app #abertura-falha a { margin-bottom: .65rem; }

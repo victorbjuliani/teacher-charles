@@ -45,7 +45,8 @@ const nomesDoMenu = botoesDaNavegacao(menuHtml ?? '').map(([texto]) => texto);
 function fixture(montarCiclo) {
   const registros = { ir: [], retorno: [], navegacao: [], letra: [], voltar: 0, quadros: [], rolagem: [] };
   const names = ['app', 'navegacao', 'menu', 'letter', 'estado', 'erro-sessao', 'aviso-sessao', 'repetir', 'reabrir', 'conexao'];
-  let opcoes, seletor, titulo, observar, grande = false, permitir = true, etapas = 0, iniciou = false, repetiu = false, recarregou = false;
+  const classes = new Set();
+  let opcoes, seletor, titulo, observar, permitir = true, etapas = 0, iniciou = false, repetiu = false, recarregou = false;
   const documento = new EventTarget();
   const janela = new EventTarget();
   janela.scrollTo = (...destino) => registros.rolagem.push(destino);
@@ -70,8 +71,9 @@ function fixture(montarCiclo) {
   elementos.app.querySelector = consulta => consulta === 'h1' ? titulo : seletor;
   documento.getElementById = id => elementos[id];
   documento.documentElement = { classList: {
-    contains: () => grande,
-    toggle: (_, valor) => { grande = valor; }
+    contains: nome => classes.has(nome),
+    add: nome => { classes.add(nome); },
+    toggle: (nome, valor) => { if (valor) classes.add(nome); else classes.delete(nome); }
   } };
   Object.defineProperty(elementos.app, 'ownerDocument', { value: documento });
   elementos.app.contains = filho => Boolean(filho && filho === titulo);
@@ -133,7 +135,7 @@ function fixture(montarCiclo) {
       seletor.value = letra;
       seletor.addEventListener('change', e => {
         assert.ok(e.bubbles);
-        grande = seletor.value === 'grande';
+        documento.documentElement.classList.toggle('large', seletor.value === 'grande');
         elementos.app.dispatchEvent(new Event('change'));
       });
       return seletor;
@@ -190,6 +192,16 @@ test('a montagem fornece módulos, catálogo legado e rotas reais de Conta e cen
   assert.equal(f.registros.conta.sessao, sessao);
   telas.cena(ctx, f.cena.id);
   assert.equal(f.registros.guiada.selecionada, f.cena);
+});
+
+test('a entrada marca abriu na raiz só depois de iniciar o ciclo sem exceção', () => {
+  assert.equal(fixture().documento.documentElement.classList.contains('abriu'), true);
+  let documento;
+  assert.throws(() => fixture(({ raiz }) => {
+    documento = raiz.ownerDocument;
+    return { iniciar() { throw new Error('falha sintética ao iniciar'); } };
+  }), /falha sintética ao iniciar/);
+  assert.equal(documento.documentElement.classList.contains('abriu'), false);
 });
 
 test('cada atalho do HTML empacotado abre a rota indicada pelo seu rótulo', () => {
@@ -640,7 +652,10 @@ test('sem a tela da conta, o aviso com ação traz o Charles; com a tela, só ga
     'background: #eedeca url(img/charles-celular.webp) 50% 25% / 224%']) assert.ok(retrato.includes(esperada), esperada);
   assert.ok(regra('.avisos p:not(:empty):not([hidden])').includes('text-wrap: balance'));
   // O seletor depende de os dois botões serem filhos de .avisos e de #app vir logo depois.
-  assert.match(html, /<div class="avisos">(?:(?!<\/div>)[\s\S])*id="repetir"(?:(?!<\/div>)[\s\S])*id="reabrir"(?:(?!<\/div>)[\s\S])*<\/div>\s*<main id="app" hidden>/);
+  // O recado da abertura é o único bloco dentro de .avisos.
+  const semRecado = html.replace(/<div id="abertura-falha">(?:(?!<\/?div\b)[\s\S])*<\/div>/, '');
+  assert.notEqual(semRecado, html);
+  assert.match(semRecado, /<div class="avisos">(?:(?!<\/div>)[\s\S])*id="repetir"(?:(?!<\/div>)[\s\S])*id="reabrir"(?:(?!<\/div>)[\s\S])*<\/div>\s*<main id="app" hidden>/);
 });
 
 test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legíveis ao rolar', () => {

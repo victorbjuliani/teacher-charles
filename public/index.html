@@ -16,6 +16,18 @@
   <link rel="stylesheet" href="guiada.css">
   <link rel="stylesheet" href="voz.css">
   <link rel="stylesheet" href="navegacao.css">
+  <style>
+    #abertura-falha { visibility: hidden; height: 0; overflow: hidden; }
+    html:not(.abriu) #abertura-falha { animation: abertura-falha 20s step-end forwards !important; }
+    html:not(.abriu) #estado { animation: abertura-espera 20s step-end forwards !important; }
+    html.falhou:not(.abriu) #abertura-falha { animation: none !important; visibility: visible; height: auto; overflow: visible; }
+    html.falhou:not(.abriu) #estado { display: none; }
+    @keyframes abertura-falha { to { visibility: visible; height: auto; overflow: visible; } }
+    @keyframes abertura-espera { to { visibility: hidden; height: 0; padding: 0; overflow: hidden; } }
+    #abertura-falha a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  </style>
+  <noscript><style>#abertura-falha { display: none !important; }</style></noscript>
+  <script src="abertura.js" defer></script>
   <script src="conversas.js" defer></script>
   <script src="plano.js" defer></script>
   <script type="module" src="charles.js"></script>
@@ -47,6 +59,10 @@
   </header>
   <div class="avisos">
     <p id="estado" role="status">Aguarde um instante…</p>
+    <div id="abertura-falha">
+      <p class="erro" role="alert">Não foi possível abrir o Teacher Charles. Confira a internet e tente de novo.</p>
+      <a class="apoio" href="">Tentar de novo</a>
+    </div>
     <p id="conexao" role="status" hidden>Você está sem internet.</p>
     <p id="erro-sessao" class="erro" role="status"></p>
     <p id="aviso-sessao" role="status"></p>

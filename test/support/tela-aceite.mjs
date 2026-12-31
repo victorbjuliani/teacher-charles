@@ -102,6 +102,7 @@ class No extends Alvo {
     const gravar = () => { this.className = [...nomes].join(' '); };
     return {
       contains: nome => nomes.has(nome),
+      add(nome) { nomes.add(nome); gravar(); },
       toggle(nome, ligar = !nomes.has(nome)) {
         if (ligar) nomes.add(nome); else nomes.delete(nome);
         gravar();
