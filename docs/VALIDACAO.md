@@ -52,7 +52,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Requisito | Prova | Resultado | Alcance |
 | --- | --- | --- | --- |
 | Ensaio local, com ouvir, repetir e descartar, sem envio. Na conversa guiada, termina em “Só praticar, sem enviar” | `voz`, Telas, Chrome | PASS | Microfone simulado |
-| Resposta gravada com “Responder ao Charles”, e a página desce até “Ver como transcrever” caber | `voz`, `rolagem`, Telas, Chrome | PASS | Conversa guiada e prática livre em 390 × 720 com as duas letras, 360 × 672 e 320 × 640. Com a letra maior, voltar do aviso só de transcrição deixa “Sua vez” acima da janela |
+| Resposta gravada com “Responder ao Charles”, e a página desce até “Ver como transcrever” caber | `voz`, `rolagem`, Telas, Chrome | PASS | Conversa guiada e prática livre em 390 × 720 com as duas letras, 360 × 672 e 320 × 640. Como a página não sobe, voltar do aviso só de transcrição deixa “Sua vez” acima da janela com a letra maior e em 320 × 640 |
 | Microfone desligado ao parar, sair ou ocultar a página | `voz`, Telas | PASS | Trilha simulada |
 | Aviso com destinatário, finalidade e prazo antes de enviar áudio ou texto | `voz`, `pratica`, Telas, Chrome | PASS | |
 | Avisos próprios para texto, transcrição e análise, com versão conferida no servidor | Serviços | PASS | |
