@@ -169,11 +169,12 @@ export function guiada(ctx, cena) {
       if (parte === 'abertura') void salvar();
     } else if (!completo) ctx.avisar('O áudio do exemplo não tocou. Você pode ler a frase.');
   }
-  async function guardar(fala, controle) {
+  async function guardar(fala, controle, recado = fraseGuardada) {
     if (controle.getAttribute('aria-disabled') === 'true') return;
     const recusa = recusaDaFrase(ctx.dados, fala);
     if (recusa) {
-      fraseGuardada.textContent = recusa;
+      recado.textContent = recusa;
+      recado.scrollIntoView({ block: 'nearest' });
       return;
     }
     controle.setAttribute('aria-disabled', 'true');
@@ -210,11 +211,16 @@ export function guiada(ctx, cena) {
   function exemplo(pai) {
     const { frase } = exemploDaEtapa(cena, estado.etapa);
     apoio(pai, 'Ver exemplo de resposta', 'exemplo', caixa => {
+      // O exemplo fica longe de `fraseGuardada`, então a recusa sai junto do botão.
+      const recado = status('erro');
       caixa.append(ingles('p', frase.en), acoes(
         botao('Ouvir exemplo', no => reproduzir(no, 'exemplo'), 'apoio', 'ondas'),
         botao('Ouvir exemplo devagar', no => reproduzir(no, 'exemplo', true), 'apoio', 'tartaruga'),
-        botao('Guardar frase', no => guardar(frase, no), 'simples', 'marcador')
-      ));
+        botao('Guardar frase', no => {
+          recado.textContent = '';
+          return guardar(frase, no, recado);
+        }, 'simples', 'marcador')
+      ), recado);
       apoio(caixa, 'Traduzir exemplo', 'exemplo', traduzir => traduzir.append(criar('p', frase.pt)));
     });
   }

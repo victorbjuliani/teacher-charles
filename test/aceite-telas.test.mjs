@@ -617,6 +617,17 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       assert.equal(navegador.enviados('/api/conta').length, antes, rotulo);
       assert.equal(tela.tem('Tentar de novo'), false);
     };
+    const nosDe = tela => [...tela.doc.documentElement.nos()];
+    // O recado vem logo depois do botão ou do grupo de ações dele, e o recado da tela não o repete.
+    function aoLado(tela, rotulo, recado, noGrupo = true) {
+      const botao = nosDe(tela).findLast(no => no.tag === 'button' && no.aVista() && no.rotulo === rotulo);
+      const vizinho = noGrupo ? botao.pai : botao;
+      const proximo = vizinho.pai.children[vizinho.pai.children.indexOf(vizinho) + 1];
+      assert.equal(proximo.aVista() && proximo.textContent, recado, rotulo);
+      assert.equal(proximo.getAttribute('role'), 'status');
+      const outros = nosDe(tela).filter(no => no.getAttribute('role') === 'status' && no.className !== 'erro');
+      assert.ok(outros.every(no => !no.textContent.includes(recado)), 'O recado da tela não repete a recusa');
+    }
     async function livre(tela, tema) {
       await tela.tocar('Prática livre');
       await tela.tocar('Escrever');
@@ -651,6 +662,17 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const campo = () => [...tela.doc.documentElement.nos()].find(no => no.tag === 'textarea' && no.aVista());
     await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
     assert.equal(campo().value, 'Friday at ten is great.');
+    await tela.tocar('Ver exemplo de resposta');
+    await assentar();
+    const antes = cheia.navegador.enviados('/api/conta').length;
+    await tela.tocar('Guardar frase', 1);
+    await assentar();
+    // Um recado na fala, que foi recusada antes, e outro no exemplo.
+    assert.equal(tela.texto().split(limite).length, 3);
+    const doExemplo = nosDe(tela).findLast(no => no.tag === 'button' && no.aVista() && no.rotulo === 'Guardar frase').pai;
+    assert.equal(doExemplo.pai.children[doExemplo.pai.children.indexOf(doExemplo) + 1].textContent, limite);
+    assert.equal(cheia.navegador.enviados('/api/conta').length, antes);
+    assert.equal(campo().value, 'Friday at ten is great.');
     tela.fechar();
 
     tela = await cheia.navegador.abrir();
@@ -658,15 +680,12 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Começar a conversa');
     await tela.ver('Sua vez');
     await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
-    await tela.tocar('Ouvir');
-    await tela.ate(() => !tela.texto().includes(limite), () => 'O recado anterior continua');
+    aoLado(tela, 'Guardar frase', limite);
+    assert.equal(tela.texto().split(limite).length, 2, 'O recado aparece uma vez só');
     await tela.tocar('Ver exemplo');
     await semEnvio(tela, cheia.navegador, 'Guardar exemplo', limite);
-    const exemplo = botaoAVista('Guardar exemplo');
-    const vizinho = exemplo.pai.children[exemplo.pai.children.indexOf(exemplo) + 1];
-    assert.equal(vizinho.textContent, limite);
-    assert.equal(vizinho.getAttribute('role'), 'status');
-    assert.equal(tela.texto().split(limite).length, 2, 'O recado aparece uma vez só');
+    aoLado(tela, 'Guardar exemplo', limite, false);
+    assert.equal(tela.texto().split(limite).length, 3, 'Um recado em cada botão recusado');
     assert.equal(tela.titulo, fala.ingles);
     assert.equal((await cheia.conta('dona')).dados.frases.length, 128);
     tela.fechar();
@@ -676,6 +695,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const tema = 'Quero remarcar a consulta para outra data:sexta,10h.';
     await livre(tela, tema);
     await semEnvio(tela, desligada.navegador, 'Guardar tema na conta', recusa + 'Mude esse trecho para guardar.');
+    aoLado(tela, 'Guardar tema na conta', recusa + 'Mude esse trecho para guardar.', false);
     assert.equal(tela.doc.documentElement.querySelector('blockquote').textContent, tema);
     await tela.tocar('Editar texto');
     assert.equal(campo().value, tema);
@@ -691,6 +711,16 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Começar a conversa');
     await tela.ver('Sua vez');
     await semEnvio(tela, navegador, 'Guardar frase', recusa + 'Por isso esta frase não foi guardada.');
+    assert.equal(tela.titulo, 'Open blob:x now.');
+    tela.fechar();
+
+    tela = await navegador.abrir();
+    await livre(tela, 'data:sexta,10h.');
+    await tela.tocar('Começar a conversa');
+    await tela.ver('Sua vez');
+    await tela.tocar('Bloquear novos envios');
+    await semEnvio(tela, navegador, 'Guardar tema na conta', recusa + 'Mude esse trecho para guardar.');
+    aoLado(tela, 'Guardar tema na conta', recusa + 'Mude esse trecho para guardar.', false);
     assert.equal(tela.titulo, 'Open blob:x now.');
   });
 

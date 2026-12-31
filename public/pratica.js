@@ -308,7 +308,7 @@ export function livre(ctx, temaInicial = '') {
     const avisar = ok ? mensagem : ctx.avisar ?? mensagem;
     if (campo === rodada && !vida.signal.aborted) avisar(ok ? sucesso() : 'Ainda não foi salvo. Você pode tentar de novo.');
   }
-  function guardarFrase(botao, { en, pt }, recusar = mensagem) {
+  function guardarFrase(botao, { en, pt }, recusar) {
     if (!textoValido(en, limiteTema) || !textoValido(pt, limiteTema)) {
       return mensagem('Só é possível guardar frases de até 400 caracteres em cada idioma.');
     }
@@ -316,12 +316,26 @@ export function livre(ctx, temaInicial = '') {
     if (recusa) return recusar(recusa);
     return guardar(botao, () => ctx.guardar({ en, pt, origem: 'livre' }), () => 'Frase guardada.');
   }
-  function guardarTema(botao) {
+  function guardarTema(botao, recusar) {
     const texto = fase === 'tema' ? campo.value.trim() : entrada;
     if (!textoValido(texto, limiteTema)) return mensagem('Escolha um tema de até 400 caracteres para guardar na conta.');
-    if (textoRecusado(texto)) return mensagem(`${trechoRecusado} Mude esse trecho para guardar.`);
+    if (textoRecusado(texto)) return recusar(`${trechoRecusado} Mude esse trecho para guardar.`);
     return guardar(botao, () => ctx.salvar({ ...ctx.dados, tema: texto }),
       () => fase !== 'tema' || campo.value.trim() === texto ? temaSalvo : '');
+  }
+  // A recusa sai junto do botão. Sem recusa, o recado fica oculto e não ocupa lugar entre os controles.
+  function comRecusa(rotulo, acao, ...estilo) {
+    const recado = Object.assign(criar('p', '', 'erro'), { hidden: true });
+    recado.setAttribute('role', 'status');
+    const controle = botao(rotulo, no => {
+      recado.hidden = true;
+      return acao(no, texto => {
+        recado.hidden = false;
+        recado.textContent = texto;
+        recado.scrollIntoView({ block: 'nearest' });
+      });
+    }, ...estilo);
+    return [controle, recado];
   }
   function trocarTema() {
     if (!janela.confirm(descarte)) return;
@@ -442,10 +456,12 @@ export function livre(ctx, temaInicial = '') {
     }, 'simples', 'traducao');
     traduzir.setAttribute('aria-expanded', 'false');
     const acoes = criar('div', '', 'acoes');
-    acoes.append(traduzir, botao('Guardar frase', no => guardarFrase(no, frase), 'simples', 'marcador'));
+    const [guardarFala, recado] = comRecusa('Guardar frase', (no, recusar) => guardarFrase(no, frase, recusar),
+      'simples', 'marcador');
+    acoes.append(traduzir, guardarFala);
     balao.append(cartao, nomear(frase.en, 'en'));
     onda = inserirOnda(balao);
-    balao.append(ritmos, acoes, traducao);
+    balao.append(ritmos, acoes, recado, traducao);
     return cartao;
   }
 
@@ -530,7 +546,8 @@ export function livre(ctx, temaInicial = '') {
     painel.className = convite ? 'pratica conversa pratica-convite' : 'pratica conversa';
     painel.replaceChildren();
     alternativas.replaceChildren(...convite ? [] : [criar('p', 'Se você escolher guardar o tema, ele ficará na sua conta.'),
-      botao('Guardar tema na conta', guardarTema, 'apoio')], audios, botao('Ver outras conversas', () => ctx.ir('catalogo')));
+      ...comRecusa('Guardar tema na conta', guardarTema, 'apoio')], audios,
+    botao('Ver outras conversas', () => ctx.ir('catalogo')));
     const balao = montarMesa(painel, convite ? 'cafe' : arteDoTema(fase === 'tema' ? campo.value : entrada));
     const turno = criar('section', '', folha ? 'faixa-xadrez pratica-editor pratica-folha' : 'faixa-xadrez pratica-editor');
     painel.append(turno);

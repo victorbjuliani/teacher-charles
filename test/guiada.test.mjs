@@ -1394,6 +1394,7 @@ test('com 128 frases, Guardar frase explica o limite junto ao controle e não en
   await tela.clique('Guardar frase');
   const recado = guardaDaFrase(tela);
   assert.equal(recado.textContent, 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.');
+  assert.deepEqual(recado.rolagem, { block: 'nearest' });
   assert.equal(recado.getAttribute('role'), 'status');
   assert.deepEqual(guardados, []);
   assert.equal(tela.escritas.length, escritas);
@@ -1437,18 +1438,62 @@ test('com vaga no caderno e o texto oculto, o toque mostra o texto, grava o apoi
   assert.equal(tela.no('button', 'Ver texto').getAttribute('aria-expanded'), 'true', 'O segundo toque não oculta o texto');
 });
 
-test('com 128 frases, o Guardar frase do exemplo também explica o limite e não envia', async () => {
+// O último “Guardar frase” da tela é o do exemplo. O recado dele vem logo depois das ações.
+function guardarDoExemplo(tela) {
+  const controle = [...tela.raiz.nos()].findLast(no => no.textContent === 'Guardar frase' && no.tagName === 'button' && no.visivel);
+  const { children } = controle.parent.parent, recado = children[children.indexOf(controle.parent) + 1];
+  assert.equal(controle.parent.parent.children[0].textContent, 'Ver exemplo de resposta');
+  assert.equal(recado.getAttribute('role'), 'status');
+  assert.equal(recado.className, 'erro');
+  return { controle, recado };
+}
+const recadoDoLimite = 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.';
+const telasDoExemplo = {
+  'durante a conversa': async () => {},
+  'no cartão final': async tela => { tela.clique('Encerrar conversa'); await setImmediate(); }
+};
+
+for (const [onde, chegar] of Object.entries(telasDoExemplo)) {
+  for (const [motivo, recusa, frases, en] of [['128 frases', recadoDoLimite, cadernoLotado(), cena.exemplo.en],
+    ['trecho recusado', 'A conta não guarda texto com “data:” colado a uma vírgula nem com “blob:”. Por isso esta frase não foi guardada.',
+      [], 'Open blob:x now.']]) {
+    test(`com ${motivo}, a recusa do exemplo ${onde} sai depois das ações dele, sem envio`, async () => {
+      const guardados = [];
+      const tela = fixture({ dados: { frases }, cenaAtual: { ...cena, exemplo: { ...cena.exemplo, en } },
+        guardar: async fala => { guardados.push(fala); return true; } });
+      await abrir(tela);
+      await chegar(tela);
+      tela.alternar('Ver exemplo de resposta');
+      guardaDaFrase(tela).textContent = 'Recado anterior.';
+      const escritas = tela.escritas.length;
+      const { controle, recado } = guardarDoExemplo(tela);
+      assert.equal(recado.textContent, '');
+      await controle.click();
+      assert.equal(recado.textContent, recusa);
+      assert.deepEqual(recado.rolagem, { block: 'nearest' });
+      assert.equal(guardaDaFrase(tela).textContent, 'Recado anterior.');
+      assert.deepEqual(guardados, []);
+      assert.equal(tela.escritas.length, escritas);
+      assert.deepEqual(tela.avisos, []);
+      assert.equal(controle.getAttribute('aria-disabled') ?? 'false', 'false');
+    });
+  }
+}
+
+test('com vaga no caderno, o novo toque limpa a recusa do exemplo e guarda a frase', async () => {
   const guardados = [];
   const tela = fixture({ dados: { frases: cadernoLotado() },
     guardar: async fala => { guardados.push(fala); return true; } });
   await abrir(tela);
   tela.alternar('Ver exemplo de resposta');
-  const controles = [...tela.raiz.nos()].filter(no => no.textContent === 'Guardar frase' && no.tagName === 'button' && no.visivel);
-  assert.equal(controles.length, 2);
-  await controles[1].click();
-  assert.equal(guardaDaFrase(tela).textContent, 'Você já guardou 128 frases, o limite da conta. Retire uma em Frases para guardar outra.');
-  assert.deepEqual(guardados, []);
-  assert.deepEqual(tela.avisos, []);
+  const { controle, recado } = guardarDoExemplo(tela);
+  await controle.click();
+  assert.equal(recado.textContent, recadoDoLimite);
+  tela.ctx.dados.frases.pop();
+  await controle.click();
+  assert.equal(recado.textContent, '');
+  assert.equal(guardaDaFrase(tela).textContent, 'Frase guardada.');
+  assert.deepEqual(guardados, [{ ...cena.exemplo, origem: cena.titulo }]);
 });
 
 for (const idioma of ['en', 'pt']) {
