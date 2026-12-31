@@ -338,7 +338,10 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       if (!resposta.ok) {
         if (!aviso || [429, 503].includes(resposta.status)) {
           const modalidade = comAnalise ? 'A transcrição com análise de clareza' : 'A transcrição';
-          return local(`${modalidade} está indisponível agora. Você pode tentar mais tarde ou escrever.`);
+          // Com a reserva consumida, a mesma chave só receberia 409.
+          const consumida = resposta.headers?.get('X-Charles-Reserva') === 'consumida';
+          const saida = consumida ? 'regravar' : 'tentar';
+          return local(`${modalidade} está indisponível agora. Você pode ${saida} mais tarde ou escrever.`, !consumida);
         }
         const falha = comAnalise ? 'Não consegui transcrever e conferir a clareza nesta gravação.'
           : 'Não consegui transcrever esta gravação.';

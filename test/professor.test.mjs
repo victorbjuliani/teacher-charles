@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enviar, fixture, historicoCompleto, inicio, lerErro, modeloCharles, fala, origem, simularProvedor } from './servicos-fixture.mjs';
+import { consumida, enviar, fixture, historicoCompleto, inicio, lerErro, modeloCharles, fala, origem, simularProvedor } from './servicos-fixture.mjs';
 
 test('envia somente tema e turnos necessários ao Sonnet 5.6 e retorna os cinco campos', async t => {
   const { env } = await fixture(t);
@@ -108,7 +108,7 @@ test('descarta recusas e saídas incompletas da prática, sem mostrar a resposta
     [modeloCharles({ ...fala, ingles: 'x'.repeat(601) }), 502]
   ]) {
     chamadas.mock.mockImplementationOnce(async () => resultado);
-    await lerErro(await enviar(env), status);
+    await lerErro(await enviar(env), status, consumida);
   }
   chamadas.mock.mockImplementationOnce(async () => Response.json({
     stop_reason: 'end_turn',

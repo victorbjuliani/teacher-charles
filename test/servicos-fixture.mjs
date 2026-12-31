@@ -119,8 +119,11 @@ export async function enviar(env, {
   return resposta;
 }
 
-export async function lerErro(resposta, status) {
+// O terceiro argumento só entra nos erros que chegam depois de a reserva ser gravada.
+export const consumida = 'consumida';
+export async function lerErro(resposta, status, reserva = null) {
   assert.equal(resposta.status, status);
+  assert.equal(resposta.headers.get('x-charles-reserva'), reserva);
   const dados = await resposta.json();
   assert.deepEqual(Object.keys(dados), ['erro']);
   assert.ok(dados.erro.length);

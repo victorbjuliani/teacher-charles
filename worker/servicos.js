@@ -247,5 +247,8 @@ async function apiServico(request, env, id, servico, cfg = configurarServico(env
     throw erro;
   }
 
-  return chamarProvedor(request, servico, opcoes);
+  const resposta = await chamarProvedor(request, servico, opcoes);
+  // A reserva já existe: repetir a mesma chave só receberia 409. O cabeçalho avisa a tela.
+  if (!resposta.ok) resposta.headers.set('X-Charles-Reserva', 'consumida');
+  return resposta;
 }
