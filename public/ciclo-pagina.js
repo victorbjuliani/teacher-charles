@@ -1,3 +1,4 @@
+import { criarPergunta } from './pergunta.js';
 import { abrirSessao } from './sessao.js';
 import { limiteFrases } from './regras-conta.js';
 
@@ -24,10 +25,12 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     liberada: liberada(), expirada, erro: erroConsulta ?? erro, aviso: aviso || avisoSessao,
     recuperando: Boolean(reenvio), rota
   });
+  const pergunta = criarPergunta(documento, focarTitulo);
   const letra = grande => documento.documentElement.classList.toggle('large', Boolean(grande));
   const avisar = texto => { aviso = texto; publicar(); };
 
   function desmontar() {
+    pergunta.fechar();
     const anterior = pagina;
     pagina = lugar = undefined;
     aviso = '';
@@ -73,7 +76,8 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
       aoConfirmarDados: fn => { atual.confirmar = fn; },
       avisar: texto => { if (disponivel()) avisar(texto); },
       sessaoExpirada: () => { if (vigente()) expirar(); },
-      falar: async (...args) => disponivel() && await audio.falar(...args) && disponivel(),
+      perguntar: async textos => disponivel() && pergunta.perguntar(textos),
+      falar: async (...args) => !pergunta.aberta && disponivel() && await audio.falar(...args) && disponivel(),
       pararAudio: () => { if (vigente()) audio.pararAudio(); },
       montarVoz: (local, opcoes) => vigente() ? audio.montarVoz(local, {
         ...opcoes, conta: sessao.conta, signal: opcoes.signal ? AbortSignal.any([signal, opcoes.signal]) : signal
@@ -115,6 +119,13 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     publicar();
   }
 
+  function focarTitulo() {
+    const titulo = raiz.querySelector('h1');
+    // A tela que perdeu a sessão já saiu quando a pergunta dela se fecha.
+    if (!titulo) return;
+    titulo.tabIndex = -1;
+    titulo.focus({ preventScroll: true });
+  }
   const statusDaVoz = () => raiz.querySelector('.voz > [role="status"]');
   // Desmontar apaga o lugar guardado. Só a mesma tela, com a conta conferida, volta a ele.
   function reaparecer() {
@@ -127,11 +138,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     // Cada etapa da conversa nasce numa `.mesa` nova. A que abriu com a página oculta começa no alto.
     documento.defaultView.scrollTo(0, raiz.querySelector('.mesa') === mesa ? topo : 0);
     foco?.focus({ preventScroll: true });
-    if (documento.activeElement !== foco) {
-      const titulo = raiz.querySelector('h1');
-      titulo.tabIndex = -1;
-      titulo.focus({ preventScroll: true });
-    }
+    if (documento.activeElement !== foco) focarTitulo();
     // O leitor de tela só anuncia o que muda numa região já exposta. Por isso o recado entra depois da tela.
     if (novo) setTimeout(() => {
       if (status.textContent) return;
@@ -140,8 +147,17 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     }, 150);
   }
 
+  // Devolve uma promessa só quando a tela precisa perguntar antes de sair.
   function ir(nome, argumento, registrar = true) {
-    if (!liberada() || !Object.hasOwn(telas, nome) || pagina?.sair?.() === false) return false;
+    if (!liberada() || !Object.hasOwn(telas, nome) || pergunta.aberta) return false;
+    const atual = pagina;
+    const resposta = atual?.sair?.();
+    if (resposta === false) return false;
+    if (!resposta?.then) return abrir(nome, argumento, registrar);
+    return resposta.then(saiu => saiu && pagina === atual && liberada() && abrir(nome, argumento, registrar));
+  }
+
+  function abrir(nome, argumento, registrar) {
     if (rota.nome === nome && rota.argumento === argumento) return true;
     rota = { nome, argumento };
     avisoSessao = '';
@@ -240,6 +256,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
   function visibilidade(escondida) {
     oculta = escondida;
     if (!oculta) return conferir();
+    pergunta.fechar();
     consulta++;
     if (liberada()) lugar = {
       foco: documento.activeElement, topo: documento.defaultView.scrollY,
@@ -252,7 +269,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
 
   return {
     iniciar, ir, repetir, visibilidade,
-    voltar: () => liberada() && pagina.voltar?.(),
+    voltar: () => liberada() && !pergunta.aberta && pagina.voltar?.(),
     ajustarLetra: grande => pagina?.ctx.ajustarLetra(grande),
     limparAviso: () => avisar('')
   };

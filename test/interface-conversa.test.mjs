@@ -79,7 +79,7 @@ test('em janela baixa, quem grava fica com “Parar gravação” à vista, a ta
 
 test('as folhas das telas só citam classes que alguma tela usa', () => {
   const ler = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
-  const telas = ['charles', 'plano-ui', 'perfil-ui', 'guiada', 'pratica', 'voz', 'retorno-oral', 'mesa-ui', 'sessao']
+  const telas = ['charles', 'plano-ui', 'perfil-ui', 'guiada', 'pratica', 'voz', 'retorno-oral', 'mesa-ui', 'sessao', 'pergunta']
     .map(nome => ler(nome + '.js')).join('') + ler('index.html');
   for (const folha of ['interface', 'navegacao', 'perfil', 'pratica', 'guiada', 'voz']) {
     const seletores = ler(folha + '.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{[^{}]*\}/g, '{}');

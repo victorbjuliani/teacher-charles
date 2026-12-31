@@ -481,5 +481,6 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   inicio('', false);
   if (signal?.aborted) desmontar();
   desmontar.pendente = () => Boolean(vez);
+  desmontar.gravando = () => Boolean(corpo.querySelector('.voz-parar'));
   return desmontar;
 }

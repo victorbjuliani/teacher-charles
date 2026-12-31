@@ -20,6 +20,10 @@ const notasConversa = {
   fala: 'Você confirmou o combinado em voz alta.',
   editada: 'Você confirmou o combinado com uma transcrição que editou.'
 };
+const saida = {
+  titulo: 'Sair desta resposta?', frase: 'O rascunho e a gravação desta resposta serão descartados.',
+  manter: 'Continuar respondendo', descartar: 'Sair e descartar'
+};
 const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
 
 export function guiada(ctx, cena) {
@@ -413,7 +417,9 @@ export function guiada(ctx, cena) {
     if (etapa === 'abertura') prepararEscuta(turno);
     prepararResposta(etapa);
     turno.append(resposta, botao('Pausar', async controle => {
-      if (!confirmarSaida()) return;
+      const pode = confirmarSaida();
+      // Depois da pergunta, a tela pode já ter saído.
+      if (pode !== true && !(await pode && painel.contains(controle))) return;
       parar();
       pararVoz();
       montarVoz(etapa);
@@ -500,7 +506,7 @@ export function guiada(ctx, cena) {
     painel.remove();
   }
   const confirmarSaida = () => !(campo?.value.trim() || gravador?.pendente()) ||
-    doc.defaultView.confirm('O rascunho e a gravação desta resposta serão descartados. Quer sair?');
+    ctx.perguntar(saida);
   ctx.aoSair(confirmarSaida);
   ctx.aoVoltar(() => {
     if (!fecharDica) return false;

@@ -34,7 +34,10 @@ class Elemento extends EventTarget {
     }
   }
   prepend(filho) { this.append(filho); this.filhos.unshift(this.filhos.pop()); }
-  querySelector(tag) { return this.todos().find(el => el.tagName === tag.toUpperCase()); }
+  querySelector(seletor) {
+    return this.todos().find(el => seletor.startsWith('.') ? el.className?.split(' ').includes(seletor.slice(1))
+      : el.tagName === seletor.toUpperCase());
+  }
   contains(alvo) { return this === alvo || this.filhos.some(el => el.contains(alvo)); }
   replaceChildren(...filhos) {
     for (const filho of this.filhos) filho.pai = null;
@@ -726,15 +729,20 @@ test('a pendência acompanha a tentativa até confirmar ou voltar ao início', a
   });
   const { desmontar, eventos } = montar(tela);
   assert.equal(desmontar.pendente(), false, 'tela inicial');
+  assert.equal(desmontar.gravando(), false, 'tela inicial');
   await tela.clicar('Gravar minha resposta');
   assert.equal(desmontar.pendente(), true, 'espera da permissão');
+  assert.equal(desmontar.gravando(), false, 'espera da permissão');
   permissao.resolver(tela.fluxo());
   await setImmediate();
   assert.equal(desmontar.pendente(), true, 'captura');
+  assert.equal(desmontar.gravando(), true, 'captura');
   await tela.clicar('Parar gravação');
   assert.equal(desmontar.pendente(), true, 'espera do último trecho');
+  assert.equal(desmontar.gravando(), false, 'espera do último trecho');
   tela.gravadores[0].finalizar();
   assert.equal(desmontar.pendente(), true, 'ensaio local');
+  assert.equal(desmontar.gravando(), false, 'ensaio local');
   await tela.clicar('Ver como transcrever');
   assert.equal(desmontar.pendente(), true, 'consulta do aviso');
   metadados.resolver(resposta(aviso));
@@ -745,6 +753,7 @@ test('a pendência acompanha a tentativa até confirmar ou voltar ao início', a
   transcricao.resolver(resposta({ texto: frase }));
   await setImmediate();
   assert.equal(desmontar.pendente(), true, 'conferência da transcrição');
+  assert.equal(desmontar.gravando(), false, 'conferência da transcrição');
   await tela.clicar('Confirmar resposta');
   assert.equal(desmontar.pendente(), false, 'confirmação');
   assert.deepEqual(eventos, [[frase, 'fala']]);

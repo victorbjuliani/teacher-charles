@@ -58,6 +58,19 @@ body.charles-app {
 .charles-app .erro {
   color: var(--red, #a32120);
 }
+.charles-app .pergunta {
+  width: min(92vw, 26rem);
+  max-width: none;
+  margin: auto;
+  padding: 1.5rem clamp(1rem, 5vw, 1.5rem) 1.25rem;
+  color: var(--ink);
+  text-align: center;
+  overscroll-behavior: contain;
+}
+.charles-app .pergunta::backdrop { background: oklch(27% .048 197 / .6); }
+.charles-app .pergunta > p { margin-block: .5rem 1.25rem; }
+.charles-app .pergunta > button { display: flex; width: 100%; }
+.charles-app .pergunta > .simples { margin-block-start: .6rem; }
 
 .charles-app .cena {
   position: relative;

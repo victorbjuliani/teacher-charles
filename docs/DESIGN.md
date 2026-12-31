@@ -18,6 +18,8 @@ O caderno do Charles abre Progresso, Frases, Conta e Ajuda, ao lado do título. 
 
 Quando a conta não abre ou a sessão termina, o retrato do Charles acompanha o recado e a única ação. O recado de uma conferência que falhou sai assim que a conta volta a responder. Depois da transcrição, o campo fica sem fundo até a pessoa tocar em “Editar texto”.
 
+Antes de descartar uma conversa, um rascunho ou uma gravação, o app pergunta na própria tela. A pergunta é um diálogo modal sobre o papel, com um título, uma frase que diz o que será descartado e dois botões na largura toda. O verde vem primeiro, recebe o foco e mantém tudo como está. O segundo diz a ação e o descarte, como “Pausar e descartar”. Fechar com Esc ou com o voltar do aparelho vale como o verde, e tocar fora não fecha. Abra uma pergunta por vez, só quando há algo a perder. Enquanto ela está aberta, nenhum áudio começa. Ao fechar, o foco volta a quem a abriu ou ao botão “Menu”. Se esse controle saiu da tela, vai ao título. Não use as caixas de confirmação do navegador.
+
 No cabeçalho, a ordem do foco acompanha a leitura. No celular vêm Aa, Menu e abas. No computador as abas ficam à esquerda e recebem o foco primeiro, com `reading-flow`. Navegadores sem esse recurso seguem a ordem do documento.
 
 Deixe o conteúdo quebrar entre palavras ao ampliar a letra. Quando faltar espaço, o ícone ou o objeto sobe para cima do texto e a margem lateral diminui. A fonte continua do mesmo tamanho. Preserve alvos de pelo menos 44 px, ação principal de pelo menos 56 px, foco visível e redução de movimento. Confira o rosto, a ponta do balão e a primeira ação em 320, 390 e 1280 px, com letra maior e zoom. Quando chegar a vez da pessoa responder, a imagem pode ceder espaço ao teclado.

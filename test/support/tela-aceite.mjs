@@ -5,14 +5,14 @@ import { runInThisContext } from 'node:vm';
 import { origem } from './artefato-aceite.mjs';
 
 // Navegador mínimo para usar as telas que o pacote serve. Não calcula CSS nem layout:
-// um nó está à vista se nenhum `hidden`, `inert` ou `details` fechado o esconde.
+// um nó está à vista se nenhum `hidden`, `inert`, `details` fechado ou `dialog` fechado o esconde.
 const vazias = new Set(['meta', 'link', 'img', 'br', 'input']);
 const focalizaveis = new Set(['button', 'textarea', 'select', 'input', 'a', 'summary']);
 // Os ícones que as telas pediram, para conferir no SVG servido.
 export const icones = new Set();
 const limpar = texto => texto.replaceAll('\u00AD', '').replace(/\s+/g, ' ').trim();
 
-class Alvo {
+export class Alvo {
   #ouvintes = [];
   addEventListener(tipo, fn, opcoes = {}) {
     const { capture = false, once = false, signal } = typeof opcoes === 'boolean' ? { capture: opcoes } : opcoes;
@@ -144,6 +144,7 @@ class No extends Alvo {
     const { pai } = this;
     pai.childNodes.splice(pai.childNodes.indexOf(this), 1);
     this.pai = null;
+    this.ownerDocument.sairDoTopo(this);
     this.ownerDocument.mudou(pai);
   }
   contains(no) {
@@ -167,7 +168,7 @@ class No extends Alvo {
   aVista() {
     if (!this.isConnected) return false;
     for (let no = this; no; no = no.pai) {
-      if (no.hidden || no.inert || no.tag === 'noscript') return false;
+      if (no.hidden || no.inert || no.tag === 'noscript' || (no.tag === 'dialog' && !no.open)) return false;
       if (no.pai?.tag === 'details' && !no.pai.open && no.tag !== 'summary') return false;
     }
     return true;
@@ -177,10 +178,31 @@ class No extends Alvo {
     return this.childNodes.map(no => no instanceof No ? no.textoAVista() : no.textContent)
       .join(this.children.length ? '\n' : '');
   }
+  // Com um diálogo modal aberto, o resto da página continua à vista, mas não recebe toque nem foco.
+  aoAlcance() { return this.aVista() && (this.ownerDocument.modal?.contains(this) ?? true); }
+  closest(seletor) {
+    for (let no = this; no; no = no.pai) if (combina(no, seletor)) return no;
+    return null;
+  }
+  showModal() {
+    if (this.open || !this.isConnected) throw new DOMException('O diálogo já está aberto ou fora da página.', 'InvalidStateError');
+    this.focoAnterior = this.ownerDocument.activeElement;
+    this.open = true;
+    this.ownerDocument.modais.push(this);
+    [...this.nos()].find(no => focalizaveis.has(no.tag))?.focus();
+  }
+  // O foco volta na hora. O evento `close` só chega depois, numa tarefa própria.
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    this.ownerDocument.sairDoTopo(this);
+    this.focoAnterior.focus();
+    void setImmediate().then(() => this.dispatchEvent(new Event('close')));
+  }
   get rotulo() { return limpar(this.getAttribute('aria-label') ?? this.textoAVista()); }
   // Como no navegador, só um controle ou quem tem tabindex recebe o foco.
   focus() {
-    if (!this.aVista() || this.disabled || !(focalizaveis.has(this.tag) || this.tabIndex !== undefined)) return;
+    if (!this.aoAlcance() || this.disabled || !(focalizaveis.has(this.tag) || this.tabIndex !== undefined)) return;
     this.ownerDocument.focado = this;
     this.dispatchEvent(new Event('focusin', { bubbles: true }));
   }
@@ -204,8 +226,9 @@ for (const [propriedade, atributo = propriedade] of [['id'], ['className', 'clas
   });
 }
 
-class Documento extends Alvo {
+export class Documento extends Alvo {
   baixados = [];
+  modais = [];
   hidden = false;
   #observadores = new Set();
   constructor(html, janela) {
@@ -226,6 +249,13 @@ class Documento extends Alvo {
   }
   get body() { return this.documentElement.querySelector('body'); }
   get activeElement() { return this.focado?.aVista() && !this.focado.disabled ? this.focado : this.body; }
+  get modal() { return this.modais.at(-1); }
+  sairDoTopo(no) { this.modais = this.modais.filter(modal => modal !== no); }
+  // Esc e o voltar do Android com um diálogo aberto. Sem toque recente, o navegador fecha sem oferecer o `cancel`.
+  pedirFechamento({ comCancel = true } = {}) {
+    const { modal } = this;
+    if (!comCancel || modal.dispatchEvent(new Event('cancel', { cancelable: true }))) modal.close();
+  }
   createElement(tag) { return new No(tag, this); }
   createElementNS(_, tag) { return new No(tag, this); }
   getElementById(id) { return this.documentElement.querySelector('#' + id); }
@@ -263,8 +293,8 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
   });
 
   const navegador = {
-    papel: 'dona', armazenado: new Map(), pedidos: [], externos: [], tocados: [], falados: [], perguntas: [],
-    aceitar: true, microfone: true, trilhasVivas: 0, abrir
+    papel: 'dona', armazenado: new Map(), pedidos: [], externos: [], tocados: [], falados: [],
+    microfone: true, trilhasVivas: 0, abrir
   };
   const enviados = rota => navegador.pedidos.filter(({ metodo, url }) => metodo !== 'GET' && url.startsWith(rota));
   navegador.enviados = enviados;
@@ -310,7 +340,6 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
 
     Object.assign(janela, {
       location: { pathname: '/', reload() {} }, crypto, scrollY: 0, scrollTo(_, topo) { this.scrollY = topo; },
-      confirm(pergunta) { navegador.perguntas.push(pergunta); return navegador.aceitar; },
       fetch: seguir,
       MutationObserver: class {
         constructor(fn) { this.fn = fn; }
@@ -387,12 +416,19 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
       }
     }
     const controles = rotulo => [...doc.documentElement.nos()].filter(no =>
-      ['button', 'summary', 'label'].includes(no.tag) && no.aVista() && no.rotulo === rotulo);
+      ['button', 'summary', 'label'].includes(no.tag) && no.aoAlcance() && no.rotulo === rotulo);
     const tela = {
       doc, texto,
       get titulo() { return limpar(doc.getElementById('app').querySelector('h1')?.textContent ?? ''); },
       get foco() { return doc.activeElement; },
       get saiu() { return saiu; },
+      // Onde a pessoa está no histórico do navegador e quantas entradas ele tem.
+      get historico() { return [posicao, entradas.length]; },
+      get pergunta() {
+        const { modal } = doc;
+        return modal && { titulo: modal.querySelector('h2').textContent, frase: modal.querySelector('p').textContent,
+          botoes: modal.querySelectorAll('button').map(no => no.textContent) };
+      },
       get rolagem() { return janela.scrollY; },
       rolar(topo) { janela.scrollY = topo; },
       // Como ao trocar de aplicativo no aparelho: a página avisa que foi ocultada e depois que voltou.
@@ -418,7 +454,7 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
         await setImmediate();
       },
       async escrever(valor) {
-        const [campo] = [...doc.documentElement.nos()].filter(no => no.tag === 'textarea' && no.aVista());
+        const [campo] = [...doc.documentElement.nos()].filter(no => no.tag === 'textarea' && no.aoAlcance());
         assert.ok(campo && !campo.readOnly, 'Nenhum campo de texto livre à vista');
         campo.focus();
         campo.value = valor;

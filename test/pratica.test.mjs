@@ -91,6 +91,16 @@ const professor = {
   exemplo: 'Could I book a room for Friday?', sentido: 'Posso reservar um quarto para sexta?'
 };
 const hotel = 'Quero um quarto mais silencioso.';
+const perguntas = {
+  sair: { titulo: 'Sair da conversa?', frase: 'O diálogo e os rascunhos desta prática serão descartados.',
+    manter: 'Continuar a conversa', descartar: 'Sair e descartar' },
+  mudar: { titulo: 'Mudar de assunto?', frase: 'O diálogo e os rascunhos desta prática serão descartados.',
+    manter: 'Manter este assunto', descartar: 'Mudar e descartar' },
+  gravando: { titulo: 'Pausar agora?', frase: 'A gravação será descartada.',
+    manter: 'Continuar gravando', descartar: 'Pausar e descartar' },
+  parada: { titulo: 'Pausar agora?', frase: 'A gravação será descartada.',
+    manter: 'Voltar à gravação', descartar: 'Pausar e descartar' }
+};
 const opaca = 'conta-de-teste';
 const json = (dados, status) => Response.json(dados, { status });
 
@@ -101,7 +111,8 @@ function montar({
 } = {}) {
   const requisicoes = [];
   const confirmacoes = [];
-  const confirm = [];
+  // O que a pessoa responde a cada pergunta. Sem resposta combinada, ela descarta.
+  const escolhas = [];
   const navegacoes = [];
   const recomendacoes = [];
   const estados = {
@@ -118,7 +129,6 @@ function montar({
   const raiz = doc.createElement('main');
   doc.defaultView = Object.assign(new EventTarget(), {
     crypto: { randomUUID },
-    confirm: aviso => { confirmacoes.push(aviso); return confirm.shift() ?? true; },
     fetch: async (url, opcoes) => {
       assert.ok(['/api/pratica', '/api/conta'].includes(url));
       const metodo = opcoes.method ?? 'GET';
@@ -147,15 +157,24 @@ function montar({
       estados.resumos.push(argumentos);
       return sugerirResumo(argumentos);
     },
+    perguntar: async textos => { confirmacoes.push(textos); return escolhas.shift() ?? true; },
     pararAudio: () => { estados.parou++; },
     montarVoz: (local, opcoes) => {
       estados.voz.push(opcoes);
       estados.locaisVoz.push(local);
       const desmontar = () => { estados.desmontouVoz++; estados.vozPendente = false; };
-      if (!gravadorSemPendencia) desmontar.pendente = () => estados.vozPendente === true;
+      if (!gravadorSemPendencia) {
+        desmontar.pendente = () => estados.vozPendente === true;
+        desmontar.gravando = () => estados.gravando === true;
+      }
       return desmontar;
     },
-    ir: (...caminho) => { if (aoSair()) navegacoes.push(caminho); },
+    // Como no ciclo da página: sem nada a perder, sai na hora. Com pergunta, espera a resposta.
+    ir(...caminho) {
+      const seguir = saiu => { if (saiu === true) navegacoes.push(caminho); };
+      const resposta = aoSair();
+      return resposta?.then ? resposta.then(seguir) : seguir(resposta);
+    },
     aoSair: fn => { aoSair = fn; },
     aoVoltar: fn => { voltar = fn; },
     sessaoExpirada: () => { estados.expirou++; }
@@ -202,7 +221,7 @@ function montar({
     if (no.hidden) return '';
     return no.getAttribute('role') === 'status' ? no.textContent : no.filhos.map(filho => status(filho)).join('');
   }
-  return { raiz, doc, ctrl, ctx, sair, confirm, confirmacoes, consultarSaida: () => aoSair(), voltar: () => voltar(), estados, navegar: navegacoes,
+  return { raiz, doc, ctrl, ctx, sair, escolhas, confirmacoes, consultarSaida: () => aoSair(), voltar: () => voltar(), estados, navegar: navegacoes,
     recomendacoes, requisicoes, botao, clicar, campo, post, status, procurar, visivel, texto, escrever, enviarTexto, fila };
 }
 
@@ -218,10 +237,15 @@ async function comecar(opcoes = {}) {
   return tela;
 }
 
-function mudarDeAssunto(tela) {
+async function mudarDeAssunto(tela) {
   if (tela.botao('Voltar')) tela.clicar('Voltar');
   tela.clicar('Pausar');
-  tela.clicar('Mudar de assunto');
+  await tela.clicar('Mudar de assunto');
+}
+
+async function sairPor(tela, rotulo) {
+  tela.clicar(rotulo);
+  await setImmediate();
 }
 
 async function responder(tela, texto) {
@@ -413,7 +437,7 @@ test('aviso incompleto ou desativado permite só ações locais e conta a pedido
     assert.match(tela.status(), /Tema guardado/);
     tela.clicar('Editar texto');
     tela.clicar('Usar transporte');
-    tela.clicar('Praticar com os áudios');
+    await sairPor(tela, 'Praticar com os áudios');
     assert.deepEqual(tela.recomendacoes, [[{ id: 'trem', habilidade: 'transporte' }]]);
     assert.deepEqual(tela.navegar, [['cena', 'trem']]);
   }
@@ -422,14 +446,14 @@ test('aviso incompleto ou desativado permite só ações locais e conta a pedido
 test('sem relação clara ou sem cena da habilidade abre o catálogo', async () => {
   const tela = await pronta({ avisos: [{ ativo: false }], contaDados: { preferencias: { interesse: 'transporte' } },
     sugerirHabilidade: ({ tema }) => tema === 'I need a hotel reservation.' ? 'reservas' : undefined });
-  tela.clicar('Praticar com os áudios');
+  await sairPor(tela, 'Praticar com os áudios');
   assert.deepEqual(tela.recomendacoes, []);
   assert.deepEqual(tela.navegar, [['catalogo', undefined]]);
   tela.escrever('I need a hotel reservation.');
   const campo = tela.campo();
   tela.clicar('Conferir antes de enviar');
   tela.ctx.cenas.shift();
-  tela.clicar('Praticar com os áudios');
+  await sairPor(tela, 'Praticar com os áudios');
   assert.deepEqual(tela.navegar.at(-1), ['catalogo', 'reservas']);
   campo.value = 'x'.repeat(401);
   await tela.clicar('Guardar tema na conta');
@@ -623,7 +647,7 @@ test('mudar de assunto cancela a espera sem oferecer áudios por falha de rede',
   const novo = Promise.withResolvers();
   const tela = await comecar({ respostas: [professor, antigo.promise, novo.promise] });
   const envio = responder(tela, 'Pode ser na sexta?');
-  mudarDeAssunto(tela);
+  await mudarDeAssunto(tela);
   const cancelado = tela.post().at(-1).signal;
   assert.equal(cancelado.aborted, true);
   antigo.reject(cancelado.reason);
@@ -642,13 +666,13 @@ test('trocar de tema ou sair pede confirmação, cancela a chamada e descarta o 
   const tela = await comecar({ respostas: [professor, pendente.promise, professor] });
   const envio = responder(tela, 'Uma resposta inconclusiva');
   assert.equal(tela.post().at(-1).signal.aborted, false);
-  tela.confirm.push(false);
-  mudarDeAssunto(tela);
+  tela.escolhas.push(false);
+  await mudarDeAssunto(tela);
   assert.equal(tela.post().at(-1).signal.aborted, true);
   tela.clicar('Retomar a conversa');
   tela.clicar('Escrever');
   assert.equal(tela.texto(), 'Uma resposta inconclusiva');
-  mudarDeAssunto(tela);
+  await mudarDeAssunto(tela);
   assert.equal(tela.doc.activeElement.textContent, 'O que vamos praticar?');
   assert.equal(tela.botao('Retomar meu tema'), undefined);
   assert.equal(tela.estados.voz.at(-1).rotulo, 'Dizer meu tema');
@@ -661,10 +685,10 @@ test('trocar de tema ou sair pede confirmação, cancela a chamada e descarta o 
   assert.equal(tela.procurar(no => no.tag === 'details' && no.textContent.startsWith('Privacidade')).open, true);
   await tela.enviarTexto();
   assert.deepEqual(JSON.parse(tela.post().at(-1).body), { tema: 'Cinema', historico: [] });
-  tela.confirm.push(false);
-  assert.equal(tela.consultarSaida(), false);
-  assert.match(tela.confirmacoes.at(-1), /diálogo e os rascunhos.*descartados/);
-  assert.equal(tela.consultarSaida(), true);
+  tela.escolhas.push(false);
+  assert.equal(await tela.consultarSaida(), false);
+  assert.deepEqual(tela.confirmacoes, [perguntas.mudar, perguntas.mudar, perguntas.sair]);
+  assert.equal(await tela.consultarSaida(), true);
   tela.escrever('Rascunho');
   const campo = tela.campo();
   tela.clicar('Conferir antes de enviar');
@@ -705,7 +729,7 @@ test('ouvir, traduzir, guardar e pedir revisão são opções e não registram a
   assert.equal(tela.botao('Abrir uma conversa guiada'), undefined);
   tela.clicar('Sugerir uma revisão');
   assert.equal(tela.doc.activeElement.textContent, 'Abrir uma conversa guiada');
-  tela.clicar('Abrir uma conversa guiada');
+  await sairPor(tela, 'Abrir uma conversa guiada');
   assert.deepEqual(tela.navegar, [['cena', 'hotel']]);
   tela.clicar('Retomar a conversa');
   const guardar = tela.clicar('Guardar frase');
@@ -918,7 +942,7 @@ test('desmonta o gravador da vez e ignora ações da tela anterior', async () =>
   assert.equal(tela.texto(), 'Este texto só vale para a tela nova.');
   tela.clicar('Voltar');
   tela.clicar('Pausar');
-  tela.clicar('Encerrar');
+  await sairPor(tela, 'Encerrar');
   assert.deepEqual(tela.navegar, [['inicio']]);
 });
 
@@ -940,7 +964,7 @@ test('guardado atrasado pertence à conversa anterior e deixa o aviso atual inta
   const salvar = Promise.withResolvers();
   tela.ctx.guardar = () => salvar.promise;
   const guardar = tela.clicar('Guardar frase');
-  mudarDeAssunto(tela);
+  await mudarDeAssunto(tela);
   salvar.resolve(true);
   await guardar;
   assert.equal(tela.status(), '');
@@ -984,7 +1008,7 @@ test('áudios seguem o tema escrito e outras conversas abrem o catálogo acessí
   tela.clicar('Usar transporte');
   tela.escrever('Quero fazer uma reserva de hotel.');
   tela.clicar('Conferir antes de enviar');
-  tela.clicar('Praticar com os áudios');
+  await sairPor(tela, 'Praticar com os áudios');
   assert.deepEqual(tela.navegar, [['cena', 'hotel']]);
   assert.deepEqual(tela.estados.sugestoes, [{ tema: 'Quero fazer uma reserva de hotel.',
     rascunho: '', ultimaResposta: '', atalho: undefined }]);
@@ -1009,8 +1033,9 @@ test('um 401 de POST atrasado após revogação não fecha a conta', async () =>
 test('rascunho ainda sem conversa exige confirmação de saída', async () => {
   const tela = await pronta();
   tela.escrever(hotel);
-  tela.confirm.push(false);
-  assert.equal(tela.consultarSaida(), false);
+  tela.escolhas.push(false);
+  assert.equal(await tela.consultarSaida(), false);
+  assert.deepEqual(tela.confirmacoes, [perguntas.sair]);
   assert.equal(tela.texto(), hotel);
   assert.equal(tela.post().length, 0);
 });
@@ -1101,7 +1126,7 @@ test('revisão informa a dúvida atual e descarta a escolha de habilidade ao mud
   await tela.enviarTexto();
   tela.clicar('Pausar');
   tela.clicar('Sugerir uma revisão');
-  tela.clicar('Abrir uma conversa guiada');
+  await sairPor(tela, 'Abrir uma conversa guiada');
   assert.deepEqual(tela.navegar.at(-1), ['cena', 'trem']);
   const atalho = { texto: 'Quero confirmar a plataforma.', id: 'transporte' };
   assert.deepEqual(tela.estados.sugestoes.at(-1), { tema: atalho.texto, rascunho: '', ultimaResposta: '', atalho });
@@ -1110,7 +1135,7 @@ test('revisão informa a dúvida atual e descarta a escolha de habilidade ao mud
   tela.clicar('Voltar');
   tela.clicar('Pausar');
   tela.clicar('Sugerir uma revisão');
-  tela.clicar('Abrir uma conversa guiada');
+  await sairPor(tela, 'Abrir uma conversa guiada');
   assert.deepEqual(tela.navegar.at(-1), ['cena', 'hotel']);
   assert.deepEqual(tela.estados.sugestoes.at(-1), { tema: atalho.texto, rascunho: duvida, ultimaResposta: '', atalho });
   assert.equal(tela.post().length, 1);
@@ -1118,14 +1143,14 @@ test('revisão informa a dúvida atual e descarta a escolha de habilidade ao mud
   await tela.enviarTexto();
   tela.clicar('Pausar');
   tela.clicar('Sugerir uma revisão');
-  tela.clicar('Abrir uma conversa guiada');
+  await sairPor(tela, 'Abrir uma conversa guiada');
   assert.deepEqual(tela.estados.sugestoes.at(-1), { tema: atalho.texto, rascunho: '', ultimaResposta: duvida, atalho });
-  tela.clicar('Mudar de assunto');
+  await tela.clicar('Mudar de assunto');
   tela.escrever('Como falo sobre uma receita?');
   await tela.enviarTexto();
   tela.clicar('Pausar');
   tela.clicar('Sugerir uma revisão');
-  tela.clicar('Abrir uma conversa guiada');
+  await sairPor(tela, 'Abrir uma conversa guiada');
   assert.deepEqual(tela.navegar.at(-1), ['catalogo', undefined]);
   assert.deepEqual(tela.estados.sugestoes.at(-1), { tema: 'Como falo sobre uma receita?',
     rascunho: '', ultimaResposta: '', atalho: undefined });
@@ -1135,14 +1160,13 @@ test('rascunho de voz sem texto confirma saída, e cancelar preserva o mesmo gra
   const tela = await pronta();
   const voz = tela.estados.voz.at(-1);
   tela.estados.vozPendente = true;
-  tela.confirm.push(false);
-  tela.ctx.ir('inicio');
-  assert.equal(tela.confirmacoes.length, 1);
-  assert.match(tela.confirmacoes[0], /rascunhos.*descartados/);
+  tela.escolhas.push(false);
+  await tela.ctx.ir('inicio');
+  assert.deepEqual(tela.confirmacoes, [perguntas.sair]);
   assert.equal(voz.signal.aborted, false);
   assert.equal(tela.estados.vozPendente, true);
   assert.deepEqual(tela.navegar, []);
-  tela.ctx.ir('inicio');
+  await tela.ctx.ir('inicio');
   assert.deepEqual(tela.navegar, [['inicio']]);
   tela.ctrl.abort();
   assert.equal(voz.signal.aborted, true);
@@ -1158,7 +1182,7 @@ test('mudar de assunto durante reprodução para o áudio e ignora sua falha atr
   const parou = tela.estados.parou;
   tela.clicar('Pausar');
   assert.equal(tela.estados.parou, parou + 1);
-  tela.clicar('Mudar de assunto');
+  await tela.clicar('Mudar de assunto');
   pendente.resolve(false);
   await som;
   assert.equal(tela.status(), '');
@@ -1200,9 +1224,9 @@ test('a revisão recebe o resumo confirmado como tema e a troca volta a anunciar
   await tela.enviarTexto();
   tela.clicar('Pausar');
   tela.clicar('Sugerir uma revisão');
-  tela.clicar('Abrir uma conversa guiada');
+  await sairPor(tela, 'Abrir uma conversa guiada');
   assert.deepEqual(tela.estados.sugestoes.at(-1), { tema: contexto, rascunho: '', ultimaResposta: '', atalho: undefined });
-  tela.clicar('Mudar de assunto');
+  await tela.clicar('Mudar de assunto');
   tela.escrever('Outra conversa.');
   await tela.enviarTexto();
   tela.escrever('Friday');
@@ -1231,7 +1255,7 @@ test('usar uma frase do caderno descarta o atalho explícito anterior', async ()
   tela.clicar('Usar transporte');
   tela.clicar('Editar texto');
   tela.clicar(frase);
-  tela.clicar('Praticar com os áudios');
+  await sairPor(tela, 'Praticar com os áudios');
   assert.deepEqual(tela.estados.sugestoes, [{ tema: frase, rascunho: '', ultimaResposta: '', atalho: undefined }]);
   assert.deepEqual(tela.navegar, [['catalogo', undefined]]);
 });
@@ -1367,7 +1391,7 @@ test('retorno oral livre usa o áudio local e perde a dica quando muda de assunt
   assert.equal(tela.estados.vozPendente, false);
   await tela.clicar('Ouvir');
   assert.deepEqual(tela.estados.fala.at(-1), [{ en: professor.ingles, pt: professor.traducao }, false]);
-  mudarDeAssunto(tela);
+  await mudarDeAssunto(tela);
   assert.ok(!tela.botao('Ver dica para sua fala'));
   assert.equal(tela.botao('Retomar meu tema'), undefined);
   tela.ctrl.abort();
@@ -1459,7 +1483,7 @@ test('retorno oral livre ignora uma aceitação que chega depois da troca de tem
   const tela = await comecar({ respostas: [...Array(6).fill(professor), respostaAtrasada.promise] });
   await completarRespostas(tela);
   const envio = responderComAudio(tela, falaSexta, dicaCaf);
-  mudarDeAssunto(tela);
+  await mudarDeAssunto(tela);
   respostaAtrasada.resolve(json(professor));
   await envio;
   assert.ok(!tela.botao('Ver dica para sua fala'));
@@ -1561,7 +1585,7 @@ test('cada ideia preenche o tema, leva à conferência e só sai depois da confi
     assert.ok(tela.procurar(no => no.className === `cena ${arte}`));
     tela.clicar('Pausar');
     tela.clicar('Sugerir uma revisão');
-    tela.clicar('Abrir uma conversa guiada');
+    await sairPor(tela, 'Abrir uma conversa guiada');
     assert.deepEqual(tela.estados.sugestoes.at(-1).atalho, { texto: tema, id });
   }
 });
@@ -1693,12 +1717,12 @@ test('na primeira etapa a gravação e a escuta seguem com a saída e a confirma
   tela.clicar('Ouvir');
   tela.estados.vozPendente = true;
   const paradas = tela.estados.parou;
-  tela.confirm.push(false);
+  tela.escolhas.push(false);
   assert.equal(tela.voltar(), false);
   assert.equal(tela.estados.parou, paradas);
   assert.equal(tela.estados.vozPendente, true);
-  assert.equal(tela.consultarSaida(), false);
-  assert.equal(tela.confirmacoes.length, 1);
+  assert.equal(await tela.consultarSaida(), false);
+  assert.deepEqual(tela.confirmacoes, [perguntas.sair]);
   escuta.resolve(true);
 });
 
@@ -1774,7 +1798,7 @@ test('escolher uma ideia ou pausar com gravação pendente descarta o áudio e n
   tela.clicar('Voltar');
   assert.equal(daResposta.signal.aborted, false);
   tela.estados.vozPendente = true;
-  tela.clicar('Pausar');
+  await tela.clicar('Pausar');
   assert.equal(daResposta.signal.aborted, true);
   assert.equal(tela.estados.voz.at(-1).signal.aborted, false);
   assert.equal(tela.post().length, 1);
@@ -1824,12 +1848,12 @@ test('sair só pede confirmação por um tema que ainda não está na conta', as
   assert.equal(tela.consultarSaida(), true);
   assert.equal(tela.confirmacoes.length, 0);
   tela.escrever('Outro tema');
-  tela.confirm.push(false);
-  assert.equal(tela.consultarSaida(), false);
+  tela.escolhas.push(false);
+  assert.equal(await tela.consultarSaida(), false);
   const vinda = await pronta({ inicial: 'Where is the station?', contaDados: { tema: hotel } });
   assert.equal(vinda.texto(), 'Where is the station?');
-  vinda.confirm.push(false);
-  assert.equal(vinda.consultarSaida(), false);
+  vinda.escolhas.push(false);
+  assert.equal(await vinda.consultarSaida(), false);
 });
 
 test('uma frase longa demais vinda do caderno abre a escrita com o limite à vista', async () => {
@@ -2000,22 +2024,53 @@ test('uma resposta em rascunho aparece na conversa e abre na conferência', asyn
   assert.equal(tela.botao('Retomar minha resposta'), undefined);
 });
 
-test('pausar com gravação pendente pede confirmação e a recusa mantém o áudio', async () => {
+test('pausar com gravação em andamento ou já parada pergunta, e o botão verde mantém o áudio', async () => {
   const tela = await comecar();
   const gravador = tela.estados.voz.at(-1);
   tela.clicar('Pausar');
   assert.deepEqual(tela.confirmacoes, []);
   tela.clicar('Retomar a conversa');
   tela.estados.vozPendente = true;
-  tela.confirm.push(false);
-  tela.clicar('Pausar');
-  assert.deepEqual(tela.confirmacoes, ['A gravação será descartada. Quer pausar?']);
+  tela.escolhas.push(false, false);
+  tela.estados.gravando = true;
+  await tela.clicar('Pausar');
+  tela.estados.gravando = false;
+  await tela.clicar('Pausar');
+  assert.deepEqual(tela.confirmacoes, [perguntas.gravando, perguntas.parada]);
   assert.equal(gravador.signal.aborted, false);
   assert.equal(tela.estados.vozPendente, true);
   assert.ok(tela.botao('Gravar minha resposta') ?? tela.botao('Escrever'));
-  tela.clicar('Pausar');
+  await tela.clicar('Pausar');
   assert.equal(gravador.signal.aborted, true);
   assert.equal(tela.doc.activeElement.textContent, 'Conversa em pausa');
+});
+
+test('a resposta à pergunta não age se a tela saiu ou mudou de etapa enquanto isso', async () => {
+  async function perguntando(rotulo) {
+    const tela = await comecar();
+    const resposta = Promise.withResolvers();
+    tela.ctx.perguntar = () => resposta.promise;
+    if (rotulo === 'Mudar de assunto') tela.clicar('Pausar');
+    else tela.estados.vozPendente = true;
+    const acao = tela.clicar(rotulo);
+    return { tela, descartar() { resposta.resolve(true); return acao; } };
+  }
+  for (const rotulo of ['Mudar de assunto', 'Pausar']) {
+    const { tela, descartar } = await perguntando(rotulo);
+    tela.ctrl.abort();
+    const vozes = tela.estados.voz.length;
+    await descartar();
+    assert.equal(tela.estados.voz.length, vozes, rotulo);
+    assert.equal(tela.raiz.childElementCount, 0, rotulo);
+  }
+  const mudar = await perguntando('Mudar de assunto');
+  mudar.tela.voltar();
+  await mudar.descartar();
+  assert.ok(mudar.tela.botao('Pausar'), 'A conversa continua');
+  const pausar = await perguntando('Pausar');
+  pausar.tela.clicar('Escrever');
+  await pausar.descartar();
+  assert.equal(pausar.tela.doc.activeElement, pausar.tela.campo());
 });
 
 test('o resumo mantém o exemplo da última fala para consultar e guardar', async () => {
