@@ -275,7 +275,8 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
     Object.defineProperty(globalThis, nome, { value: valor, configurable: true, writable: true });
   };
   // A tela pode salvar depois do último passo do teste, e a resposta ainda precisa do documento.
-  const emCurso = new Set();
+  // Cada chamada guarda o método e o caminho, para o prazo dizer qual ficou pendente.
+  const emCurso = new Map();
   async function assentar() {
     const fim = Date.now() + espera;
     // A volta antes de conferir deixa o próximo salvamento da fila sair.
@@ -285,12 +286,22 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
     } while (emCurso.size);
   }
   // Contar envios pede a tela quieta: a sessão manda um por vez, e o da fila só sai depois da resposta do anterior.
+  // A quietude se mede em voltas, e 31 voltas passam em menos de um milissegundo: um envio agendado com
+  // `setTimeout` de 5 ms já escapa. Hoje nenhum temporizador do aplicativo envia, e esperar por tempo somaria
+  // a mesma pausa a cada contagem. Se um passar a enviar, o teste avança o relógio antes de contar.
   async function aquietar() {
     const fim = Date.now() + espera;
-    let quietas = 0, saidas;
+    let quietas = 0, saidas, saiuEm;
     while (quietas < 30) {
-      assert.ok(Date.now() < fim, 'A tela não ficou quieta: há pedido sem resposta ou saída nova');
+      if (Date.now() >= fim) {
+        const ultimo = Date.now() - saiuEm < 1_000 && navegador.pedidos.at(-1);
+        const pendentes = [...emCurso.values()];
+        assert.fail('A tela não ficou quieta.' +
+          (ultimo ? ` Não param de sair pedidos; o último foi ${ultimo.metodo} ${ultimo.url}.` : '') +
+          (pendentes.length ? ` Pendentes: ${pendentes.join(', ')}.` : ''));
+      }
       await setImmediate();
+      if (navegador.pedidos.length !== saidas) saiuEm = Date.now();
       quietas = emCurso.size || navegador.pedidos.length !== saidas ? 0 : quietas + 1;
       saidas = navegador.pedidos.length;
     }
@@ -345,7 +356,7 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
     function seguir(destino, opcoes) {
       const pedido = atender(destino, opcoes);
       const sair = () => emCurso.delete(pedido);
-      emCurso.add(pedido);
+      emCurso.set(pedido, `${opcoes?.method ?? 'GET'} ${destino}`);
       pedido.then(sair, sair);
       return pedido;
     }

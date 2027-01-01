@@ -127,20 +127,24 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       }
       await tela.gravar('Gravar minha resposta');
       assert.equal(gravacaoPronta(tela), `${ateResponder} Só praticar, sem enviar Prefiro escrever`);
+      await navegador.aquietar();
       assert.equal(navegador.enviados('/api/pronuncia').length, i, 'Gravar não envia o áudio');
       await tela.tocar('Ver como transcrever');
       await tela.ver(avisoPronuncia.finalidade);
       assert.ok(tela.texto().includes(avisoPronuncia.retencao));
+      await navegador.aquietar();
       assert.equal(navegador.enviados('/api/pronuncia').length, i, 'Ler o aviso não envia o áudio');
       await tela.tocar(envioComAnalise);
       await tela.tocar('Confirmar resposta');
       await tela.ver(titulo);
     }
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/pronuncia').length, 3);
     assert.equal(navegador.enviados('/api/transcricao').length, 0);
 
     await tela.ver('Ver dica para sua fala');
     assert.ok(tela.texto().includes('Você entendeu após ouvir de novo ou devagar.'));
+    await navegador.aquietar();
     const envios = navegador.enviados('/api/').length;
     await tela.tocar('Ver dica para sua fala');
     assert.equal(tela.titulo, dicaAisle.trecho);
@@ -150,10 +154,12 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.gravar('Gravar meu ensaio');
     assert.equal(tela.tem('Ver como transcrever'), false, 'O ensaio da dica não oferece envio');
     await tela.tocar('Ouvir minha gravação');
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/').length, envios, 'O ensaio fica no aparelho');
     await tela.voltar();
     assert.equal(tela.titulo, cena.desfecho, 'O voltar do aparelho fecha a dica');
 
+    await navegador.aquietar();
     const { dados } = await conta('dona');
     const [resultado] = dados.progresso;
     assert.deepEqual([resultado.id, resultado.escuta, resultado.modo, resultado.resolveu],
@@ -183,6 +189,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(tela.rolagem, 120, 'A volta devolve a posição');
     assert.equal(tela.foco.tagName, 'H1', 'Sem “Parar gravação”, o foco vai para o título');
     assert.equal(tela.tem('Parar gravação') || tela.tem('Ouvir minha gravação'), false, 'A captura foi descartada');
+    await navegador.aquietar();
     assert.deepEqual([navegador.enviados('/api/transcricao'), navegador.enviados('/api/pronuncia'), navegador.externos],
       [[], [], []], 'O áudio não é enviado');
 
@@ -293,6 +300,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const [envio] = navegador.enviados('/api/conta').slice(-1);
     await tela.tocar('Sair e continuar depois');
     await tela.ver('Seu plano de conversas');
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/conta').at(-1).corpo, envio.corpo);
     assert.deepEqual((await conta('dona')).dados, JSON.parse(envio.corpo).dados);
     assert.equal(tela.tem('Tentar de novo'), false);
@@ -335,6 +343,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.ver('Sua vez');
     assert.equal(tela.foco.tagName, 'H1', 'O botão de envio saiu da tela, e o foco vai para a fala');
     assert.ok(!tela.texto().includes('interrompida'));
+    await navegador.aquietar();
     assert.deepEqual([recebidos, reservas(), navegador.externos.length], [[200], ['pratica'], 1]);
     assert.deepEqual([navegador.tocados, navegador.falados, navegador.trilhasVivas], [[], [], 0]);
 
@@ -688,6 +697,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.ok(tela.texto().includes('Você confirmou o combinado por escrito.'));
     const convite = 'Com o combinado confirmado, na próxima revisão tente responder falando.';
     assert.ok(tela.texto().includes(convite), 'Quem resolveu por escrito e sem ajuda é convidado a falar no resultado');
+    await navegador.aquietar();
     assert.deepEqual(navegador.externos, []);
 
     await tela.tocar('Menu');
@@ -727,6 +737,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Usar em uma conversa');
     await tela.ver('É esse o tema?');
     assert.equal(tela.doc.documentElement.querySelector('blockquote').textContent, abertura.en);
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/pratica').length, 0);
     await tela.tocar('Prática livre');
     assert.deepEqual(tela.pergunta, perguntas.livre, 'A aba abre a prática sem a frase, que é outra tela');
@@ -763,6 +774,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.ok(tela.tem('Ouvir minha gravação') && tela.tem('Ver como transcrever'));
     assert.equal(relogio.armados, 0);
     assert.equal(navegador.trilhasVivas, 0);
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/pronuncia').length, 0, 'Gravar não envia o áudio');
     tela.fechar();
   });
@@ -788,6 +800,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.escrever(tema);
     await tela.tocar('Conferir antes de enviar');
     assert.equal(tela.doc.documentElement.querySelector('blockquote').textContent, tema);
+    await navegador.aquietar();
     assert.equal(enviados().length, 0, 'Nada sai antes da confirmação');
     await tela.tocar('Começar a conversa');
     await tela.ver('Sua vez');
@@ -802,6 +815,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(tela.titulo, 'Foi isso que você disse?');
     assert.equal(tela.foco.textContent, 'Foi isso que você disse?');
     assert.equal(tela.tem('Usar este texto'), false);
+    await navegador.aquietar();
     assert.equal(enviados().length, 1, 'A transcrição também passa pela conferência');
     await tela.tocar('Enviar resposta');
     await tela.ver('Sua vez');
@@ -812,6 +826,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       await tela.tocar('Enviar resposta');
       await tela.ver(i < 6 ? 'Sua vez' : 'Conferir e continuar');
     }
+    await navegador.aquietar();
     assert.equal(corpo(6).historico.length, 12);
     assert.equal(corpo(6).historico[1].texto, quarto);
     assert.doesNotMatch(enviados().map(({ corpo }) => corpo).join(), /mais devagar/, 'A dica não vai ao professor');
@@ -821,6 +836,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(tela.titulo, dica.trecho);
     await tela.gravar('Gravar meu ensaio');
     await tela.tocar('Descartar');
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/').length, envios);
     await tela.tocar('Voltar à conversa');
     const resumo = 'Pedi um quarto mais silencioso. Falta saber quando trocar.';
@@ -842,6 +858,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.ver('Novos envios bloqueados.');
     assert.equal(tela.tem('Gravar minha resposta'), false);
     await responder();
+    await navegador.aquietar();
     assert.equal(enviados().length, 9, 'Com o bloqueio, confirmar não envia');
     await tela.tocar('Voltar');
     await tela.tocar('Meu plano');
@@ -852,6 +869,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Meu plano');
     await tela.tocar('Sair e descartar');
     await tela.ver('Seu plano de conversas');
+    await navegador.aquietar();
     assert.doesNotMatch(JSON.stringify((await conta('dona')).dados), /quieter|silencioso|Resposta escrita/);
     tela.fechar();
   });
@@ -903,9 +921,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const titulo = tela.doc.getElementById('app').querySelector('h1');
     assert.equal(tela.doc.getElementById(titulo.getAttribute('aria-describedby')).textContent, 'Entendi ten. Você quis dizer two?');
     await tela.tocar('Gravar de novo');
+    await navegador.aquietar();
     assert.equal(lidos.length, 1, 'Gravar de novo não envia');
     await transcrever();
     await tela.ver('Friday at nine.');
+    await navegador.aquietar();
     assert.deepEqual(lidos.map(([url]) => url), ['/api/pronuncia', '/api/pronuncia']);
 
     tela.alternar(true);
@@ -932,9 +952,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
 
     await transcrever('Gravar minha resposta');
     await tela.ver('Friday at seven.');
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/pratica').length, 1, 'Nenhuma chegada enviou o texto');
     await tela.tocar('Enviar resposta');
     await tela.ver('Sua vez');
+    await navegador.aquietar();
     const [url, lido] = lidos.at(-1);
     assert.equal(url, '/api/pratica');
     assert.ok(lido.includes(`Ao confirmar, você envia o tema, esta resposta e as falas desta rodada para ${avisoPratica.processador}.`));
@@ -956,6 +978,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.ver(semGravador);
     assert.deepEqual([tela.titulo, tela.foco.rotulo], [fala.ingles, 'Ler aviso e tentar reconectar'], 'O foco volta ao botão que a pessoa usou');
     assert.equal(tela.tem('Retomar minha resposta'), false);
+    await navegador.aquietar();
     assert.equal(lidos.length, 6, 'Só o áudio novo saiu');
     assert.equal(descarte.textContent, semGravador, 'O recado volta na mesma linha');
     await tela.tocar('Ler aviso e tentar reconectar');
@@ -1634,6 +1657,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.ver('Mudança de planos');
     await tela.tocar('Pausar');
     await tela.ver('Retomar a conversa');
+    await navegador.aquietar();
     dados = (await conta('dona')).dados;
     assert.equal(dados.pendentes.cafe.etapa, 'virada');
     tela.fechar();
@@ -1665,6 +1689,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
 
     await tela.tocar('Apagar meus dados');
     await tela.tocar('Cancelar');
+    await navegador.aquietar();
     assert.deepEqual((await conta('dona')).dados, dados);
     await tela.tocar('Apagar meus dados');
     await tela.tocar('Apagar da conta');
@@ -1699,6 +1724,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(tela.tem('Dizer meu tema'), false);
     await tela.tocar('No café Combinar um horário');
     await tela.tocar('Começar a conversa');
+    await navegador.aquietar();
     assert.equal(navegador.enviados('/api/pratica').length, 0);
     await tela.tocar('Praticar com os áudios');
     assert.deepEqual(tela.pergunta, perguntas.livre);
@@ -1716,6 +1742,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Ver como transcrever');
     await tela.ver('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
     assert.ok(tela.tem('Prefiro escrever') && tela.tem('Só praticar, sem enviar'));
+    await navegador.aquietar();
     assert.deepEqual([navegador.externos, navegador.enviados('/api/transcricao')], [[], []]);
     tela.fechar();
   });
@@ -1750,12 +1777,14 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         else base.env[variavel] = JSON.stringify({ ...JSON.parse(anterior), diarioConta: 1 });
         await tela.tocar(envio);
         await tela.ver('indisponível agora. Você pode tentar mais tarde ou escrever.');
+        await navegador.aquietar();
         assert.deepEqual([reservas(), navegador.externos], [[], []]);
         base.env[variavel] = anterior;
 
         await tela.tocar('Ver como transcrever');
         await tela.tocar(envio);
         await tela.ver(recado);
+        await navegador.aquietar();
         assert.equal(chaves().length, 2);
         assert.equal(chaves()[0], chaves()[1]);
         assert.deepEqual(reservas(), [chaves()[1]]);
@@ -1767,6 +1796,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         await tela.tocar('Ver como transcrever');
         await tela.tocar(envio);
         await tela.ver('Confirmar resposta');
+        await navegador.aquietar();
         assert.equal(chaves().length, 3);
         assert.notEqual(chaves()[2], chaves()[1]);
         assert.deepEqual(reservas(), chaves().slice(1).sort());
