@@ -147,7 +147,7 @@ test('as folhas que a tela carrega só têm as declarações de contorno já con
     .map(([tag]) => tag.match(/href="([^"]+)"/)[1]);
   assert.ok(folhas.includes('guiada.css'));
   const estilos = [...folhas.map(nome => [nome, ler(nome)]),
-    ...[...pagina.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => ['index.html', css])];
+    ...[...pagina.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => ['index.html', css])];
   const contornos = [];
   for (const [folha, css] of estilos) {
     // Só o bloco mais interno casa, então entram também as regras de dentro de `@media` e `@container`.
