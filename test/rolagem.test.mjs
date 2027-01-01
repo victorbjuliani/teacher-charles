@@ -88,10 +88,11 @@ function paginaViva({ scrollY = 0, altura = 640, faixa: inicial = 0, limite = In
   const disparar = () => { for (const { no, aoMudar } of observadores) if (no === faixa) aoMudar(); };
   return {
     rolagens, observadores, disparar,
-    no: (topo, base) => ({ ownerDocument: documento, getBoundingClientRect() {
+    // O documento fica fora da impressão do nó, para a falha de um teste não escrever a tela inteira.
+    no: (topo, base) => Object.defineProperties({ getBoundingClientRect() {
       const desvio = alturaDaFaixa - inicial - janela.scrollY;
       return { top: topo + desvio, bottom: base + desvio };
-    } }),
+    } }, { ownerDocument: { value: documento } }),
     rolar(y) { janela.scrollY = y; },
     mudarFaixa(nova, { ancora = Math.round(nova - alturaDaFaixa) } = {}) {
       limite += nova - alturaDaFaixa;
