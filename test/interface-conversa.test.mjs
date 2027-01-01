@@ -194,6 +194,18 @@ test('ao gravar ou escrever no celular, o retrato substitui a cena sem cobrir o 
   ]);
 });
 
+test('ao gravar, a linha do tempo fica junto do recado, e a janela baixa mantém a margem dela', () => {
+  const comLinha = '.voz:has(.voz-tempo) > p[role="status"]:not(:empty)';
+  conferir(fala, [
+    [comLinha, '', 'margin-block-end: .1rem'],
+    ['.voz-tempo', '', 'justify-self: stretch', 'margin: 0', 'font-variant-numeric: tabular-nums', 'font-weight: 800']
+  ]);
+  // A regra nova vence a geral do recado e, com o mesmo peso da de janela baixa, tem de vir antes dela.
+  const css = readFileSync(new URL('../public/voz.css', import.meta.url), 'utf8');
+  assert.ok(css.indexOf(comLinha) > css.indexOf('.voz > p[role="status"]:not(:empty)'));
+  assert.ok(css.indexOf(comLinha) < css.indexOf('@media'));
+});
+
 test('o recado trazido para a tela guarda distância da borda', () => {
   conferir(fala, [['.voz > p[role="status"]:not(:empty)', '', 'scroll-margin-block: 1rem']]);
 });

@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { falar, montarVoz, pararAudio } from '../public/voz.js';
 import { montarRetornoOral } from '../public/retorno-oral.js';
+import { simularRelogio } from './support/relogio.mjs';
 
 const frase = 'Could I have an aisle seat?';
 const arquivo = '/audio/cenas/aeroporto-abertura.mp3';
@@ -691,6 +692,185 @@ test('o limite desliga o microfone e guarda a gravação local', async t => {
   await setImmediate();
   tela.botao('Ouvir minha gravação');
   assert.deepEqual(tela.pedidos, []);
+});
+
+const recadoDeHoje = 'A gravação está só neste aparelho.';
+const recadoDoLimite = 'A gravação parou sozinha aos 30 segundos, o limite de cada resposta. Ela está só neste aparelho.';
+
+// O relógio simulado não move performance.now(), de onde a linha tira o tempo. `passar` move os dois.
+function comTempo(t, opcoes, montagem) {
+  const relogio = simularRelogio(t);
+  let agora = 5_000;
+  t.mock.method(performance, 'now', () => agora);
+  const tela = navegador(t, opcoes);
+  const fluxo = montar(tela, montagem);
+  const tempo = () => tela.raiz.todos().find(el => el.className === 'voz-tempo');
+  // Só o monotônico anda: é o disparo que vai chegar atrasado.
+  const atrasar = ms => { agora += ms; };
+  const passar = ms => {
+    atrasar(ms);
+    t.mock.timers.tick(ms);
+  };
+  const ateOLimite = async () => {
+    for (let segundo = 0; segundo < 30; segundo++) passar(1_000);
+    await setImmediate();
+  };
+  return { tela, fluxo, relogio, tempo, atrasar, passar, ateOLimite };
+}
+
+test('ao gravar, a linha do tempo abre o corpo em “0:00 de 0:30”, sem anúncio, e o foco fica na parada', async t => {
+  const { tela } = comTempo(t);
+  await tela.clicar('Gravar minha resposta');
+  const [linha] = painelDaVoz(tela);
+  assert.deepEqual([linha.tagName, linha.className, linha.textContent, [...linha.atributos]],
+    ['P', 'voz-tempo', '0:00 de 0:30', [['role', 'timer'], ['aria-live', 'off']]]);
+  assert.equal(tela.status(), 'Gravando no aparelho');
+  assert.ok(tela.doc.activeElement === tela.botao('Parar gravação'), 'foco esperado');
+});
+
+test('a linha conta um segundo por vez até “0:29 de 0:30” e sai quando o limite para a gravação', async t => {
+  const { tela, tempo, passar } = comTempo(t);
+  await tela.clicar('Gravar minha resposta');
+  for (let segundo = 1; segundo < 30; segundo++) {
+    passar(1_000);
+    assert.equal(tempo().textContent, `0:${String(segundo).padStart(2, '0')} de 0:30`);
+  }
+  passar(1_000);
+  await setImmediate();
+  assert.equal(tempo(), undefined);
+  assert.equal(tela.status(), recadoDoLimite);
+});
+
+test('um disparo atrasado mostra o segundo decorrido, e o próximo vem na virada do segundo', async t => {
+  const { tela, tempo, atrasar } = comTempo(t);
+  await tela.clicar('Gravar minha resposta');
+  atrasar(7_400);
+  t.mock.timers.tick(1_000);
+  assert.equal(tempo().textContent, '0:07 de 0:30');
+  atrasar(600);
+  t.mock.timers.tick(599);
+  assert.equal(tempo().textContent, '0:07 de 0:30', 'o disparo não vem antes dos 600 ms');
+  t.mock.timers.tick(1);
+  assert.equal(tempo().textContent, '0:08 de 0:30');
+  atrasar(17_000);
+  t.mock.timers.tick(1_000);
+  assert.equal(tempo().textContent, '0:25 de 0:30');
+  // O segundo só vira quando completa.
+  atrasar(1_700);
+  t.mock.timers.tick(1_000);
+  assert.equal(tempo().textContent, '0:26 de 0:30');
+});
+
+test('a linha não passa de “0:30 de 0:30” quando o disparo atrasa além do limite', async t => {
+  const { tela, tempo, atrasar } = comTempo(t);
+  await tela.clicar('Gravar minha resposta');
+  atrasar(31_000);
+  t.mock.timers.tick(1_000);
+  assert.equal(tempo().textContent, '0:30 de 0:30');
+});
+
+test('a contagem e o limite ficam desarmados em todo caminho que encerra a captura', async t => {
+  for (const [caminho, encerrar, opcoes] of [
+    ['parar pelo botão', ({ tela }) => tela.botao('Parar gravação').click()],
+    ['limite de 30 s', ({ passar }) => passar(30_000)],
+    ['descartar', ({ tela }) => tela.botao('Descartar gravação').click()],
+    ['parar e escrever', ({ tela }) => tela.botao('Parar e escrever').click()],
+    ['desmontar, como ao pausar, sair ou bloquear os envios', ({ fluxo }) => fluxo.desmontar()],
+    ['fim da sessão', ({ fluxo }) => fluxo.vida.abort()],
+    ['ocultar', ({ tela }) => tela.ocultar()],
+    ['sair da página', ({ tela }) => tela.doc.defaultView.dispatchEvent(new Event('pagehide'))],
+    ['erro do gravador', ({ tela }) => tela.gravadores[0].onerror()],
+    ['stop que lança', ({ tela }) => tela.botao('Parar gravação').click(), { erroStop: true }],
+    ['microfone encerrado pelo sistema', ({ tela }) => {
+      tela.gravadores[0].state = 'inactive';
+      tela.gravadores[0].finalizar();
+    }]
+  ]) await t.test(caminho, async t => {
+    // Sem o `onstop` automático, quem desarma é o próprio caminho.
+    const cena = comTempo(t, { paradaManual: true, ...opcoes });
+    await cena.tela.clicar('Gravar minha resposta');
+    assert.equal(cena.relogio.armados, 2, 'o limite e a contagem');
+    encerrar(cena);
+    assert.equal(cena.relogio.armados, 0);
+  });
+});
+
+test('a parada pelo limite diz por que a gravação parou, em todo uso do gravador', async t => {
+  for (const [caso, montagem] of [
+    ['conversa guiada', {}],
+    ['prática livre', { aoEnsaio: undefined }],
+    ['ensaio da dica', { somenteEnsaio: true }]
+  ]) await t.test(caso, async t => {
+    const { tela, tempo, ateOLimite } = comTempo(t, {}, montagem);
+    await tela.clicar('Gravar minha resposta');
+    await ateOLimite();
+    assert.equal(tela.status(), recadoDoLimite);
+    assert.equal(tempo(), undefined);
+    assert.ok(tela.doc.activeElement === tela.botao('Ouvir minha gravação'), 'foco esperado');
+    assert.deepEqual(tela.pedidos, []);
+  });
+});
+
+test('a parada pelo botão perto dos 30 s e o fim pelo sistema mantêm o recado de hoje', async t => {
+  for (const [caso, montagem, recado] of [
+    ['conversa', {}, recadoDeHoje],
+    ['ensaio da dica', { somenteEnsaio: true }, 'Gravação pronta.']
+  ]) await t.test(`botão, ${caso}`, async t => {
+    const { tela, passar } = comTempo(t, {}, montagem);
+    await tela.clicar('Gravar minha resposta');
+    passar(29_999);
+    await tela.clicar('Parar gravação');
+    assert.equal(tela.status(), recado);
+  });
+  await t.test('microfone encerrado pelo sistema', async t => {
+    const { tela, passar } = comTempo(t);
+    await tela.clicar('Gravar minha resposta');
+    passar(29_999);
+    tela.gravadores[0].state = 'inactive';
+    tela.gravadores[0].finalizar();
+    assert.equal(tela.status(), recadoDeHoje);
+  });
+});
+
+test('depois de um limite, a captura seguinte recomeça a contagem e o recado volta ao de hoje', async t => {
+  const { tela, tempo, passar, ateOLimite } = comTempo(t);
+  await tela.clicar('Gravar minha resposta');
+  await ateOLimite();
+  await tela.clicar('Gravar de novo');
+  assert.equal(tempo().textContent, '0:00 de 0:30');
+  passar(1_000);
+  assert.equal(tempo().textContent, '0:01 de 0:30');
+  await tela.clicar('Parar gravação');
+  assert.equal(tela.status(), recadoDeHoje);
+});
+
+test('na volta do aviso de envio, o recado do limite não volta', async t => {
+  const { tela, ateOLimite } = comTempo(t, {
+    fetch: ({ method }) => resposta(method ? {} : aviso, method ? 503 : 200)
+  });
+  await tela.clicar('Gravar minha resposta');
+  await ateOLimite();
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Voltar à gravação');
+  assert.equal(tela.status(), recadoDeHoje);
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Enviar áudio para transcrever');
+  await tela.clicar('Ver como transcrever');
+  await tela.clicar('Voltar à gravação');
+  assert.equal(tela.status(), 'Já houve uma tentativa de envio deste áudio.');
+});
+
+test('gravação vazia ou interrompida no limite mantém o recado de erro', async t => {
+  for (const [caso, opcoes, recado] of [
+    ['gravação vazia', { vazio: true }, 'A gravação ficou vazia. Tente falar por alguns segundos.'],
+    ['stop que lança', { erroStop: true }, 'A gravação foi interrompida. Tente gravar de novo.']
+  ]) await t.test(caso, async t => {
+    const { tela, ateOLimite } = comTempo(t, opcoes);
+    await tela.clicar('Gravar minha resposta');
+    await ateOLimite();
+    assert.equal(tela.status(), recado);
+    assert.equal(tela.buscar('Ouvir minha gravação'), undefined);
+  });
 });
 
 test('pedido de microfone negado orienta e permite escrever; API ausente não pede acesso', async t => {

@@ -735,6 +735,38 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('na resposta da prática livre, a linha conta o tempo e o limite diz por que a gravação parou', async t => {
+    const { navegador } = preparar(t);
+    const tela = await entrar(navegador);
+    await tela.tocar('Prática livre');
+    await tela.ver('Dizer meu tema');
+    await tela.tocar('No hotel Trocar de quarto');
+    await tela.tocar('Começar a conversa');
+    await tela.ver('Sua vez');
+    await navegador.aquietar();
+    // O relógio simulado entra com a tela quieta, e o monotônico anda junto dele.
+    const relogio = simularRelogio(t);
+    let agora = 5_000;
+    t.mock.method(performance, 'now', () => agora);
+    const linha = () => tela.doc.documentElement.querySelector('.voz-tempo');
+    await tela.tocar('Gravar minha resposta');
+    await tela.ver('Gravando no aparelho');
+    assert.equal(linha()?.textContent, '0:00 de 0:30');
+    assert.equal(relogio.armados, 2, 'o limite e a contagem');
+    agora += 1_000;
+    await relogio.avancar(1_000);
+    assert.equal(linha()?.textContent, '0:01 de 0:30');
+    agora += 29_000;
+    await relogio.avancar(29_000);
+    await tela.ver('A gravação parou sozinha aos 30 segundos, o limite de cada resposta. Ela está só neste aparelho.');
+    assert.equal(linha(), null);
+    assert.ok(tela.tem('Ouvir minha gravação') && tela.tem('Ver como transcrever'));
+    assert.equal(relogio.armados, 0);
+    assert.equal(navegador.trilhasVivas, 0);
+    assert.equal(navegador.enviados('/api/pronuncia').length, 0, 'Gravar não envia o áudio');
+    tela.fechar();
+  });
+
   await t.test('a prática livre convida, mostra o aviso antes de enviar, conversa e retoma com o resumo', async t => {
     const quarto = 'Could I have a quieter room, please?';
     const dica = { tipo: 'dica', trecho: 'quieter', dica: 'Diga o começo de “quieter” mais devagar.' };
