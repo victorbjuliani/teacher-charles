@@ -177,6 +177,32 @@ test('a saída espera a pergunta, e só ela decide se a página muda', async t =
   assert.equal(f.dialogos().length, 0);
 });
 
+test('pedir a tela que já está aberta não pergunta nem remonta, e só vale para o mesmo conteúdo', async t => {
+  const f = await noCiclo(t);
+  const encerrar = f.encerrar();
+  assert.equal(f.ciclo.ir('livre'), true);
+  assert.equal(f.dialogos().length, 0);
+  assert.ok(f.encerrar() === encerrar, 'A tela é a mesma');
+  f.ctx.aoSair(() => false);
+  assert.equal(f.ciclo.ir('livre'), true, 'Nem a tela que recusa a saída é consultada');
+  assert.equal(f.ciclo.ir('ajuda'), false);
+
+  f.ctx.aoSair(() => f.ctx.perguntar(textos));
+  const comFrase = f.ciclo.ir('livre', 'Could I have a quieter room?');
+  assert.equal(f.ciclo.ir('livre'), false, 'Com a pergunta aberta, nenhuma navegação vale');
+  f.botao(textos.descartar).click();
+  assert.equal(await responder(comFrase), true);
+  const daFrase = f.encerrar();
+  assert.ok(daFrase !== encerrar, 'Outro conteúdo remonta a tela');
+
+  f.contextos.livre.aoSair(() => f.contextos.livre.perguntar(textos));
+  const semFrase = f.ciclo.ir('livre');
+  assert.equal(f.dialogos().length, 1, 'A prática aberta por uma frase é outra rota');
+  f.botao(textos.descartar).click();
+  assert.equal(await responder(semFrase), true);
+  assert.ok(f.encerrar() !== daFrase);
+});
+
 test('com a pergunta aberta, nenhum áudio começa, a página não muda e o voltar não muda de etapa', async t => {
   const f = await noCiclo(t);
   const resposta = f.ciclo.ir('ajuda');

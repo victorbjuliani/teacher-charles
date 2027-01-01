@@ -433,9 +433,11 @@ export function livre(ctx, temaInicial = '') {
     linhaMeios.append(voz, botao('Escrever', () => ir('escrever'), 'apoio', 'lapis'));
     return linhaMeios;
   }
+  // Um gravador que não informa a espera do microfone conta como áudio a perder.
+  const temAudio = () => gravador?.pendente?.() && !gravador.esperando?.();
   const pausar = () => manterAoGravar(botao('Pausar', async no => {
     const manter = gravador?.gravando?.() ? 'Continuar gravando' : 'Voltar à gravação';
-    if (gravador?.pendente?.() && !await confirmar(no, { ...perguntas.pausar, manter })) return;
+    if (temAudio() && !await confirmar(no, { ...perguntas.pausar, manter })) return;
     ir('pausa');
   }, 'simples', 'pausa'));
   const voltar = () => botao('Voltar', () => ir('inicio'));
@@ -606,7 +608,7 @@ export function livre(ctx, temaInicial = '') {
   // O tema que já está na conta não se perde ao sair.
   const rascunho = () => campo.value.trim() && campo.value.trim() !== confirmados().tema?.trim();
   ctx.aoSair(() =>
-    vida.signal.aborted || !(fala || rascunho() || gravador?.pendente?.()) || ctx.perguntar(perguntas.sair));
+    vida.signal.aborted || !(fala || rascunho() || temAudio()) || ctx.perguntar(perguntas.sair));
   // O voltar do aparelho segue o botão da tela. Na primeira etapa, quem decide é a navegação.
   ctx.aoVoltar(() => {
     if (etapa === 'inicio') return false;

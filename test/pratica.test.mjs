@@ -129,7 +129,7 @@ function medirPagina(doc, raiz) {
 
 function montar({
   avisos = [aviso], respostas = [], contas = [], inicial, preAbortado, contaDados, worker, conta = opaca,
-  sugerirHabilidade = () => undefined, sugerirResumo = ({ contexto }) => contexto, gravadorSemPendencia = false,
+  sugerirHabilidade = () => undefined, sugerirResumo = ({ contexto }) => contexto, gravadorSemPendencia = false, comEspera = false,
   falar = async () => true, geometria = false
 } = {}) {
   const requisicoes = [];
@@ -191,6 +191,8 @@ function montar({
         desmontar.pendente = () => estados.vozPendente === true;
         desmontar.gravando = () => estados.gravando === true;
       }
+      // Sem esta opção, o gravador não informa a espera, e a tela pergunta.
+      if (comEspera) desmontar.esperando = () => estados.vozPendente === true && estados.esperando === true;
       return desmontar;
     },
     // Como no ciclo da página: sem nada a perder, sai na hora. Com pergunta, espera a resposta.
@@ -2189,6 +2191,50 @@ test('pausar com gravação em andamento ou já parada pergunta, e o botão verd
   await tela.clicar('Pausar');
   assert.equal(gravador.signal.aborted, true);
   assert.equal(tela.doc.activeElement.textContent, 'Conversa em pausa');
+});
+
+test('na espera do microfone, pausar não pergunta e sair só pergunta pela conversa ou pelo rascunho', async () => {
+  const tela = await pronta({ comEspera: true });
+  Object.assign(tela.estados, { vozPendente: true, esperando: true });
+  assert.equal(tela.consultarSaida(), true, 'Sem conversa nem rascunho');
+  tela.estados.esperando = false;
+  tela.escolhas.push(false);
+  assert.equal(await tela.consultarSaida(), false, 'Com áudio');
+  assert.deepEqual(tela.confirmacoes, [perguntas.sair]);
+
+  tela.escrever(hotel);
+  Object.assign(tela.estados, { vozPendente: true, esperando: true });
+  tela.escolhas.push(false);
+  assert.equal(await tela.consultarSaida(), false, 'Com rascunho');
+  assert.deepEqual(tela.confirmacoes.splice(0), [perguntas.sair, perguntas.sair]);
+
+  await tela.enviarTexto();
+  tela.escrever('Friday');
+  tela.clicar('Voltar');
+  Object.assign(tela.estados, { vozPendente: true, esperando: true });
+  tela.escolhas.push(false);
+  assert.equal(await tela.consultarSaida(), false, 'Com conversa');
+  assert.deepEqual(tela.confirmacoes.splice(0), [perguntas.sair]);
+  const pedido = tela.estados.voz.at(-1);
+  await tela.clicar('Pausar');
+  assert.deepEqual(tela.confirmacoes, []);
+  assert.equal(pedido.signal.aborted, true, 'O pedido do microfone é cancelado');
+  assert.equal(tela.doc.activeElement.textContent, 'Conversa em pausa');
+  tela.clicar('Retomar a conversa');
+  assert.equal(tela.procurar(no => no.tag === 'h1').textContent, professor.ingles);
+  tela.clicar('Escrever');
+  assert.equal(tela.texto(), 'Friday', 'A conversa e o rascunho ficam');
+});
+
+test('mudar de etapa na espera do microfone cancela o pedido', async () => {
+  const tela = await comecar({ comEspera: true });
+  const pedido = tela.estados.voz.at(-1);
+  Object.assign(tela.estados, { vozPendente: true, esperando: true });
+  tela.clicar('Escrever');
+  assert.equal(pedido.signal.aborted, true);
+  assert.equal(tela.estados.vozPendente, false);
+  assert.equal(tela.estados.voz.at(-1).signal.aborted, false);
+  assert.deepEqual(tela.confirmacoes, []);
 });
 
 test('a resposta à pergunta não age se a tela saiu ou mudou de etapa enquanto isso', async () => {
