@@ -1390,6 +1390,77 @@ test('copiarTexto distingue a transcrição e entrega o texto para preencher a r
   ]);
 });
 
+// Grava e envia o áudio com a tela parada no elemento `fora`, para ver quem pede foco na chegada.
+async function transcreverSemConferencia(t, dados, opcoes = {}) {
+  const tela = navegador(t, { fetch: ({ method }) => !method ? resposta(avisosComAnalise)
+    : typeof dados === 'number' ? resposta({}, dados) : resposta(dados) });
+  const entregas = [];
+  const { eventos, desmontar } = montar(tela, {
+    semConferencia: true, aoConfirmar: (...args) => entregas.push({ args, pendente: desmontar.pendente(),
+      textos: tela.raiz.todos().filter(el => el.tagName === 'BUTTON').map(el => el.textContent), foco: tela.doc.activeElement }),
+    ...opcoes
+  });
+  await lerAvisos(tela);
+  tela.botao(enviarAnalise).click();
+  tela.fora.focus();
+  await setImmediate();
+  return { tela, eventos, desmontar, entregas };
+}
+
+test('sem conferência, a transcrição é entregue com o gravador já no início e sem pedir foco', async t => {
+  for (const [caso, pronuncia] of [['só o texto', undefined], ['com dúvida', duvidaDeTeste], ['com dica', dicaDeTeste]]) {
+    await t.test(caso, async t => {
+      const { tela, entregas } = await transcreverSemConferencia(t, { texto: `  ${frase} `, pronuncia });
+      assert.equal(entregas.length, 1);
+      const [{ args, pendente, textos, foco }] = entregas;
+      assert.deepEqual(args, [frase, 'fala', pronuncia]);
+      assert.equal(pendente, false);
+      assert.deepEqual(textos, ['Gravar minha resposta']);
+      assert.equal(foco, tela.fora);
+      assert.equal(tela.doc.activeElement, tela.fora);
+      assert.equal(tela.status(), '');
+      assert.equal(tela.raiz.querySelector('textarea'), undefined);
+      assert.equal(tela.pedidos.filter(({ method }) => method === 'POST').length, 1);
+    });
+  }
+});
+
+test('sem conferência, transcrição vazia, falha e recusa mostram no gravador os recados de hoje', async t => {
+  for (const [dados, recado] of [
+    [{ texto: ' ' }, 'Não apareceu texto na transcrição. Você pode regravar ou escrever.'],
+    [409, 'Este envio já foi recebido. Você pode regravar ou escrever.'],
+    [422, 'A gravação não gerou texto. Você pode regravar ou escrever.'],
+    [429, 'A transcrição com análise de clareza está indisponível agora. Você pode tentar mais tarde ou escrever.'],
+    [502, 'Não consegui transcrever e conferir a clareza nesta gravação. Você pode regravar ou escrever.'],
+    [503, 'A transcrição com análise de clareza está indisponível agora. Você pode tentar mais tarde ou escrever.']
+  ]) await t.test(JSON.stringify(dados), async t => {
+    const { tela, entregas, desmontar } = await transcreverSemConferencia(t, dados);
+    assert.deepEqual(entregas, []);
+    assert.equal(tela.status(), recado);
+    assert.equal(desmontar.pendente(), true);
+    tela.botao('Ouvir minha gravação');
+  });
+});
+
+test('quem montou o gravador pode começar a gravar e deixar um recado no início, sem pedir foco', async t => {
+  const tela = navegador(t);
+  const { desmontar } = montar(tela);
+  assert.deepEqual([typeof desmontar.avisar, typeof desmontar.gravar], ['function', 'function']);
+  desmontar.avisar('Recado de teste.');
+  assert.equal(tela.status(), 'Recado de teste.');
+  assert.equal(tela.doc.activeElement, tela.fora);
+  assert.deepEqual(tela.raiz.todos().filter(el => el.tagName === 'BUTTON').map(el => el.textContent),
+    ['Gravar minha resposta', 'Prefiro escrever']);
+  assert.equal(desmontar.pendente(), false);
+  assert.equal(tela.permissoes, 0);
+  desmontar.gravar();
+  await setImmediate();
+  assert.equal(tela.permissoes, 1);
+  assert.equal(tela.status(), 'Gravando no aparelho');
+  assert.equal(desmontar.gravando(), true);
+  assert.deepEqual(tela.pedidos, []);
+});
+
 test('aviso incompleto ou inválido só deixa ensaiar e escrever', async t => {
   for (const variacao of [
     null, { ativo: false }, { ativo: 'true' }, { maxMs: 60_000 }, { processador: '' },

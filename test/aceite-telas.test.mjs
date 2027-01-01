@@ -798,8 +798,10 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(gravacaoPronta(tela), `${ateResponder} Prefiro escrever`);
     await tela.tocar('Ver como transcrever');
     await tela.tocar(envioComAnalise);
-    await tela.tocar('Usar este texto');
-    assert.equal(tela.titulo, 'Vamos conferir?');
+    await tela.ver('Foi isso que você disse?');
+    assert.equal(tela.titulo, 'Foi isso que você disse?');
+    assert.equal(tela.foco.textContent, 'Foi isso que você disse?');
+    assert.equal(tela.tem('Usar este texto'), false);
     assert.equal(enviados().length, 1, 'A transcrição também passa pela conferência');
     await tela.tocar('Enviar resposta');
     await tela.ver('Sua vez');
@@ -851,6 +853,115 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Sair e descartar');
     await tela.ver('Seu plano de conversas');
     assert.doesNotMatch(JSON.stringify((await conta('dona')).dados), /quieter|silencioso|Resposta escrita/);
+    tela.fechar();
+  });
+
+  await t.test('a resposta falada espera o aviso em cada envio, é descartada ao ocultar e cede ao “Pausar e descartar”', async t => {
+    const base = pacote.abrir(t, comServicos());
+    const disse = 'Foi isso que você disse?';
+    const duvida = { tipo: 'duvida', trecho: 'ten', alternativa: 'two' };
+    const escutado = [['Friday at ten.', duvida], ['Friday at nine.'], ['Friday at eight.'], ['Friday at seven.'], ['Friday at six.']];
+    let portao;
+    t.after(() => portao?.resolve());
+    const navegador = criarNavegador(t, {
+      pacote,
+      requisitar: (caminho, opcoes) => base.requisitar(caminho, opcoes),
+      async provedor(destino) {
+        if (destino.includes('anthropic')) return modeloCharles();
+        await portao?.promise;
+        return modeloPronuncia(...escutado.shift());
+      }
+    });
+    const tela = await entrar(navegador);
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    await tela.tocar('Começar a conversa');
+    await tela.ver('Sua vez');
+    // O que a pessoa lê no instante de cada envio, de áudio ou de texto.
+    const lidos = [], janela = tela.doc.defaultView;
+    for (const dono of [globalThis, janela]) {
+      const { fetch } = dono;
+      dono.fetch = (url, opcoes) => {
+        // O Worker do pacote usa o mesmo `fetch` para falar com o provedor, e esse pedido não sai da tela.
+        if (opcoes?.method === 'POST' && url.startsWith('/api/')) lidos.push([url, tela.texto()]);
+        return fetch(url, opcoes);
+      };
+    }
+    const transcrever = async rotulo => {
+      if (rotulo) await tela.gravar(rotulo);
+      else {
+        await tela.ver('Gravando no aparelho');
+        await tela.tocar('Parar gravação');
+      }
+      await tela.tocar('Ver como transcrever');
+      await tela.ver('Confira como o áudio será usado antes de enviar.');
+      assert.ok(tela.texto().includes(avisoPronuncia.retencao), 'O aviso do áudio vem inteiro antes do envio');
+      await tela.tocar(envioComAnalise);
+    };
+    await transcrever('Gravar minha resposta');
+    await tela.ver(disse);
+    const titulo = tela.doc.getElementById('app').querySelector('h1');
+    assert.equal(tela.doc.getElementById(titulo.getAttribute('aria-describedby')).textContent, 'Entendi ten. Você quis dizer two?');
+    await tela.tocar('Gravar de novo');
+    assert.equal(lidos.length, 1, 'Gravar de novo não envia');
+    await transcrever();
+    await tela.ver('Friday at nine.');
+    assert.deepEqual(lidos.map(([url]) => url), ['/api/pronuncia', '/api/pronuncia']);
+
+    tela.alternar(true);
+    tela.alternar(false);
+    await tela.ver('A gravação foi descartada ao ocultar a página.');
+    assert.equal(tela.titulo, fala.ingles);
+    assert.equal(tela.doc.documentElement.querySelector('.voz > [role="status"]').textContent,
+      'A gravação foi descartada ao ocultar a página.');
+    assert.ok(tela.tem('Gravar minha resposta') && tela.tem('Prefiro escrever'));
+    assert.equal(tela.tem('Retomar minha resposta'), false);
+
+    portao = Promise.withResolvers();
+    await transcrever('Gravar minha resposta');
+    await tela.ver('Transcrevendo e conferindo a clareza…');
+    await tela.tocar('Pausar');
+    assert.deepEqual(tela.pergunta, perguntas.parada);
+    portao.resolve();
+    await tela.ate(() => tela.titulo === disse, () => 'A transcrição não chegou atrás da pergunta');
+    assert.deepEqual(tela.pergunta, perguntas.parada, 'A pergunta continua aberta');
+    await tela.tocar('Pausar e descartar');
+    await tela.ver('Conversa em pausa');
+    await tela.tocar('Retomar a conversa');
+    assert.equal(tela.tem('Retomar minha resposta'), false);
+
+    await transcrever('Gravar minha resposta');
+    await tela.ver('Friday at seven.');
+    assert.equal(navegador.enviados('/api/pratica').length, 1, 'Nenhuma chegada enviou o texto');
+    await tela.tocar('Enviar resposta');
+    await tela.ver('Sua vez');
+    const [url, lido] = lidos.at(-1);
+    assert.equal(url, '/api/pratica');
+    assert.ok(lido.includes(`Ao confirmar, você envia o tema, esta resposta e as falas desta rodada para ${avisoPratica.processador}.`));
+    assert.equal(JSON.parse(navegador.enviados('/api/pratica')[1].corpo).historico[1].texto, 'Friday at seven.');
+    assert.equal(lidos.length, 5, 'Quatro áudios e um texto');
+
+    // Com os envios bloqueados não há gravador. O recado do descarte tem uma linha na tela e muda de novo depois que ela volta.
+    await transcrever('Gravar minha resposta');
+    await tela.ver('Friday at six.');
+    await tela.tocar('Bloquear novos envios');
+    tela.alternar(true);
+    const semGravador = 'A gravação foi descartada ao ocultar a página. Novos envios bloqueados. Você pode reler o aviso quando quiser.';
+    const linhas = [...tela.doc.documentElement.nos()].filter(no => no.getAttribute('role') === 'status');
+    const descarte = linhas.find(no => no.textContent === semGravador), estado = linhas[linhas.indexOf(descarte) + 1];
+    assert.ok(descarte, 'O recado já está na tela escondida');
+    assert.equal(estado.textContent, '', 'O recado de bloqueio saiu da outra linha');
+    tela.alternar(false);
+    await tela.ate(() => !tela.doc.getElementById('app').hidden && !descarte.textContent, () => 'O recado não saiu na volta');
+    await tela.ver(semGravador);
+    assert.deepEqual([tela.titulo, tela.foco.rotulo], [fala.ingles, 'Ler aviso e tentar reconectar'], 'O foco volta ao botão que a pessoa usou');
+    assert.equal(tela.tem('Retomar minha resposta'), false);
+    assert.equal(lidos.length, 6, 'Só o áudio novo saiu');
+    assert.equal(descarte.textContent, semGravador, 'O recado volta na mesma linha');
+    await tela.tocar('Ler aviso e tentar reconectar');
+    await tela.ver('Bloquear novos envios');
+    assert.deepEqual([descarte.isConnected, estado.isConnected, tela.texto().includes(semGravador)], [false, true, false],
+      'Com o aviso de volta, a tela não diz mais que há bloqueio');
     tela.fechar();
   });
 
