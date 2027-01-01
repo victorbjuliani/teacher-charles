@@ -206,6 +206,19 @@ test('ao gravar, a linha do tempo fica junto do recado, e a janela baixa mantém
   assert.ok(css.indexOf(comLinha) < css.indexOf('@media'));
 });
 
+test('os passos do microfone bloqueado saem numerados e espaçados, e a regra fica na voz', () => {
+  const regras = [
+    ['.voz ol', 'margin-block: .5rem', 'padding-inline-start: 1.5rem'],
+    ['.voz li + li', 'margin-block-start: .25rem'],
+    ['.voz li::marker', 'font-weight: 800']
+  ];
+  const css = readFileSync(new URL('../public/voz.css', import.meta.url), 'utf8');
+  for (const [seletor, ...declaracoes] of regras) {
+    assert.deepEqual(fala(seletor), declaracoes, seletor);
+    assert.ok(css.indexOf(seletor + ' {') < css.indexOf('@media'), `${seletor} vem antes do @media`);
+  }
+});
+
 test('o recado trazido para a tela guarda distância da borda', () => {
   conferir(fala, [['.voz > p[role="status"]:not(:empty)', '', 'scroll-margin-block: 1rem']]);
 });
