@@ -31,7 +31,7 @@ class No extends EventTarget {
   get textContent() { return this.texto + this.children.map(filho => filho.textContent).join(''); }
   get visivel() {
     return this.conectado && !this.hidden && !this.inert && (this.parent?.visivel ?? true) &&
-      (this.parent?.tagName !== 'details' || this.parent.open || this.tagName === 'summary');
+      (this.parent?.tagName !== 'DETAILS' || this.parent.open || this.tagName === 'SUMMARY');
   }
   get conectado() { return this === this.ownerDocument.raiz || (this.parent?.conectado ?? false); }
   setAttribute(nome, valor) { this.attributes.set(nome, valor); }
@@ -67,7 +67,7 @@ class No extends EventTarget {
   querySelector(seletor) {
     return [...this.nos()].find(no => seletor.startsWith('.')
       ? no.className.split(' ').includes(seletor.slice(1))
-      : no.tagName === seletor);
+      : no.tagName.toLowerCase() === seletor);
   }
   focus() { if (this.visivel) this.ownerDocument.activeElement = this; }
   scrollIntoView(opcoes) { this.rolagem = opcoes; }
@@ -76,7 +76,7 @@ class No extends EventTarget {
     this.focus();
     const evento = new Event('click', { cancelable: true });
     const retorno = this.onclick?.(evento);
-    if (this.tagName === 'summary' && !evento.defaultPrevented) this.parent.open = !this.parent.open;
+    if (this.tagName === 'SUMMARY' && !evento.defaultPrevented) this.parent.open = !this.parent.open;
     return retorno;
   }
 }
@@ -139,7 +139,8 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     observe(no) { this.no = no; observadores.add(this); }
     disconnect() { observadores.delete(this); }
   };
-  doc.createElement = tag => new No(tag, doc);
+  // Como no navegador, o nome de um elemento HTML vem em maiúsculas. Os de `createElementNS` ficam como foram pedidos.
+  doc.createElement = tag => new No(tag.toUpperCase(), doc);
   doc.createElementNS = (_, tag) => new No(tag, doc);
   const raiz = doc.raiz = doc.createElement('main');
   const controle = new AbortController();
@@ -218,7 +219,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
   }
   const desmontar = guiada(ctx, cenaAtual);
   function no(tag, texto, visivel = true) {
-    return [...raiz.nos()].find(item => item.tagName === tag && (!texto || item.textContent === texto) &&
+    return [...raiz.nos()].find(item => item.tagName.toLowerCase() === tag && (!texto || item.textContent === texto) &&
       (!visivel || item.visivel));
   }
   function clique(texto, tag = 'button') {
@@ -588,6 +589,21 @@ test('com o Menu aberto, a falha do áudio mostra o recado e deixa o foco no Men
   semFocoNemRolagem(geometria);
 });
 
+test('com o Menu fechado e o foco em “Letra maior”, a falha do áudio mostra o recado e deixa o foco lá', async () => {
+  const tela = fixture();
+  const geometria = comGeometria(tela);
+  comMenu(tela);
+  tela.clique('Ver texto');
+  const escuta = tela.clique('Ouvir o Charles');
+  const letra = Object.assign(tela.doc.createElement('button'), { textContent: 'Letra maior' });
+  tela.doc.activeElement = letra;
+  tela.audios[0].resolve(false);
+  await escuta;
+  assert.ok(tela.no('p', 'O áudio não tocou. Tente de novo ou leia a fala.'));
+  assert.equal(tela.marcado, letra);
+  semFocoNemRolagem(geometria);
+});
+
 test('com o Menu aberto no fim, a escuta inteira ainda libera a resposta', async t => {
   await t.test('na abertura, o botão de ouvir deixa de ser o principal', async () => {
     const tela = fixture();
@@ -873,6 +889,22 @@ test('áudio que falha ou é interrompido na mudança de planos e na confirmaç�
     assert.equal(tela.marcado.textContent, 'Ouvir');
     semFocoNemRolagem(vez, caso);
   });
+});
+
+test('com o Menu aberto, a falha do áudio na mudança de planos mostra o recado e não libera “Escrever”', async () => {
+  const tela = fixture();
+  await antesDeOuvir.virada(tela);
+  const vez = comVez(tela);
+  const { menu, resumo, abrir: abrirMenu } = comMenu(tela);
+  const escuta = tela.clique('Ouvir');
+  abrirMenu();
+  tela.audios.at(-1).resolve(false);
+  await escuta;
+  assert.ok(tela.no('p', 'O áudio não tocou. Tente de novo ou leia a fala.'));
+  assert.equal(tela.no('button', 'Escrever'), undefined);
+  assert.equal(menu.open, true);
+  assert.equal(tela.marcado, resumo);
+  semFocoNemRolagem(vez);
 });
 
 test('na abertura, ouvir depois de seguir pelo gabarito sem ter ouvido não leva o foco a “Sua vez”', async () => {
@@ -1408,7 +1440,7 @@ test('a voz oculta os controles de escrita, preserva seu rascunho e protege a sa
   assert.equal(tela.no('summary', 'Ajuda para responder'), undefined);
   assert.equal(tela.no('button', 'Seguir a conversa'), undefined);
   assert.equal(tela.no('h1').textContent, cena.escuta.pergunta);
-  assert.equal([...tela.raiz.nos()].filter(no => no.tagName === 'textarea' && no.visivel).length, 1);
+  assert.equal([...tela.raiz.nos()].filter(no => no.tagName === 'TEXTAREA' && no.visivel).length, 1);
   assert.equal(tela.no('textarea').className, 'transcricao');
   assert.equal(tela.no('textarea').lang, 'en');
   await tela.ctx.ir('inicio');
@@ -1713,7 +1745,7 @@ test('o café mostra, traduz, toca e guarda o modelo da etapa em que a pessoa es
   tela.alternar('Traduzir exemplo');
   assert.ok(tela.no('p', modeloViradaCafe.pt));
   const caixa = tela.no('summary', 'Ver exemplo de resposta').parent;
-  await [...caixa.nos()].find(no => no.tagName === 'button' && no.textContent === 'Guardar frase').click();
+  await [...caixa.nos()].find(no => no.tagName === 'BUTTON' && no.textContent === 'Guardar frase').click();
   assert.deepEqual(guardadas, [{ ...modeloViradaCafe, origem: 'Vamos tomar um café?' }]);
 
   const normal = tela.no('button', 'Ouvir exemplo');
@@ -2117,7 +2149,7 @@ test('com vaga no caderno e o texto oculto, o toque mostra o texto, grava o apoi
 
 // O último “Guardar frase” da tela é o do exemplo. O recado dele vem logo depois das ações.
 function guardarDoExemplo(tela) {
-  const controle = [...tela.raiz.nos()].findLast(no => no.textContent === 'Guardar frase' && no.tagName === 'button' && no.visivel);
+  const controle = [...tela.raiz.nos()].findLast(no => no.textContent === 'Guardar frase' && no.tagName === 'BUTTON' && no.visivel);
   const { children } = controle.parent.parent, recado = children[children.indexOf(controle.parent) + 1];
   assert.equal(controle.parent.parent.children[0].textContent, 'Ver exemplo de resposta');
   assert.equal(recado.getAttribute('role'), 'status');
@@ -2199,7 +2231,7 @@ test('a chave de resultado não colide com outra tentativa na mesma data', async
     [quando, false], [quando + 1, true]
   ]);
   const formato = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
-  const revisoes = [...tela.raiz.nos()].filter(no => no.tagName === 'p' && no.visivel && no.textContent.startsWith('Rever em '));
+  const revisoes = [...tela.raiz.nos()].filter(no => no.tagName === 'P' && no.visivel && no.textContent.startsWith('Rever em '));
   assert.deepEqual(revisoes.map(no => no.textContent), [3, 1].map(intervalo => {
     const dia = new Date(quando + 1);
     dia.setDate(dia.getDate() + intervalo);
@@ -2435,7 +2467,7 @@ test('primeira tarefa diferencia as três preferências e mantém os controles d
     assert.equal(caixa.open, false, ajuda);
     assert.equal(tela.no('summary', 'Ver pista'), undefined, ajuda);
     tela.alternar(ajudaResposta);
-    assert.deepEqual([...caixa.nos()].filter(no => no.visivel && ['summary', 'p'].includes(no.tagName)).map(no => no.textContent),
+    assert.deepEqual([...caixa.nos()].filter(no => no.visivel && ['SUMMARY', 'P'].includes(no.tagName)).map(no => no.textContent),
       [ajudaResposta, ...ajuda === 'normal' ? [orientacaoInicial.resposta] : [], 'Ver pista', 'Ver exemplo de resposta'], ajuda);
     assert.doesNotMatch(tela.visivel, /Aisle|Could I have|Posso ficar/);
     assert.equal(tela.audios.length, 1);
@@ -2460,7 +2492,7 @@ test('escuta e resposta recebem orientação automática só no eixo apoiado', a
     assert.equal(tela.no('p', orientacaoInicial.resposta), undefined);
     assert.equal(tela.no('p', orientacaoIndependente.resposta), undefined);
     tela.alternar(ajudaResposta);
-    assert.deepEqual(tela.no('summary', ajudaResposta).parent.children.map(no => no.tagName), ['summary', 'details', 'details'],
+    assert.deepEqual(tela.no('summary', ajudaResposta).parent.children.map(no => no.tagName), ['SUMMARY', 'DETAILS', 'DETAILS'],
       'Com mais ajuda, a frase não entra na caixa');
   }
 });
@@ -2723,7 +2755,7 @@ test('retorno oral guiado reserva uma dica concreta para o resultado confirmado'
   tela.clique('Ver dica para sua fala');
   const titulo = tela.no('p', 'Clareza da fala');
   const regiao = titulo.parent;
-  assert.equal(regiao.tagName, 'section');
+  assert.equal(regiao.tagName, 'SECTION');
   assert.ok(titulo.id);
   assert.equal(regiao.getAttribute('aria-labelledby'), titulo.id);
   const trecho = tela.no('h1', dicaFrente.trecho);
@@ -2871,7 +2903,7 @@ test('na conversa guiada o voltar do aparelho só leva da dica e do ensaio ao re
   assert.equal(tela.parado, paradas + 1);
   tela.audios.at(-1).resolve(true);
   await trecho;
-  assert.equal(tela.marcado.tagName, 'h1');
+  assert.equal(tela.marcado.tagName, 'H1');
   assert.equal(tela.marcado.textContent, cena.desfecho);
   assert.equal(tela.no('button', 'Ouvir trecho'), undefined);
   assert.equal(tela.voltar(), false);
@@ -3066,7 +3098,7 @@ test('a dica retira a escuta e o ensaio também quando os dois dividem o mesmo d
   assert.equal(tela.vozes.length, gravadores);
 });
 
-const controles = tela => [...tela.raiz.nos()].filter(no => ['button', 'summary', 'textarea'].includes(no.tagName) && no.visivel)
+const controles = tela => [...tela.raiz.nos()].filter(no => ['BUTTON', 'SUMMARY', 'TEXTAREA'].includes(no.tagName) && no.visivel)
   .map(no => no.textContent || no.tagName);
 
 test('a leitura segue do balão para a resposta e termina em pausar ou voltar', async () => {
@@ -3136,7 +3168,7 @@ test('cada etapa acontece na mesa, com quem fala no balão e a resposta depois d
     const [cenario, balao] = mesa().children;
     assert.equal(cenario.className, 'cena viagem');
     assert.equal([...tela.raiz.nos()].filter(no => no.className === 'mesa').length, 1);
-    assert.equal([...tela.raiz.nos()].filter(no => no.tagName === 'h1').length, 1);
+    assert.equal([...tela.raiz.nos()].filter(no => no.tagName === 'H1').length, 1);
     for (const texto of noBalao) assert.ok(balao.textContent.includes(texto), texto);
     return balao;
   }
@@ -3203,7 +3235,7 @@ test('trocar o rótulo de um controle de áudio conserva o ícone', async () => 
   assert.equal(controle.children[0], icone);
 });
 
-const frasesDaTela = tela => [...tela.raiz.nos()].filter(item => item.visivel && item.tagName === 'p')
+const frasesDaTela = tela => [...tela.raiz.nos()].filter(item => item.visivel && item.tagName === 'P')
   .flatMap(item => item.textContent.split(/(?<=\.)\s+/));
 
 for (const [modo, convite] of [
@@ -3384,12 +3416,7 @@ test('o limite do gravador de verdade diz por que parou, e a linha do tempo não
   const voz = aparelho(t);
   const tela = fixture({ gravadorReal: true });
   await abrir(tela);
-  // O gravador acha o botão que recebe o foco pelo tagName, que o navegador entrega em maiúsculas.
-  const criar = tela.doc.createElement;
-  tela.doc.createElement = tag => Object.assign(criar(tag), tag === 'button' ? { tagName: 'BUTTON' } : {});
   await acionar(tela, 'Gravar minha resposta');
-  // Só os botões do gravador aberto. Os seguintes voltam ao nome que o resto do teste procura.
-  tela.doc.createElement = criar;
   const parada = tela.raiz.querySelector('.voz-parar');
   assert.equal(parada.textContent, 'Parar gravação');
   assert.ok(tela.marcado === parada, 'foco esperado ao abrir o gravador');
@@ -3445,7 +3472,7 @@ test('microfone bloqueado depois do ensaio: a medida espera “Seguir a conversa
   // O gravador refaz os botões a cada troca de tela.
   tela.doc.createElement = tag => Object.assign(criar(tag), {
     getBoundingClientRect() {
-      const base = this.className.includes('voz-escrever') ? 1100 : this.tagName === 'details' ? 1044 : 0;
+      const base = this.className.includes('voz-escrever') ? 1100 : this.tagName === 'DETAILS' ? 1044 : 0;
       return { top: 0, bottom: base - janela.scrollY };
     },
     focus() {
@@ -3534,8 +3561,8 @@ test('na vez de responder ficam quatro escolhas, na mesma ordem nas três prefer
     const tela = fixture({ dados: { preferencias: { ajuda } } });
     await chegar(tela);
     const turno = tela.raiz.querySelector('.guiada-turno');
-    const noTurno = () => [...turno.nos()].filter(no => no.visivel && ['h2', 'p', 'button', 'summary', 'textarea'].includes(no.tagName))
-      .map(no => no.textContent || (no.tagName === 'textarea' ? 'campo' : '')).filter(Boolean);
+    const noTurno = () => [...turno.nos()].filter(no => no.visivel && ['H2', 'P', 'BUTTON', 'SUMMARY', 'TEXTAREA'].includes(no.tagName))
+      .map(no => no.textContent || (no.tagName === 'TEXTAREA' ? 'campo' : '')).filter(Boolean);
     const inicio = ['Sua vez', cena.tarefas[etapa], ...etapa === 'abertura' ? [] : ['Entendi sua resposta.'], 'Gravar minha resposta'];
     const fim = [...ajuda === 'mais' ? [orientacaoInicial.resposta] : [], 'Ajuda para responder', 'Pausar'];
     assert.deepEqual(noTurno(), [...inicio, 'Escrever', ...fim], `${ajuda}, ${etapa}`);
@@ -3798,7 +3825,7 @@ for (const [acao, etapa] of [['Encerrar conversa', 'abertura'], ['Pular esta res
     salva = false;
     tela.clique(acao);
     await setImmediate();
-    assert.deepEqual([...tela.raiz.nos()].filter(no => no.tagName === 'h1').map(no => no.textContent), [titulo]);
+    assert.deepEqual([...tela.raiz.nos()].filter(no => no.tagName === 'H1').map(no => no.textContent), [titulo]);
     assert.ok(tela.no('p', 'O resultado aguarda confirmação da sua conta.'));
     assert.ok(tela.no('p', 'Ainda não foi salvo. Toque em Tentar salvar para concluir.'));
     assert.equal(tela.marcado.textContent, 'Tentar salvar');
