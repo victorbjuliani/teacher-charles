@@ -3408,6 +3408,69 @@ test('o limite do gravador de verdade diz por que parou, e a linha do tempo não
   assert.equal(relogio.armados, 0);
 });
 
+test('com o microfone bloqueado, os passos chegam abertos e a vez de responder mantém as outras escolhas', async t => {
+  const concessao = Promise.withResolvers();
+  aparelho(t, { permissao: concessao.promise });
+  const tela = fixture({ gravadorReal: true });
+  await abrir(tela);
+  await acionar(tela, 'Gravar minha resposta');
+  concessao.reject(new DOMException('Acesso negado.', 'NotAllowedError'));
+  await setImmediate();
+
+  assert.equal(aviso(tela).textContent, 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.');
+  assert.ok(tela.no('summary', 'Ver instruções').parent.open);
+  assert.ok(tela.no('li', 'Volte para esta tela e toque em Gravar minha resposta.'));
+  for (const [tag, texto] of [['button', 'Escrever'], ['summary', 'Ajuda para responder'], ['button', 'Pausar']]) {
+    assert.ok(tela.no(tag, texto), `${texto} continua na tela`);
+  }
+  assert.equal(tela.marcado, tela.no('button', 'Gravar minha resposta'));
+});
+
+test('microfone bloqueado depois do ensaio: a medida espera “Seguir a conversa” voltar, e o foco não espera', async t => {
+  aparelho(t);
+  const tela = fixture({ gravadorReal: true });
+  await abrir(tela);
+  const janela = tela.doc.defaultView, rolagens = [], eventos = [];
+  Object.assign(janela, { innerHeight: 720, scrollY: 0, scrollTo(_, topo) { rolagens.push(topo); janela.scrollY = topo; } });
+  const seguir = tela.no('button', 'Seguir a conversa', false);
+  const criar = tela.doc.createElement;
+  // O gravador refaz os botões a cada troca de tela.
+  tela.doc.createElement = tag => Object.assign(criar(tag), {
+    getBoundingClientRect() {
+      const base = this.className.includes('voz-escrever') ? 1100 : this.tagName === 'details' ? 1044 : 0;
+      return { top: 0, bottom: base - janela.scrollY };
+    },
+    focus() {
+      if (this.textContent === 'Gravar minha resposta') eventos.push(['foco', seguir.visivel]);
+      No.prototype.focus.call(this);
+    }
+  });
+  await acionar(tela, 'Gravar minha resposta');
+  await acionar(tela, 'Parar gravação');
+  await acionar(tela, 'Só praticar, sem enviar');
+  const recusa = Promise.withResolvers();
+  navigator.mediaDevices.getUserMedia = () => recusa.promise;
+  await acionar(tela, 'Gravar minha resposta');
+  assert.equal(seguir.visivel, false);
+  // Com o botão acima dele, o recado desce 54 px.
+  aviso(tela).getBoundingClientRect = () => {
+    eventos.push(['medida', seguir.visivel]);
+    const topo = (seguir.visivel ? 554 : 500) - janela.scrollY;
+    return { top: topo, bottom: topo + 30 };
+  };
+  eventos.length = rolagens.length = janela.scrollY = 0;
+
+  recusa.reject(new DOMException('Acesso negado.', 'NotAllowedError'));
+  await setImmediate();
+
+  assert.equal(aviso(tela).textContent, 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.');
+  assert.deepEqual(eventos, [['foco', false], ['medida', true]]);
+  // “Prefiro escrever” termina em 1100. Com 12 px de folga, a página desce 392.
+  assert.deepEqual(rolagens, [392]);
+  assert.ok(seguir.visivel);
+  assert.equal(tela.marcado, tela.no('button', 'Gravar minha resposta'));
+});
+
 test('Pausar que não salva descarta a gravação em curso e deixa o gravador pronto', async t => {
   const voz = aparelho(t);
   const tela = fixture({ gravadorReal: true, salvar: () => false });
