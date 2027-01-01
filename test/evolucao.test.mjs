@@ -727,6 +727,17 @@ test('a linha do plano conta o registro gravado neste instante e passa por cima 
   assert.equal(lembrar({}, doPlano, dia(10)), null);
 });
 
+test('a linha do plano não deixa um registro no futuro mudar a data da revisão', () => {
+  const progresso = [feito(cafe, dia(9, 12)), feito(parque, dia(10, 21), ajuda)];
+  assert.deepEqual(lembrado(progresso, dia(10, 20)), lembranca(cafe, 1, 2));
+});
+
+test('a linha do plano mantém uma conversa antiga enquanto a revisão está por vir', () => {
+  // Três conversas independentes, cada uma já na data, levam o intervalo a 14 dias.
+  const progresso = [1, 4, 11].map(d => feito(cafe, dia(d, 12)));
+  assert.deepEqual(lembrado(progresso, dia(21, 8)), lembranca(cafe, 10, 4));
+});
+
 test('a linha do plano usa a revisão mais próxima da habilidade da última conversa', () => {
   const agora = dia(10, 20);
   assert.equal(lembrado([feito(cafe, dia(10, 12), { escuta: 'repetida' })], agora).faltam, 1, 'escuta antes');
@@ -739,7 +750,8 @@ test('a linha do plano usa a revisão mais próxima da habilidade da última con
 
 test('a linha do plano conta o ensaio como conversa feita, com ou sem confirmação', () => {
   for (const ensaiou of [true, false]) {
-    const ensaio = feito(cafe, dia(10, 12), { modo: 'ensaio', ensaiou });
+    // A conversa guiada grava todo ensaio sem resolver.
+    const ensaio = feito(cafe, dia(10, 12), { modo: 'ensaio', resolveu: false, ensaiou });
     assert.deepEqual(lembrado([ensaio], dia(10, 20)), lembranca(cafe, 0, 1));
   }
 });
@@ -767,4 +779,12 @@ test('a linha do plano conta dias inteiros quando o horário de verão muda', t 
   assert.deepEqual(lembrado(marco, local(2, 7)), lembranca(cafe, 0, 3));
   assert.deepEqual(lembrado(marco, local(2, 9)), lembranca(cafe, 2, 1));
   assert.deepEqual(lembrado([feito(cafe, local(9, 31))], local(10, 2)), lembranca(cafe, 2, 1));
+});
+
+test('a linha do plano conta a revisão por dias na primeira hora de um dia de 25 horas', t => {
+  noFuso(t, 'America/New_York');
+  const progresso = [feito(cafe, new Date(2026, 9, 30, 12).getTime())];
+  // À 0h30 de 1º de novembro faltam 24 h 30 min para o dia da revisão, que é o seguinte.
+  const agora = new Date(2026, 10, 1, 0, 30).getTime();
+  assert.deepEqual(lembrado(progresso, agora), lembranca(cafe, 2, 1));
 });

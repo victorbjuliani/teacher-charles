@@ -41,7 +41,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 3. Com a conversa livre ligada, repita o gesto na etapa de escrever a resposta e em **Pausar**. Cada gesto volta uma etapa.
 4. No convite, faça o gesto mais uma vez. Se houver texto, aparece a pergunta “Sair da conversa?”. Repita o gesto: a pergunta fecha e o convite continua na tela. Se o aplicativo sair ou mudar de tela, marque FAIL. Volte por gesto de novo e toque em **Sair e descartar**. Abre a tela de onde você veio.
 5. No resultado de uma conversa guiada com dica, abra **Ver dica para sua fala** e volte por gesto. O resultado reaparece.
-6. Com uma conversa guiada concluída hoje, toque em **Meu plano**. Antes de “Seu plano de conversas”, uma linha diz “Hoje você fez” e o nome da conversa. Se nenhuma revisão estiver marcada para hoje ou atrasada, a linha também diz quando chega a revisão.
+6. Com uma conversa guiada concluída hoje, toque em **Meu plano**. Antes de “Seu plano de conversas”, uma linha diz “Hoje você fez” e o nome da conversa. Se essa habilidade tiver data de revisão e nenhuma revisão estiver marcada para hoje ou atrasada, a linha também diz quando chega a revisão.
 
 ## 5. Teclado virtual e celular deitado
 
