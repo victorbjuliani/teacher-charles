@@ -505,6 +505,89 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('o resumo que chega com o app escondido desce na volta, e “Encerrar” pergunta no diálogo', async t => {
+    const base = pacote.abrir(t, comServicos());
+    let retido;
+    const navegador = criarNavegador(t, {
+      pacote, requisitar: base.requisitar,
+      async provedor() {
+        retido?.chegou.resolve();
+        await retido?.soltar.promise;
+        return modeloCharles();
+      }
+    });
+    const tela = await entrar(navegador);
+    // Com as posições do protótipo em 390 × 720. Quem não está à vista mede zero, como no navegador.
+    const { defaultView: janela } = tela.doc;
+    const elementos = Object.getPrototypeOf(tela.doc.body);
+    janela.innerHeight = 720;
+    elementos.getBoundingClientRect = function () {
+      const medidas = { 'H2 Conferir e continuar': [717, 741], 'BUTTON Encerrar': [1119, 1163] };
+      const [topo, fim] = (this.aVista() && medidas[`${this.tagName} ${this.textContent}`]) || [0, 0];
+      const rolagem = topo && janela.scrollY;
+      return { top: topo - rolagem, bottom: fim - rolagem, height: fim - topo };
+    };
+    t.after(() => { delete elementos.getBoundingClientRect; });
+
+    async function responder(resposta) {
+      await tela.tocar('Escrever');
+      await tela.escrever(resposta);
+      await tela.tocar('Conferir antes de enviar');
+      await tela.tocar('Enviar resposta');
+    }
+    // A sexta resposta sai, a pessoa troca de aplicativo, e o resumo chega com ele escondido.
+    async function chegarEscondido(focoAntes) {
+      for (let turno = 1; turno <= 5; turno++) {
+        await responder('Tomorrow is fine.');
+        await tela.ver('Sua vez');
+      }
+      retido = { chegou: Promise.withResolvers(), soltar: Promise.withResolvers() };
+      t.after(() => retido?.soltar.resolve());
+      await responder('See you on Friday.');
+      await retido.chegou.promise;
+      if (focoAntes) tela.focar(focoAntes);
+      tela.alternar(true);
+      tela.rolar(0);
+      retido.soltar.resolve();
+      retido = undefined;
+      await tela.ate(() => tela.titulo === fala.ingles, () => 'A resposta não entrou na conversa');
+      assert.equal(tela.rolagem, 0);
+      tela.alternar(false);
+      await tela.ver('Conferir e continuar');
+      await tela.ate(() => tela.rolagem === 455, () => `A volta parou em ${tela.rolagem}`);
+    }
+
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    await tela.tocar('Começar a conversa');
+    await tela.ver('Sua vez');
+    await chegarEscondido();
+    assert.equal(tela.foco.tagName, 'H1', 'O botão de envio saiu da tela, e o foco vai para a fala');
+
+    const campo = () => [...tela.doc.documentElement.nos()].find(no => no.tag === 'textarea' && no.aVista());
+    await tela.escrever('Falta confirmar o horário.');
+    await tela.tocar('Encerrar');
+    assert.deepEqual(tela.pergunta, perguntas.livre);
+    const antes = campo();
+    await tela.tocar('Continuar a conversa');
+    assert.equal(tela.pergunta, undefined);
+    assert.ok(campo() === antes, 'A etapa não é remontada');
+    assert.equal(campo().value, 'Falta confirmar o horário.');
+    assert.equal(tela.foco.rotulo, 'Encerrar');
+    assert.equal(tela.rolagem, 455);
+
+    // Com o foco na barra de navegação, a volta o devolve à barra.
+    await tela.tocar('Confirmar resumo e continuar');
+    await tela.ver('Sua vez');
+    await chegarEscondido('Meu plano');
+    assert.equal(tela.foco.rotulo, 'Meu plano');
+
+    await tela.tocar('Encerrar');
+    await tela.tocar('Sair e descartar');
+    await tela.ver('Seu plano de conversas');
+    tela.fechar();
+  });
+
   await t.test('voltar sem nada mudar mantém a mesa e a rolagem nas telas com mesa', async t => {
     const base = pacote.abrir(t, comServicos());
     let reter = false, gravacao;
@@ -1149,10 +1232,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       for (let i = 0; i < 30; i++) await new Promise(setImmediate);
     };
     const semEnvio = async (tela, navegador, rotulo, recado) => {
-      await assentar();
+      await navegador.aquietar();
       const antes = navegador.enviados('/api/conta').length;
       await tela.tocar(rotulo);
       await assentar();
+      await navegador.aquietar();
       assert.ok(tela.texto().includes(recado), rotulo + ': ' + tela.texto());
       assert.equal(navegador.enviados('/api/conta').length, antes, rotulo);
       assert.equal(tela.tem('Tentar de novo'), false);
@@ -1203,10 +1287,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
     assert.equal(campo().value, 'Friday at ten is great.');
     await tela.tocar('Ver exemplo de resposta');
-    await assentar();
+    await cheia.navegador.aquietar();
     const antes = cheia.navegador.enviados('/api/conta').length;
     await tela.tocar('Guardar frase', 1);
     await assentar();
+    await cheia.navegador.aquietar();
     // Um recado na fala, que foi recusada antes, e outro no exemplo.
     assert.equal(tela.texto().split(limite).length, 3);
     const doExemplo = nosDe(tela).findLast(no => no.tag === 'button' && no.aVista() && no.rotulo === 'Guardar frase').pai;

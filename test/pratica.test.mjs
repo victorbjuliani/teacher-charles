@@ -106,6 +106,11 @@ const perguntas = {
 const opaca = 'conta-de-teste';
 const json = (dados, status) => Response.json(dados, { status });
 
+// No resumo, o título e os botões não têm classe própria. As posições são as do protótipo em 390 × 720.
+const medidasDoResumo = {
+  'h2 Conferir e continuar': [717, 741], 'button Confirmar resumo e continuar': [1053, 1109], 'button Encerrar': [1119, 1163]
+};
+
 // Uma página com medidas. O gravador aumenta a linha de “Escrever”, e quem está fora da página mede zero.
 // `movimentos` guarda cada rolagem, com o gravador na linha ou não, e cada foco, com as opções.
 function medirPagina(doc, raiz) {
@@ -122,7 +127,7 @@ function medirPagina(doc, raiz) {
   doc.medir = no => {
     if (!raiz.contains(no)) return;
     const [topo, base] = { 'pratica-meios': [760, gravadorNaLinha(no) ? 880 : 816], 'fala-contexto': [300, 330] }[no.className] ??
-      [350, 390];
+      medidasDoResumo[`${no.tag} ${no.textContent}`] ?? [350, 390];
     return { top: topo - janela.scrollY, bottom: base - janela.scrollY };
   };
 }
@@ -408,7 +413,8 @@ test('seis respostas deixam a fala pendente e só o resumo editado abre outro bl
   assert.equal(tela.texto(), proposto);
   assert.deepEqual(tela.estados.resumos, [{ contexto: hotel,
     falas: JSON.parse(tela.post().at(-1).body).historico, ultimaFala }]);
-  assert.match(tela.raiz.textContent, /Revise o objetivo, o combinado e o que falta resolver/);
+  assert.match(tela.raiz.textContent, /Confira o resumo antes de continuar\./);
+  assert.doesNotMatch(tela.raiz.textContent, /Revise o objetivo|O diálogo será descartado ao sair/);
   tela.escrever('');
   assert.equal(tela.botao('Confirmar resumo e continuar').className, 'principal');
   await tela.enviarTexto();
@@ -1231,7 +1237,7 @@ test('tema e resposta oferecem fala e escrita nos dois idiomas, e resumo pede co
   assert.doesNotMatch(tela.raiz.textContent, /Consultar falas da rodada/);
   for (let i = 0; i < 6; i++) await responder(tela, 'Please continue.');
   assert.doesNotMatch(tela.raiz.textContent, instrucao);
-  assert.match(tela.raiz.textContent, /Revise o objetivo, o combinado e o que falta resolver/);
+  assert.match(tela.raiz.textContent, /Confira o resumo antes de continuar\./);
 });
 
 test('reler um aviso válido retira a alternativa exibida após falha do provedor sem reenviar', async () => {
@@ -1942,6 +1948,75 @@ const falaNova = [
 const falaDeVolta = [
   ['rola', 0, 'com gravador'], ['rola', 172, 'com gravador'], ['foco', 'fala-contexto', semRolar]
 ];
+// Do título “Conferir e continuar” até “Encerrar”. No resumo não há gravador.
+const ateEncerrar = ['rola', 455, 'sem gravador'];
+const resumoNovo = [['rola', 0, 'sem gravador'], ateEncerrar, ['foco', 'fala-contexto', semRolar]];
+
+// Cinco respostas depois da primeira fala. A sexta, que leva ao resumo, fica por conta de quem chama.
+async function naSextaResposta(opcoes = {}) {
+  const tela = await comecar({ geometria: true, ...opcoes });
+  await completarRespostas(tela);
+  tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'fala', dicaCaf);
+  return tela;
+}
+
+test('no fim da rodada, na retomada e na volta da dica, a página desce do alto até “Encerrar”', async () => {
+  const tela = await naSextaResposta();
+  const contexto = () => assert.equal(tela.doc.activeElement.className, 'fala-contexto');
+  assert.deepEqual(await movimentos(tela, () => tela.enviarTexto()), resumoNovo, 'sexta resposta');
+  contexto();
+  tela.clicar('Pausar');
+  await setImmediate();
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Retomar a conversa')), resumoNovo, 'pausa');
+  contexto();
+  tela.clicar('Ver dica para sua fala');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Voltar à conversa')), resumoNovo, 'dica');
+  contexto();
+});
+
+test('quando o resumo não cabe na janela, o título “Conferir e continuar” fica à vista', async () => {
+  const tela = await naSextaResposta();
+  tela.doc.defaultView.innerHeight = 400;
+  assert.deepEqual(await movimentos(tela, () => tela.enviarTexto()), [
+    ['rola', 0, 'sem gravador'], ['rola', 709, 'sem gravador'], ['foco', 'fala-contexto', semRolar]
+  ]);
+});
+
+test('“Encerrar” fica depois do recado de envio e continua habilitado enquanto envia e depois da falha', async () => {
+  const pendente = Promise.withResolvers();
+  const tela = await naSextaResposta({ respostas: [...Array(6).fill(professor), professor, pendente.promise] });
+  await tela.enviarTexto();
+  const conferir = (recado, caso) => {
+    const envio = tela.botao('Confirmar resumo e continuar').pai, encerrar = tela.botao('Encerrar');
+    const faixa = encerrar.pai, lugar = faixa.filhos.indexOf(envio);
+    assert.equal(envio.className, 'pratica-envio', caso);
+    assert.match(faixa.className, /\bfaixa-xadrez\b/, caso);
+    const estado = faixa.filhos[lugar + 1];
+    assert.equal(estado.getAttribute('role'), 'status', caso);
+    assert.deepEqual([estado.textContent, faixa.filhos.indexOf(encerrar)], [recado, lugar + 2], caso);
+    assert.ok(!encerrar.disabled, caso);
+  };
+  conferir('', 'sem recado');
+  const envio = tela.enviarTexto();
+  conferir('Enviando…', 'durante o envio');
+  pendente.resolve(json({ erro: 'Tente novamente' }, 502));
+  await envio;
+  conferir('Tente novamente', 'depois da falha');
+});
+
+test('“Encerrar” no resumo pergunta antes de sair, e continuar deixa a etapa e o texto como estavam', async () => {
+  const tela = await naSextaResposta();
+  await tela.enviarTexto();
+  const campo = tela.campo();
+  campo.value = 'Falta confirmar o horário.';
+  tela.escolhas.push(false);
+  assert.deepEqual(await movimentos(tela, () => sairPor(tela, 'Encerrar')), [], 'nada é remontado');
+  assert.deepEqual([tela.confirmacoes, tela.navegar], [[perguntas.sair], []]);
+  assert.equal(tela.campo(), campo);
+  assert.equal(campo.value, 'Falta confirmar o horário.');
+  await sairPor(tela, 'Encerrar');
+  assert.deepEqual([tela.confirmacoes, tela.navegar], [[perguntas.sair, perguntas.sair], [['inicio']]]);
+});
 
 test('cada fala nova parte do alto e desce até “Escrever”, e de novo quando o gravador volta à linha', async () => {
   const tela = await pronta({ inicial: hotel, geometria: true });
@@ -2028,15 +2103,16 @@ test('as outras etapas começam no alto da página, com o foco de sempre', async
   tela.clicar('Retomar a conversa');
   await completarRespostas(tela);
   tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'fala', dicaCaf);
-  await abre(() => tela.clicar('Enviar resposta'), 'fala-contexto', 'resumo');
+  await tela.clicar('Enviar resposta');
   await abre(() => tela.clicar('Ver dica para sua fala'), 'dica-trecho', 'dica');
-  await abre(() => tela.clicar('Voltar à conversa'), 'fala-contexto', 'volta ao resumo');
-  tela.clicar('Pausar');
-  await setImmediate();
+  tela.clicar('Voltar à conversa');
+  await abre(async () => { tela.clicar('Pausar'); await setImmediate(); }, 'h1', 'pausa no resumo');
   await abre(() => tela.clicar('Mudar de assunto'), 'h1', 'tema novo');
+  tela.clicar('Escrever');
+  await abre(() => tela.clicar('Voltar'), 'h1', 'convite depois de um resumo');
 });
 
-test('posta no alto pela navegação, só a etapa da fala desce até “Escrever”, sem mexer no foco', async () => {
+test('posta no alto pela navegação, só a fala e o resumo descem até o seu trecho, sem mexer no foco', async () => {
   const tela = await pronta({ geometria: true });
   const { doc } = tela;
   const doAlto = () => {
@@ -2067,11 +2143,20 @@ test('posta no alto pela navegação, só a etapa da fala desce até “Escrever
   await completarRespostas(tela);
   tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'fala', dicaCaf);
   await tela.clicar('Enviar resposta');
-  assert.deepEqual(doAlto(), [], 'resumo');
-  tela.clicar('Ver dica para sua fala');
-  assert.deepEqual(doAlto(), [], 'dica');
-  assert.equal(tela.voltar(), true);
-  assert.deepEqual(doAlto(), [], 'volta ao resumo');
+  assert.deepEqual(doAlto(), [ateEncerrar], 'resumo');
+  assert.deepEqual(doAlto(), [ateEncerrar], 'a segunda descida na mesma página');
+  const passos = {
+    dica: () => tela.clicar('Ver dica para sua fala'),
+    pausa: () => { tela.clicar('Pausar'); return setImmediate(); }
+  };
+  for (const [etapa, abrir] of Object.entries(passos)) {
+    await abrir();
+    assert.deepEqual(doAlto(), [], etapa);
+    assert.equal(tela.voltar(), true);
+    assert.deepEqual(doAlto(), [ateEncerrar], `voltar de ${etapa}`);
+    assert.equal(doc.activeElement.tag, 'h1', etapa);
+    assert.equal(doc.activeElement.textContent, professor.ingles, etapa);
+  }
 });
 
 test('uma rodada compreendida mostra o retorno depois do resumo, sem oferecer dica', async () => {

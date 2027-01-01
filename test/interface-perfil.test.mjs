@@ -1502,3 +1502,60 @@ test('progresso convida a falar quem resolveu sem ajuda por escrito ou editando,
     assert.deepEqual(lidas, [...new Set(lidas)], modo);
   }
 });
+
+const aberturaComRegistro = 'Veja o que você entendeu, como foi a conversa e quando rever.';
+const aberturaSemRegistro = 'Quando concluir uma conversa do plano, você vai ver aqui o que entendeu e como foi a conversa.';
+const resolvida = quando => ({
+  id: aeroporto.id, versao: 1, quando, escuta: 'repetida', modo: 'fala', resolveu: true, apoio: false, copia: false
+});
+
+// O parágrafo de abertura é o que vem logo depois do título, no topo da tela.
+function aberturaDoProgresso(pagina) {
+  const [titulo, guia] = pagina.encontrar('h1', 'Meu progresso').pai.children;
+  assert.deepEqual([titulo.tagName, guia.tagName, visivel(guia)], ['h1', 'p', true]);
+  return guia;
+}
+
+test('com registro, Meu progresso abre dizendo como foi a conversa', () => {
+  const pagina = ambiente({ progresso: [resolvida(Date.now())] });
+  pagina.montar(progresso);
+  assert.equal(aberturaDoProgresso(pagina).textContent, aberturaComRegistro);
+  assert.doesNotMatch(pagina.texto, /como respondeu/);
+});
+
+test('sem registro, Meu progresso anuncia o que entendeu e como foi a conversa', () => {
+  const pagina = ambiente();
+  pagina.montar(progresso);
+  assert.equal(aberturaDoProgresso(pagina).textContent, aberturaSemRegistro);
+  assert.doesNotMatch(pagina.texto, /como respondeu/);
+});
+
+test('a abertura de Meu progresso troca quando chega o primeiro registro e quando a tela é montada de novo', () => {
+  const pagina = ambiente();
+  pagina.montar(progresso);
+  assert.equal(aberturaDoProgresso(pagina).textContent, aberturaSemRegistro);
+  pagina.confirmar({ progresso: [resolvida(Date.now())] });
+  assert.equal(aberturaDoProgresso(pagina).textContent, aberturaComRegistro);
+  pagina.desmontar();
+  pagina.montar(progresso);
+  assert.equal(aberturaDoProgresso(pagina).textContent, aberturaComRegistro);
+});
+
+test('fora da abertura, Meu progresso mantém as outras frases nos dois estados', t => {
+  const hoje = new Date(2026, 11, 28, 14);
+  t.mock.method(Date, 'now', () => +hoje);
+  const frasesVisiveis = (no, fora) => no === fora || no.hidden ? []
+    : no.texto ? [no.texto] : no.children.flatMap(filho => frasesVisiveis(filho, fora));
+  const outras = pagina => frasesVisiveis(pagina.ctx.raiz, aberturaDoProgresso(pagina));
+  const pagina = ambiente();
+  pagina.montar(progresso);
+  assert.deepEqual(outras(pagina), ['Meu progresso', 'Escolher uma conversa', 'Voltar ao meu plano']);
+  pagina.confirmar({ progresso: [resolvida(+hoje)] });
+  assert.deepEqual(outras(pagina), [
+    'Meu progresso', 'Usar transporte', 'Pedir um lugar.',
+    'Escuta', 'Rever amanhã', 'Entendeu depois de ouvir de novo.',
+    'Conversa', 'Rever em 3 dias', 'Resolveu a situação em inglês.',
+    'Falta experimentar em outra situação. Continue praticando em uma conversa conhecida.',
+    'Revisar', 'Voltar ao meu plano'
+  ]);
+});
