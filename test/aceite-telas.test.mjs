@@ -751,11 +751,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const linha = () => tela.doc.documentElement.querySelector('.voz-tempo');
     await tela.tocar('Gravar minha resposta');
     await tela.ver('Gravando no aparelho');
-    assert.equal(linha().textContent, '0:00 de 0:30');
+    assert.equal(linha()?.textContent, '0:00 de 0:30');
     assert.equal(relogio.armados, 2, 'o limite e a contagem');
     agora += 1_000;
     await relogio.avancar(1_000);
-    assert.equal(linha().textContent, '0:01 de 0:30');
+    assert.equal(linha()?.textContent, '0:01 de 0:30');
     agora += 29_000;
     await relogio.avancar(29_000);
     await tela.ver('A gravação parou sozinha aos 30 segundos, o limite de cada resposta. Ela está só neste aparelho.');
