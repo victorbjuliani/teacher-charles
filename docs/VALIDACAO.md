@@ -55,6 +55,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | --- | --- | --- | --- |
 | Ensaio local, com ouvir, repetir e descartar, sem envio. Na conversa guiada, termina em “Só praticar, sem enviar” | `voz`, Telas, Chrome | PASS | Microfone simulado |
 | Resposta gravada com “Responder ao Charles”, e a página se move até “Sua vez” e “Ver como transcrever” caberem | `voz`, `rolagem`, Telas, Chrome | PASS | Conversa guiada e prática livre em 390 × 720 e 320 × 640 com as duas letras e em 360 × 672, ao parar e na volta dos dois avisos. Em 1280 × 800, só ao parar. Em 320 × 640 com a letra maior, “Ver como transcrever” sai cortado ou fora da janela em três casos: na segunda vez da conversa guiada, quando a faixa de avisos aparece e depois de uma falha na consulta do aviso |
+| Aviso que nasce ou cresce depois da rolagem e cobre o começo do último trecho: a página sobe até ele ficar 8 px abaixo da faixa | `rolagem` | PASS | Página, âncora de rolagem e observador simulados. A página fica parada quando a pessoa rolou antes do aviso e quando a faixa some ou encolhe. A conferência no Chrome é da coordenação e sai na PR |
 | Microfone desligado ao parar, sair ou ocultar a página | `voz`, Telas | PASS | Trilha simulada |
 | Aviso com destinatário, finalidade e prazo antes de enviar áudio ou texto | `voz`, `pratica`, Telas, Chrome | PASS | |
 | Avisos próprios para texto, transcrição e análise, com versão conferida no servidor | Serviços | PASS | |
