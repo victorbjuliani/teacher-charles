@@ -935,12 +935,14 @@ test('microfone bloqueado: “Ver instruções” chega aberto, com os cinco pas
   }
 });
 
-// Pede a gravação e segura a permissão, com “Gravar…” e as instruções abaixo do recado numa janela de 720.
-async function pedirComMedidas(t, opcoes, rotulo, recado, fimDasInstrucoes = 900) {
+// Pede a gravação e segura a permissão, com “Gravar…”, as instruções e “Prefiro escrever” abaixo do recado numa janela de 720.
+async function pedirComMedidas(t, opcoes, rotulo, recado, sobra = 0) {
   const acesso = pendente();
   const tela = navegador(t, { permissao: () => acesso.promise });
   const medidas = comResposta(t, tela, opcoes);
-  Object.assign(medidas.posicoes, { [recado]: [500, 530], [rotulo]: [550, 600], DETAILS: [620, fimDasInstrucoes] });
+  Object.assign(medidas.posicoes, {
+    [recado]: [500, 530], [rotulo]: [550, 600], DETAILS: [620, 900 + sobra], 'Prefiro escrever': [912, 956 + sobra]
+  });
   await tela.clicar(rotulo);
   const negar = async () => {
     acesso.rejeitar(new DOMException('Acesso negado.', 'NotAllowedError'));
@@ -949,14 +951,15 @@ async function pedirComMedidas(t, opcoes, rotulo, recado, fimDasInstrucoes = 900
   return { tela, negar, ...medidas };
 }
 
-test('microfone bloqueado: a página traz do recado ao fim das instruções, e o foco fica no botão de gravar', async t => {
+test('microfone bloqueado: a página traz do recado a “Prefiro escrever”, ou às instruções no ensaio', async t => {
   for (const [caso, opcoes, rotulo, recado] of montagens) {
-    for (const [posicao, fim, de, alvo] of [
-      ['do alto, desce até o fim das instruções', 900, 0, 192],
-      ['de baixo, sobe até o recado', 900, 1000, 492],
-      ['sem caber o trecho, o recado fica à vista e o fim é cortado', 1400, 0, 492]
+    // As instruções terminam em 900 e “Prefiro escrever” em 956. Com 12 px de folga, a página desce 192 ou 248.
+    for (const [posicao, sobra, de, alvo] of [
+      ['do alto, desce até o fim do trecho', 0, 0, opcoes.somenteEnsaio ? 192 : 248],
+      ['de baixo, sobe até o recado', 0, 1000, 492],
+      ['sem caber o trecho, o recado fica à vista e o fim é cortado', 500, 0, 492]
     ]) await t.test(`${caso}, ${posicao}`, async t => {
-      const { tela, negar, janela, rolagens, focos } = await pedirComMedidas(t, opcoes, rotulo, recado, fim);
+      const { tela, negar, janela, rolagens, focos } = await pedirComMedidas(t, opcoes, rotulo, recado, sobra);
       janela.scrollY = de;
       const antes = focos.length;
       await negar();
@@ -986,10 +989,39 @@ test('microfone bloqueado: o Menu é lido antes de a tela trocar e, aberto, fica
     assert.equal(painelDaVoz(tela)[1].open, true);
     assert.deepEqual(leituras, ['Aguardando acesso ao microfone…']);
     assert.equal(menu.open, aberto);
-    assert.deepEqual(rolagens, aberto ? [] : [192]);
+    assert.deepEqual(rolagens, aberto ? [] : [248]);
     assert.deepEqual(focos.slice(antes), aberto ? [] : [['Gravar minha resposta', { preventScroll: true }]]);
     assert.equal(tela.doc.activeElement, aberto ? itemDoMenu : tela.botao('Gravar minha resposta'));
   });
+});
+
+test('microfone bloqueado: o foco chega com a troca da tela, e a rolagem vem depois', async t => {
+  let naEspera;
+  const { tela, negar, rolagens } = await pedirComMedidas(t, {
+    // Chamado de dentro da troca da tela: a microtarefa roda antes da medida.
+    aoVoltarAoInicio: () => queueMicrotask(() => { naEspera = [tela.doc.activeElement, [...rolagens]]; })
+  }, 'Gravar minha resposta', bloqueado);
+  await negar();
+  assert.equal(naEspera[0], tela.botao('Gravar minha resposta'));
+  assert.deepEqual(naEspera[1], []);
+  assert.deepEqual(rolagens, [248]);
+});
+
+test('microfone bloqueado: se a tela troca antes da medida, a página não se move', async t => {
+  const pedidos = [pendente(), pendente()];
+  let feitos = 0;
+  const tela = navegador(t, { permissao: () => pedidos[feitos++].promise });
+  const { janela, rolagens, posicoes } = comResposta(t, tela, {
+    // Uma gravação nova entra antes da medida, e o recado passa a ser o da espera.
+    aoVoltarAoInicio: () => queueMicrotask(() => tela.botao('Gravar minha resposta').onclick())
+  });
+  posicoes['Aguardando acesso ao microfone…'] = [500, 530];
+  await tela.clicar('Gravar minha resposta');
+  janela.scrollY = 1000;
+  pedidos[0].rejeitar(new DOMException('Acesso negado.', 'NotAllowedError'));
+  await setImmediate();
+  assert.equal(tela.status(), 'Aguardando acesso ao microfone…');
+  assert.deepEqual(rolagens, []);
 });
 
 test('os outros recados do gravador ficam sem a rolagem e com o foco de antes', async t => {

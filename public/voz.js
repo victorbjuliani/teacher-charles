@@ -210,7 +210,9 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
         inicio(mensagem, false, [instrucoes]);
         if (livre) {
           corpo.querySelector('button').focus({ preventScroll: true });
-          trazerParaVista(status, instrucoes);
+          // A conversa guiada devolve “Seguir a conversa” por um observador desta troca. A medida vem depois dele.
+          await null;
+          if (corpo.contains(instrucoes)) trazerParaVista(status, corpo.querySelector('.voz-escrever') ?? instrucoes);
         }
       } else inicio('Não consegui gravar. Confira o microfone e tente de novo.');
     }
