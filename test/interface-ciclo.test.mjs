@@ -1427,7 +1427,7 @@ async function prepararPausa(t) {
 
 const avisoDeGravacao =
   'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.';
-const avisoNaPausa = 'Ainda não foi salvo. Toque de novo em “Sair e continuar depois”.';
+const avisoNaPausa = 'Ainda não foi salvo. Toque em “Sair e continuar depois” para salvar.';
 
 for (const gravou of [false, true]) {
   test(`O reenvio global limpa o aviso da pausa ${gravou ? 'gravada sem ACK' : 'barrada pelo 503'}`, async t => {

@@ -3230,7 +3230,7 @@ const naVezDe = {
 };
 const escolhasDaPausa = ['Retomar a conversa', 'Sair e continuar depois', 'Pular esta resposta', 'Encerrar conversa'];
 const emPausa = 'Conversa em pausa';
-const naoSalvoNaPausa = 'Ainda não foi salvo. Toque de novo em “Sair e continuar depois”.';
+const naoSalvoNaPausa = 'Ainda não foi salvo. Toque em “Sair e continuar depois” para salvar.';
 const naoSalvoNaConversa = 'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.';
 // Anota o que chega à janela: cada `scrollTo` e, por nó, a posição pedida em `scrollIntoView`.
 function comRolagem(tela) {

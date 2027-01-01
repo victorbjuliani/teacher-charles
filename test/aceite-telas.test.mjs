@@ -288,7 +288,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     mudos.push('PUT');
     await tela.tocar('Pausar');
     await tela.tocar('Sair e continuar depois');
-    await vencer(tela, 'Ainda não foi salvo. Toque de novo em “Sair e continuar depois”.');
+    await vencer(tela, 'Ainda não foi salvo. Toque em “Sair e continuar depois” para salvar.');
     assert.equal(tela.titulo, 'Conversa em pausa');
     const [envio] = navegador.enviados('/api/conta').slice(-1);
     await tela.tocar('Sair e continuar depois');

@@ -28,7 +28,7 @@ const descartarGravacao = { titulo: 'Pausar agora?', frase: 'A gravação será 
 const ensaioFeito = 'Você praticou em voz alta e nada foi enviado. Pode gravar de novo ou seguir a conversa.';
 const naoSalvo = {
   conversa: 'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.',
-  pausa: 'Ainda não foi salvo. Toque de novo em “Sair e continuar depois”.'
+  pausa: 'Ainda não foi salvo. Toque em “Sair e continuar depois” para salvar.'
 };
 const naoReconhecida = 'Não consegui reconhecer essa resposta. Tente de novo.';
 const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
