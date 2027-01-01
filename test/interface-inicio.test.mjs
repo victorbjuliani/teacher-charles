@@ -488,8 +488,8 @@ function comVolta(abrir = inicio) {
       await setImmediate();
       return rolagens.splice(0);
     },
-    voltar(rolagem = 0) {
-      tela.ctx.raiz.hidden = false;
+    voltar(rolagem = 0, { escondido = false } = {}) {
+      tela.ctx.raiz.hidden = escondido;
       janela.scrollY = rolagem;
       reaparecer?.();
       return rolagens.splice(0);
@@ -522,6 +522,15 @@ test('o toque seguinte em “Ir para meu plano” desfaz a espera da falha anter
   tocar();
   assert.deepEqual(voltar(), [], 'a página fica parada enquanto salva');
   assert.deepEqual(await responder(false), [[0, 282]]);
+  assert.deepEqual(voltar(), []);
+});
+
+test('a volta que ainda não mostra as boas-vindas guarda a falha para a seguinte', async () => {
+  const { tocar, responder, voltar } = comVolta();
+  tocar();
+  await responder(false, { escondido: true });
+  assert.deepEqual(voltar(0, { escondido: true }), []);
+  assert.deepEqual(voltar(), [[0, 282]]);
   assert.deepEqual(voltar(), []);
 });
 

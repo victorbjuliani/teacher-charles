@@ -4192,8 +4192,8 @@ async function falharEscondido({ tela, pausa, tocarEmSair }, responder = rede =>
   await saida;
   assert.deepEqual([pausa.rolagens, pausa.focos], [[], []], 'Escondida, a página fica parada');
 }
-function reaparecer({ tela, pausa }, rolagem = 0) {
-  tela.raiz.hidden = false;
+function reaparecer({ tela, pausa }, rolagem = 0, escondida = false) {
+  tela.raiz.hidden = escondida;
   pausa.partirDe(rolagem);
   tela.reaparecer();
   assert.deepEqual(pausa.focos, [], 'A volta não muda o foco');
@@ -4218,6 +4218,14 @@ test('a falha de “Sair e continuar depois” que chega com o aplicativo escond
       assert.deepEqual(volta.tela.rotas, []);
     });
   }
+});
+
+test('a volta que ainda não mostra a pausa guarda a falha para a seguinte', async () => {
+  const volta = await pausaComContaRetida();
+  await falharEscondido(volta);
+  assert.deepEqual(reaparecer(volta, 0, true), []);
+  assert.deepEqual(reaparecer(volta), [248]);
+  assert.deepEqual(reaparecer(volta), []);
 });
 
 test('na volta, o Menu aberto deixa a página parada e encerra a espera', async t => {
