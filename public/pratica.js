@@ -43,8 +43,9 @@ export function livre(ctx, temaInicial = '') {
   let fase = 'tema', etapa;
   let captura, escuta, versaoLida;
   let transcricao, observacaoOral, retornoOral;
-  // Na vez de responder, `trecho` vai do contexto da fala até a linha de “Escrever”. Nas outras etapas, fica vazio.
-  let linhaMeios, trecho;
+  // `trecho` vai do contexto da fala até a linha de “Escrever” na vez de responder, e do título até “Encerrar” no resumo.
+  // Nas outras etapas, fica vazio.
+  let linhaMeios, trechoResumo, trecho;
 
   function criar(tag, texto = '', classe = '') {
     return Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
@@ -515,9 +516,10 @@ export function livre(ctx, temaInicial = '') {
     },
     resumo(balao, turno) {
       const cartao = falaDoCharles(balao, 'Onde a conversa parou');
-      turno.append(criar('h2', 'Conferir e continuar'),
-        criar('p', 'Revise o objetivo, o combinado e o que falta resolver. O diálogo será descartado ao sair.'),
-        legenda, limite, envio, estado, detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
+      const cabecalho = criar('h2', 'Conferir e continuar'), encerrar = botao('Encerrar', () => ctx.ir('inicio'));
+      trechoResumo = [cabecalho, encerrar];
+      turno.append(cabecalho, criar('p', 'Confira o resumo antes de continuar.'),
+        legenda, limite, envio, estado, encerrar, detalhes('Consultar falas da rodada', ...historico.map(({ papel, texto }) =>
           papel === 'charles' ? ingles(`Charles: ${texto}`) : criar('p', `Você: ${texto}`))));
       if (observacaoOral?.tipo === 'dica') balao.append(botao('Ver dica para sua fala', () => ir('dica'), 'apoio', 'ondas'));
       else if (observacaoOral) retornoOral = montarRetornoOral(ctx, turno, observacaoOral);
@@ -574,7 +576,8 @@ export function livre(ctx, temaInicial = '') {
     const foco = etapas[passo === 'inicio' ? fase : passo](balao, turno);
     atualizar();
     janela.scrollTo?.(0, 0);
-    trecho = passo === 'inicio' && fase === 'resposta' ? [foco, linhaMeios] : null;
+    trecho = passo === 'inicio' && fase === 'resposta' ? [foco, linhaMeios]
+      : passo === 'inicio' && fase === 'resumo' ? trechoResumo : null;
     verTrecho();
     return foco;
   }

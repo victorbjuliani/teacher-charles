@@ -56,7 +56,8 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 4. Abra outra conversa, que você ainda não ouviu. Toque em **Ouvir o Charles**, abra o **Menu** com a fala tocando e espere o fim. O **Menu** continua aberto. Anote se a chegada das alternativas foi anunciada. A falta desse anúncio é uma limitação conhecida e não conta como FAIL. Feche o **Menu**.
 5. Abra **Ver texto** e **Traduzir**. O inglês é lido com pronúncia inglesa e a tradução com pronúncia brasileira.
 6. Escolha uma alternativa errada. O recado é anunciado sem você procurar por ele.
-7. Este passo só vale para a conta proprietária, que é a conta definida na instalação como dona do aplicativo, e só enquanto ela não importou nem ignorou os registros da versão anterior. Com a conta de teste, marque NOT_RUN. Abra **Conta e privacidade**, ligue o modo avião e toque em **Revisar registros**. O foco volta ao botão. Veja se o anúncio do erro é cortado por essa volta. Ao terminar, desligue o modo avião e o TalkBack.
+7. Com a conversa livre ligada, dê seis respostas na **Prática livre**. Quando o resumo aparecer, anote o que é lido primeiro e se a tela continua em **Conferir e continuar**. Passe o dedo para a direita e para a esquerda até **Resumo da rodada**, **Confirmar resumo e continuar** e **Encerrar**. Toque duas vezes em **Encerrar** e depois em **Continuar a conversa**. Marque FAIL se não alcançar algum dos três ou se o texto do resumo sumir do campo. Sem a conversa livre, marque NOT_RUN.
+8. Este passo só vale para a conta proprietária, que é a conta definida na instalação como dona do aplicativo, e só enquanto ela não importou nem ignorou os registros da versão anterior. Com a conta de teste, marque NOT_RUN. Abra **Conta e privacidade**, ligue o modo avião e toque em **Revisar registros**. O foco volta ao botão. Veja se o anúncio do erro é cortado por essa volta. Ao terminar, desligue o modo avião e o TalkBack.
 
 ## 7. Sem internet
 
