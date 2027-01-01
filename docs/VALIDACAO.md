@@ -40,6 +40,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Requisito | Prova | Resultado | Alcance |
 | --- | --- | --- | --- |
 | Convite para falar ou escrever, ideias, conferência e conversa | Telas, Chrome | PASS | Professor simulado |
+| Fala do Charles, “Gravar minha resposta” e “Escrever” na mesma tela | `pratica`, Chrome | PASS | Primeira fala, seguintes, retomada da pausa e “Voltar” de escrever e de conferir. Em 390 × 720 com as duas letras, 360 × 672 e 320 × 640 com letra normal. Com a letra maior e a fala em três linhas, o trecho tem 723 px e “Escrever” fica cortado. Professor simulado |
 | Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica`, Pacote | PASS | Contrato do pedido e resposta simulada |
 | Sexta resposta com resumo editável, e rodada nova só com o resumo | Pacote, Telas, Chrome | PASS | Professor simulado |
 | Mudar de assunto, pausar gravando, encerrar e sair com a pergunta do app antes de descartar | `pergunta`, `pratica`, `guiada`, `interface-entrada`, Telas, Chrome | PASS | O voltar do navegador. O gesto do Android com a pergunta aberta é NOT_RUN |

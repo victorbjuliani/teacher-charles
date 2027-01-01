@@ -1,5 +1,5 @@
 import { avisoClareza, montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
-import { inserirOnda, montarMesa, rotular } from './mesa-ui.js';
+import { inserirOnda, montarMesa, rotular, trazerParaVista } from './mesa-ui.js';
 import { recusaDaFrase, textoRecusado, trechoRecusado } from './regras-conta.js';
 
 const limiteTema = 400;
@@ -43,6 +43,8 @@ export function livre(ctx, temaInicial = '') {
   let fase = 'tema', etapa;
   let captura, escuta, versaoLida;
   let transcricao, observacaoOral, retornoOral;
+  // Na vez de responder, `trecho` vai do contexto da fala até a linha de “Escrever”. Nas outras etapas, fica vazio.
+  let linhaMeios, trecho;
 
   function criar(tag, texto = '', classe = '') {
     return Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
@@ -142,6 +144,10 @@ export function livre(ctx, temaInicial = '') {
       aoExpirar: () => { if (!sinal.aborted) expirar(); }
     });
   }
+  function verTrecho() {
+    if (trecho) trazerParaVista(...trecho);
+  }
+  const focar = no => no.focus(trecho ? { preventScroll: true } : undefined);
   function cancelarPedido() {
     pedido?.abort();
     pedido = null;
@@ -199,6 +205,7 @@ export function livre(ctx, temaInicial = '') {
     // O 503 retira `aviso` antes do fim do envio, então o próprio pedido diz se é um envio.
     const controle = Object.assign(new AbortController(), { envio: Boolean(aviso) });
     pedido = controle;
+    const falaAnterior = fala;
     const prazo = AbortSignal.any([controle.signal, AbortSignal.timeout(25_000)]);
     atualizar();
     mensagem(emCurso);
@@ -211,6 +218,8 @@ export function livre(ctx, temaInicial = '') {
         pedido = null;
         atualizar();
         montarVoz();
+        // A etapa foi medida sem o gravador, que só volta à linha agora.
+        if (fala !== falaAnterior) verTrecho();
       }
     }
   }
@@ -301,7 +310,7 @@ export function livre(ctx, temaInicial = '') {
       versaoLida = versao;
       fase = turnos.length === respostasPorRodada * 2 ? 'resumo' : 'resposta';
       mensagem('');
-      render().focus();
+      focar(render());
     }, 'Enviando…', 'A resposta não chegou. Você pode tentar o mesmo envio de novo.');
   }
 
@@ -386,7 +395,7 @@ export function livre(ctx, temaInicial = '') {
     pararEscuta();
     if (!gravador || gravador.pendente?.()) montarVoz();
     if (aviso) mensagem('');
-    mostrar(destino).focus();
+    focar(mostrar(destino));
   }
 
   function outrasIdeias() {
@@ -420,9 +429,9 @@ export function livre(ctx, temaInicial = '') {
     return titulo;
   }
   function meios() {
-    const linha = criar('div', '', 'pratica-meios');
-    linha.append(voz, botao('Escrever', () => ir('escrever'), 'apoio', 'lapis'));
-    return linha;
+    linhaMeios = criar('div', '', 'pratica-meios');
+    linhaMeios.append(voz, botao('Escrever', () => ir('escrever'), 'apoio', 'lapis'));
+    return linhaMeios;
   }
   const pausar = () => manterAoGravar(botao('Pausar', async no => {
     const manter = gravador?.gravando?.() ? 'Continuar gravando' : 'Voltar à gravação';
@@ -563,6 +572,8 @@ export function livre(ctx, temaInicial = '') {
     const foco = etapas[passo === 'inicio' ? fase : passo](balao, turno);
     atualizar();
     janela.scrollTo?.(0, 0);
+    trecho = passo === 'inicio' && fase === 'resposta' ? [foco, linhaMeios] : null;
+    verTrecho();
     return foco;
   }
   function render() {
