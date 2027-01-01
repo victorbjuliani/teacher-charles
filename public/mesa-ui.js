@@ -57,6 +57,11 @@ export function alvoDaRolagem({ inicio, fim, altura, rolagem, faixa = 0 }) {
   return Math.max(0, Math.min(teto, Math.max(rolagem, minimo)));
 }
 
+// O foco fora do Menu do cabeçalho o fecha. Com ele aberto, a tela não pede foco nem rolagem por conta própria.
+export function menuAberto(documento) {
+  return documento.getElementById?.('menu')?.open;
+}
+
 // Move a página o mínimo para o trecho caber na janela. O foco que acompanha usa `preventScroll`.
 export function trazerParaVista(inicio, fim) {
   const { top, bottom } = inicio.getBoundingClientRect?.() ?? {};
