@@ -2645,6 +2645,7 @@ test('“Encerrar” fica depois do recado de envio e continua habilitado enquan
     assert.equal(estado.getAttribute('role'), 'status', caso);
     assert.deepEqual([estado.textContent, faixa.filhos.indexOf(encerrar)], [recado, lugar + 2], caso);
     assert.ok(!encerrar.disabled, caso);
+    assert.equal(encerrar.className, 'simples', caso);
   };
   conferir('', 'sem recado');
   const envio = tela.enviarTexto();
@@ -2908,6 +2909,78 @@ test('a falha que chega com a pausa ou a dica na tela não move a página, e a v
     assert.equal(tela.status(), recusaPadrao, `${abrir}: o recado está na tela`);
     assert.deepEqual(await movimentos(tela, () => tela.clicar(voltar)), resumoNovo, voltar);
   }
+});
+
+// A faixa de avisos e o observador de tamanho dela. A âncora do navegador compensa a faixa que cresce,
+// e por isso os nós ficam no mesmo lugar da janela até a regra rolar a página.
+function porFaixa(tela) {
+  let altura = 0;
+  const observadores = [];
+  const faixa = { getBoundingClientRect: () => ({ height: altura }) };
+  tela.doc.querySelector = seletor => seletor === '.avisos' ? faixa : null;
+  tela.doc.defaultView.ResizeObserver = class {
+    constructor(aoMudar) { this.aoMudar = aoMudar; }
+    observe() { observadores.push(this.aoMudar); }
+  };
+  // Muda a altura da faixa e devolve o que a página moveu com isso.
+  return nova => {
+    altura = nova;
+    tela.doc.movimentos.length = 0;
+    for (const aoMudar of observadores) aoMudar();
+    return [...tela.doc.movimentos];
+  };
+}
+// O resumo que chega numa janela desta altura, com a faixa de avisos ainda vazia.
+async function noResumoComFaixa(altura) {
+  const tela = await naSextaResposta();
+  const crescer = porFaixa(tela);
+  tela.doc.defaultView.innerHeight = altura;
+  await tela.enviarTexto();
+  const titulo = tela.procurar(no => no.tag === 'h2' && no.textContent === 'Conferir e continuar');
+  // A rolagem da página e o topo do título na janela.
+  const lugar = () => [tela.doc.defaultView.scrollY, titulo.getBoundingClientRect().top];
+  return { tela, crescer, lugar };
+}
+// Um toque em confirmar que falha, sem tirar a página de onde ela está.
+async function falharDaqui(tela) {
+  tela.fila.POST.push(json({}, 502));
+  tela.doc.movimentos.length = 0;
+  await tela.clicar(confirmar);
+  assert.equal(tela.status(), recusaPadrao);
+  return [...tela.doc.movimentos];
+}
+
+// Do título a “Encerrar” são 446 px. Em 400 eles não cabem, e o título fica 8 px abaixo do alto.
+test('a faixa de avisos que cresce sobre o título do resumo faz a página subir até ele ficar 8 px abaixo dela', async () => {
+  const { crescer, lugar } = await noResumoComFaixa(400);
+  assert.deepEqual(lugar(), [709, 8]);
+  assert.deepEqual(crescer(46), [['rola', 663, 'sem gravador']]);
+  assert.deepEqual(lugar(), [663, 54]);
+});
+
+test('com o trecho do resumo cabendo abaixo da faixa de avisos, a faixa cresce e nada se move', async () => {
+  const { crescer, lugar } = await noResumoComFaixa(520);
+  assert.deepEqual(lugar(), [655, 62]);
+  assert.deepEqual(crescer(46), []);
+  assert.deepEqual(lugar(), [655, 62]);
+});
+
+test('com o recado de falha do resumo na tela e a página onde chegou, a faixa que cresce a faz subir', async () => {
+  const { tela, crescer, lugar } = await noResumoComFaixa(520);
+  medirRecado(tela, [1000, 1060]);
+  assert.deepEqual(await falharDaqui(tela), [], 'o recado já está inteiro na janela');
+  assert.deepEqual(lugar(), [655, 62]);
+  assert.deepEqual(crescer(100), [['rola', 609, 'sem gravador']]);
+  assert.deepEqual(lugar(), [609, 108]);
+});
+
+test('com a página já descida por causa do recado de falha do resumo, a faixa que cresce não a move', async () => {
+  const { tela, crescer, lugar } = await noResumoComFaixa(520);
+  medirRecado(tela, [1200, 1260]);
+  assert.deepEqual(await falharDaqui(tela), [['rola', 752, 'sem gravador']]);
+  assert.deepEqual(lugar(), [752, -35]);
+  assert.deepEqual(crescer(100), []);
+  assert.deepEqual(lugar(), [752, -35]);
 });
 
 // A falha que chega com o aplicativo escondido: o recado não tem tamanho até a volta.
