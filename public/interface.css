@@ -118,6 +118,8 @@ body.charles-app {
 .charles-app .mesa > .cena {
   height: min(60vw, 23rem);
   min-height: 0;
+  /* A arte cresce com o balão: se a rolagem ancorar nela ou na ponta, abrir um texto move a página. */
+  overflow-anchor: none;
 }
 .charles-app .mesa > .cena::before { background-position-x: 80%; }
 .charles-app .balao {
@@ -137,6 +139,7 @@ body.charles-app {
   color: var(--milk);
   transform: rotate(-90deg);
   pointer-events: none;
+  overflow-anchor: none;
 }
 .charles-app .balao > h1 {
   font-size: clamp(2rem, 8vw, 3rem);
