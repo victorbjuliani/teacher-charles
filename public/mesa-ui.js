@@ -62,17 +62,50 @@ export function menuAberto(documento) {
   return documento.getElementById?.('menu')?.open;
 }
 
+// Por faixa de avisos, onde a regra deixou o último começo na janela. Com `WeakRef`, a tela antiga pode sair da memória.
+const ultimos = new WeakMap();
+
+// A âncora de rolagem do navegador segura o começo no mesmo lugar da janela, e a faixa que cresce pode cobri-lo.
+function conferirComeco(faixa, alturaDaFaixa, janela) {
+  const ultimo = ultimos.get(faixa), comeco = ultimo.comeco.deref();
+  // Se o começo saiu do lugar, a página fica como está. Fora do documento ou escondido, ele mede zero.
+  const top = comeco?.getBoundingClientRect().top;
+  if (!(Math.abs(top - ultimo.topo) <= 1)) return;
+  const { innerHeight: altura, scrollY: rolagem } = janela;
+  // Com `fim` em zero, a regra só sobe.
+  const alvo = alvoDaRolagem({ inicio: top + rolagem, fim: 0, altura, rolagem, faixa: alturaDaFaixa });
+  if (alvo === rolagem) return;
+  janela.scrollTo(0, alvo);
+  ultimo.topo = comeco.getBoundingClientRect().top;
+}
+
+// A faixa que some ou encolhe não move a página.
+function observarFaixa(faixa, janela) {
+  let altura = 0;
+  new janela.ResizeObserver(() => {
+    const antes = altura;
+    altura = faixa.getBoundingClientRect().height;
+    if (altura > antes) conferirComeco(faixa, altura, janela);
+  }).observe(faixa);
+}
+
 // Move a página o mínimo para o trecho caber na janela. O foco que acompanha usa `preventScroll`.
+// Se a faixa de avisos crescer depois e cobrir o começo, a página sobe até ele ficar abaixo dela.
 export function trazerParaVista(inicio, fim) {
   const { top, bottom } = inicio.getBoundingClientRect?.() ?? {};
   // Fora do documento ou escondido, o começo mede zero. Sem tamanho, a página não se move.
   if (!(bottom > top)) return;
-  const documento = inicio.ownerDocument;
-  const { innerHeight: altura, scrollY: rolagem } = documento.defaultView;
+  const documento = inicio.ownerDocument, janela = documento.defaultView;
+  const { innerHeight: altura, scrollY: rolagem } = janela;
+  const faixa = documento.querySelector?.('.avisos');
   const alvo = alvoDaRolagem({
     inicio: top + rolagem,
     fim: fim.getBoundingClientRect().bottom + rolagem,
-    altura, rolagem, faixa: documento.querySelector?.('.avisos')?.getBoundingClientRect().height
+    altura, rolagem, faixa: faixa?.getBoundingClientRect().height
   });
-  if (alvo !== rolagem) documento.defaultView.scrollTo(0, alvo);
+  if (alvo !== rolagem) janela.scrollTo(0, alvo);
+  if (!faixa || !janela.ResizeObserver) return;
+  if (!ultimos.has(faixa)) observarFaixa(faixa, janela);
+  // O navegador pode limitar a rolagem. Por isso a posição é lida depois dela.
+  ultimos.set(faixa, { comeco: new WeakRef(inicio), topo: inicio.getBoundingClientRect().top });
 }
