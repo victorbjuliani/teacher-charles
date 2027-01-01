@@ -121,7 +121,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   aceitarAnalise = true, somenteEnsaio = false, suaVez }) {
   const doc = container.ownerDocument;
   const vida = new AbortController();
-  let vez, gravacao, wav, chave;
+  let vez, espera, gravacao, wav, chave;
 
   const criar = (tipo, texto = '') => Object.assign(doc.createElement(tipo), { textContent: texto });
   const painel = criar('section');
@@ -180,12 +180,14 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     }
     vez = new AbortController();
     const sinal = vez.signal;
+    espera = vez;
     mostrar('Aguardando acesso ao microfone…', [descartar('Cancelar'), ...escrever()]);
     try {
       const fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
       const trilhas = fluxo.getTracks();
       const desligar = () => trilhas.splice(0).forEach(trilha => trilha.stop());
       if (sinal.aborted) return desligar();
+      espera = null;
       sinal.addEventListener('abort', desligar, { once: true });
       capturar(fluxo, desligar, sinal);
     } catch (erro) {
@@ -492,6 +494,8 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   inicio('', false);
   if (signal?.aborted) desmontar();
   desmontar.pendente = () => Boolean(vez);
+  // Até a permissão do microfone chegar, a tentativa existe e ainda não há áudio.
+  desmontar.esperando = () => Boolean(vez) && vez === espera;
   desmontar.gravando = () => Boolean(corpo.querySelector('.voz-parar'));
   return desmontar;
 }

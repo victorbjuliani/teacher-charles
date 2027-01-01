@@ -358,6 +358,8 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
       document: doc, window: janela, history: historico, location: janela.location, fetch: janela.fetch,
       MutationObserver: janela.MutationObserver, requestAnimationFrame: fn => setImmediate().then(fn),
       navigator: { onLine: true, mediaDevices: { async getUserMedia() {
+        // O teste pode segurar a permissão com uma promessa.
+        if (navegador.permissao) await navegador.permissao;
         if (!navegador.microfone) throw new DOMException('Acesso negado.', 'NotAllowedError');
         navegador.trilhasVivas++;
         let viva = true;

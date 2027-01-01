@@ -535,6 +535,10 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.ver('É esse o tema?');
     assert.equal(tela.doc.documentElement.querySelector('blockquote').textContent, abertura.en);
     assert.equal(navegador.enviados('/api/pratica').length, 0);
+    await tela.tocar('Prática livre');
+    assert.deepEqual(tela.pergunta, perguntas.livre, 'A aba abre a prática sem a frase, que é outra tela');
+    await tela.tocar('Sair e descartar');
+    assert.equal(tela.titulo, 'O que vamos praticar?', 'A prática recomeça');
     tela.fechar();
   });
 
@@ -723,6 +727,89 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Meu plano');
     assert.equal(tela.pergunta, undefined, 'Sem nada a perder, a saída segue direto');
     assert.equal(tela.titulo, plano);
+    tela.fechar();
+  });
+
+  await t.test('a aba da conversa aberta não pergunta e deixa a tela como está', async t => {
+    const { navegador } = preparar(t);
+    const tela = await entrar(navegador);
+    await conversar(tela);
+    tela.rolar(140);
+    const { historico, titulo } = tela;
+    const mesa = tela.doc.documentElement.querySelector('.mesa');
+    await tela.tocar('Prática livre');
+    assert.equal(tela.pergunta, undefined);
+    assert.deepEqual([tela.titulo, tela.historico, tela.rolagem], [titulo, historico, 140]);
+    assert.ok(tela.doc.documentElement.querySelector('.mesa') === mesa, 'A tela não é remontada');
+    await tela.tocar('Meu plano');
+    assert.deepEqual(tela.pergunta, perguntas.livre);
+    await tela.tocar('Continuar a conversa');
+    await tela.voltar();
+    assert.deepEqual(tela.pergunta, perguntas.livre, 'O voltar do aparelho continua perguntando');
+    tela.fechar();
+  });
+
+  await t.test('na espera da permissão do microfone, sem nada a perder, nenhuma saída pergunta', async t => {
+    const { navegador } = preparar(t);
+    const tela = await entrar(navegador);
+    async function pedirMicrofone(rotulo) {
+      const permissao = Promise.withResolvers();
+      navegador.permissao = permissao.promise;
+      await tela.tocar(rotulo);
+      await tela.ver('Aguardando acesso ao microfone…');
+      return async () => {
+        navegador.permissao = undefined;
+        permissao.resolve();
+        await new Promise(setImmediate);
+      };
+    }
+    async function semMicrofone(conceder) {
+      await conceder();
+      assert.equal(navegador.trilhasVivas, 0, 'A permissão tardia não liga o microfone');
+      assert.equal(tela.texto().includes('Gravando no aparelho'), false);
+    }
+
+    await tela.tocar('Prática livre');
+    let conceder = await pedirMicrofone('Dizer meu tema');
+    await tela.tocar('Frases');
+    assert.deepEqual([tela.pergunta, tela.titulo], [undefined, 'Minhas frases']);
+    await semMicrofone(conceder);
+    await tela.tocar('Prática livre');
+    conceder = await pedirMicrofone('Dizer meu tema');
+    await tela.voltar();
+    assert.deepEqual([tela.pergunta, tela.titulo], [undefined, 'Minhas frases']);
+    await semMicrofone(conceder);
+
+    await conversar(tela);
+    conceder = await pedirMicrofone('Gravar minha resposta');
+    await tela.tocar('Meu plano');
+    assert.deepEqual(tela.pergunta, perguntas.livre, 'A conversa ainda se perde ao sair');
+    await tela.tocar('Continuar a conversa');
+    await tela.tocar('Pausar');
+    assert.deepEqual([tela.pergunta, tela.titulo], [undefined, 'Conversa em pausa']);
+    await semMicrofone(conceder);
+    await tela.tocar('Retomar a conversa');
+    assert.equal(tela.titulo, fala.ingles);
+    conceder = await pedirMicrofone('Gravar minha resposta');
+    await conceder();
+    await tela.ver('Gravando no aparelho');
+    await tela.tocar('Pausar');
+    assert.deepEqual(tela.pergunta, perguntas.gravando, 'Com a permissão, há áudio a perder');
+    await tela.tocar('Pausar e descartar');
+    await tela.tocar('Meu plano');
+    await tela.tocar('Sair e descartar');
+
+    await chegarAResposta(tela);
+    conceder = await pedirMicrofone('Gravar minha resposta');
+    await tela.tocar('Pausar');
+    await tela.ver('Retomar a conversa');
+    assert.equal(tela.pergunta, undefined);
+    await semMicrofone(conceder);
+    await tela.tocar('Retomar a conversa');
+    conceder = await pedirMicrofone('Gravar minha resposta');
+    await tela.tocar('Frases');
+    assert.deepEqual([tela.pergunta, tela.titulo], [undefined, 'Minhas frases']);
+    await semMicrofone(conceder);
     tela.fechar();
   });
 

@@ -150,6 +150,8 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
   // Devolve uma promessa só quando a tela precisa perguntar antes de sair.
   function ir(nome, argumento, registrar = true) {
     if (!liberada() || !Object.hasOwn(telas, nome) || pergunta.aberta) return false;
+    // A tela que já está aberta continua como está, então não há o que perguntar.
+    if (rota.nome === nome && rota.argumento === argumento) return true;
     const atual = pagina;
     const resposta = atual?.sair?.();
     if (resposta === false) return false;
@@ -158,7 +160,6 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
   }
 
   function abrir(nome, argumento, registrar) {
-    if (rota.nome === nome && rota.argumento === argumento) return true;
     rota = { nome, argumento };
     avisoSessao = '';
     if (!erro?.repetivel) erro = undefined;

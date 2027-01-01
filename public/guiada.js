@@ -515,7 +515,8 @@ export function guiada(ctx, cena) {
     painel.replaceChildren();
     painel.remove();
   }
-  const confirmarSaida = () => !(campo?.value.trim() || gravador?.pendente()) ||
+  // Na espera do microfone ainda não há áudio a perder.
+  const confirmarSaida = () => !(campo?.value.trim() || (gravador?.pendente() && !gravador.esperando?.())) ||
     ctx.perguntar(saida);
   ctx.aoSair(confirmarSaida);
   ctx.aoVoltar(() => {

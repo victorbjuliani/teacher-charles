@@ -117,7 +117,7 @@ function avaliar(cena, etapa, texto) {
 
 function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, catalogo = [cenaAtual], signal,
   decidir, comCatalogo = true, persistidos = dados, conta = 'conta-sintetica', avaliarResposta = avaliar,
-  gravadorReal } = {}) {
+  gravadorReal, comEspera } = {}) {
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
   const observadores = new Set();
@@ -200,6 +200,8 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
       container.append(gravar);
       const desmontar = () => { voz.aberta = false; voz.desmontada = true; container.replaceChildren(); };
       desmontar.pendente = () => voz.aberta;
+      // Sem esta opção, o gravador não informa a espera, e a tela pergunta.
+      if (comEspera) desmontar.esperando = () => voz.aberta && voz.esperando === true;
       return desmontar;
     }
   };
@@ -955,6 +957,33 @@ test('a resposta à pergunta não pausa a conversa que saiu da tela enquanto iss
   assert.equal(tela.vozes.length, 1);
   assert.equal(tela.escritas.length, length);
   assert.deepEqual(tela.rotas, []);
+});
+
+test('na espera do microfone, pausar e sair só perguntam pelo rascunho', async () => {
+  let aceita = false;
+  const tela = fixture({ comEspera: true, decidir: () => aceita });
+  await abrir(tela);
+  const gravarAgora = esperando => {
+    tela.clique('Gravar minha resposta');
+    return Object.assign(tela.vozes.at(-1), { esperando });
+  };
+  const pedido = gravarAgora(true);
+  await tela.ctx.ir('ajuda');
+  assert.deepEqual([tela.confirmacoes, tela.rotas.splice(0)], [[], [['ajuda']]]);
+  await tela.clique('Pausar');
+  assert.deepEqual([tela.confirmacoes, tela.rotas.splice(0)], [[], [['inicio']]]);
+  assert.equal(pedido.desmontada, true, 'O pedido do microfone é cancelado');
+
+  const gravacao = gravarAgora(false);
+  await tela.ctx.ir('ajuda');
+  await tela.clique('Pausar');
+  assert.deepEqual([tela.confirmacoes.splice(0), tela.rotas], [[pergunta, pergunta], []], 'Com áudio');
+  gravacao.opcoes.aoEscrever();
+  tela.no('textarea').value = 'Aisle, please.';
+  gravarAgora(true);
+  await tela.ctx.ir('ajuda');
+  await tela.clique('Pausar');
+  assert.deepEqual([tela.confirmacoes, tela.rotas], [[pergunta, pergunta], []], 'Com rascunho');
 });
 
 test('a voz oculta os controles de escrita, preserva seu rascunho e protege a saída', async () => {

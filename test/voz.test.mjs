@@ -859,19 +859,24 @@ test('a pendência acompanha a tentativa até confirmar ou voltar ao início', a
   const { desmontar, eventos } = montar(tela);
   assert.equal(desmontar.pendente(), false, 'tela inicial');
   assert.equal(desmontar.gravando(), false, 'tela inicial');
+  assert.equal(desmontar.esperando(), false, 'tela inicial');
   await tela.clicar('Gravar minha resposta');
   assert.equal(desmontar.pendente(), true, 'espera da permissão');
   assert.equal(desmontar.gravando(), false, 'espera da permissão');
+  assert.equal(desmontar.esperando(), true, 'espera da permissão');
   permissao.resolver(tela.fluxo());
   await setImmediate();
   assert.equal(desmontar.pendente(), true, 'captura');
   assert.equal(desmontar.gravando(), true, 'captura');
+  assert.equal(desmontar.esperando(), false, 'captura');
   await tela.clicar('Parar gravação');
   assert.equal(desmontar.pendente(), true, 'espera do último trecho');
   assert.equal(desmontar.gravando(), false, 'espera do último trecho');
+  assert.equal(desmontar.esperando(), false, 'espera do último trecho');
   tela.gravadores[0].finalizar();
   assert.equal(desmontar.pendente(), true, 'ensaio local');
   assert.equal(desmontar.gravando(), false, 'ensaio local');
+  assert.equal(desmontar.esperando(), false, 'ensaio local');
   await tela.clicar('Ver como transcrever');
   assert.equal(desmontar.pendente(), true, 'consulta do aviso');
   metadados.resolver(resposta(aviso));
@@ -883,14 +888,57 @@ test('a pendência acompanha a tentativa até confirmar ou voltar ao início', a
   await setImmediate();
   assert.equal(desmontar.pendente(), true, 'conferência da transcrição');
   assert.equal(desmontar.gravando(), false, 'conferência da transcrição');
+  assert.equal(desmontar.esperando(), false, 'conferência da transcrição');
   await tela.clicar('Confirmar resposta');
   assert.equal(desmontar.pendente(), false, 'confirmação');
+  assert.equal(desmontar.esperando(), false, 'confirmação');
   assert.deepEqual(eventos, [[frase, 'fala']]);
   assert.equal(tela.raiz.filhos[0].className, 'voz');
   await tela.clicar('Gravar minha resposta');
   assert.equal(desmontar.pendente(), true);
   await tela.clicar('Descartar gravação');
   assert.equal(desmontar.pendente(), false, 'descarte');
+  assert.equal(desmontar.esperando(), false, 'descarte');
+});
+
+test('a espera do microfone termina ao cancelar, ao ter o acesso negado, ao ocultar e ao desmontar', async t => {
+  for (const fim of ['cancelar', 'negar', 'ocultar', 'desmontar']) await t.test(fim, async t => {
+    const permissao = pendente();
+    const tela = navegador(t, { permissao: () => permissao.promise });
+    const { desmontar } = montar(tela);
+    await tela.clicar('Gravar minha resposta');
+    assert.deepEqual([desmontar.pendente(), desmontar.esperando()], [true, true]);
+    if (fim === 'cancelar') await tela.clicar('Cancelar');
+    if (fim === 'negar') permissao.rejeitar(new DOMException('Acesso negado.', 'NotAllowedError'));
+    if (fim === 'ocultar') tela.ocultar();
+    if (fim === 'desmontar') desmontar();
+    await setImmediate();
+    assert.deepEqual([desmontar.pendente(), desmontar.esperando()], [false, false]);
+    if (fim === 'negar') return;
+    permissao.resolver(tela.fluxo());
+    await setImmediate();
+    assert.equal(tela.trilhas[0].paradas, 1, 'A permissão tardia devolve o microfone');
+    assert.deepEqual([desmontar.pendente(), desmontar.esperando(), tela.gravadores.length], [false, false, 0]);
+  });
+});
+
+test('a permissão de um pedido cancelado não encerra a espera do pedido seguinte', async t => {
+  const pedidos = [pendente(), pendente()];
+  const tela = navegador(t, { permissao: () => pedidos[tela.permissoes - 1].promise });
+  const { desmontar } = montar(tela);
+  await tela.clicar('Gravar minha resposta');
+  await tela.clicar('Cancelar');
+  await tela.clicar('Gravar minha resposta');
+  assert.equal(tela.permissoes, 2);
+  pedidos[0].resolver(tela.fluxo());
+  await setImmediate();
+  assert.equal(desmontar.esperando(), true, 'O pedido novo continua à espera');
+  assert.equal(tela.trilhas[0].paradas, 1);
+  assert.equal(tela.gravadores.length, 0);
+  pedidos[1].resolver(tela.fluxo());
+  await setImmediate();
+  assert.deepEqual([desmontar.esperando(), desmontar.gravando(), tela.trilhas[1].paradas], [false, true, 0]);
+  desmontar();
 });
 
 test('ocultar, desmontar e expirar limpam a pendência sem confirmar', async t => {
