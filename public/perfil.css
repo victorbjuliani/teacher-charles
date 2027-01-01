@@ -74,6 +74,8 @@
   color: var(--ink, #123237);
 }
 .charles-app .perfil-bloco .perfil-evidencia :is(h3, p) + p { margin-top: .15rem; }
+.charles-app .perfil-eixo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 1rem; }
+.charles-app .perfil-bloco .perfil-evidencia .perfil-data { margin: 0; color: var(--rust, #923616); font-weight: 800; }
 .charles-app .perfil-resultado {
   color: var(--green, #005b50);
   font-weight: 800;
