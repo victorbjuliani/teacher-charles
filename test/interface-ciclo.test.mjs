@@ -390,6 +390,43 @@ test('o voltar chega só à página montada e à vista', async t => {
   assert.equal(recebidos, 2);
 });
 
+test('a descida a partir do alto é só da página montada, e sem página não falha', async t => {
+  const f = fixture(t);
+  assert.doesNotThrow(() => f.ciclo.comecarNoAlto(), 'Antes de a conta abrir');
+  await f.ciclo.iniciar();
+  assert.doesNotThrow(() => f.ciclo.comecarNoAlto(), 'Uma página que não pede a descida fica no alto');
+  f.ciclo.ir('livre');
+  const antiga = f.atual.ctx, descidas = [];
+  antiga.aoComecarNoAlto(() => descidas.push('primeira'));
+  f.ciclo.comecarNoAlto();
+  assert.deepEqual(descidas, ['primeira']);
+
+  f.ciclo.ir('ajuda');
+  antiga.aoComecarNoAlto(() => descidas.push('atrasada'));
+  f.ciclo.comecarNoAlto();
+  f.ciclo.ir('livre');
+  f.ciclo.comecarNoAlto();
+  assert.deepEqual(descidas, ['primeira'], 'A página seguinte não herda a descida da anterior');
+
+  const { ctx } = f.atual;
+  ctx.aoComecarNoAlto(() => descidas.push('segunda'));
+  assert.equal(await ctx.salvar({ tema: 'Meu tema' }), true);
+  f.sqlite.exec('UPDATE charles_contas SET revisao = revisao + 2');
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.notEqual(f.atual.ctx, ctx);
+  f.ciclo.comecarNoAlto();
+  assert.deepEqual(descidas, ['primeira'], 'A tela remontada também não');
+
+  f.atual.ctx.aoComecarNoAlto(() => descidas.push('terceira'));
+  f.ciclo.visibilidade(true);
+  f.trocar(undefined);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.equal(f.estado.expirada, true);
+  assert.doesNotThrow(() => f.ciclo.comecarNoAlto(), 'Depois de a sessão terminar');
+  assert.deepEqual(descidas, ['primeira']);
+});
+
 test('ACK compõe a fila, avisa só a tela atual e preserva texto, foco e Desfazer', async t => {
   const f = fixture(t);
   await f.ciclo.iniciar();
@@ -654,9 +691,33 @@ test('a etapa que mudou com a página oculta começa no alto, mesmo ao ocultar d
   assert.equal(janela.scrollY, 120);
 });
 
+test('a etapa que abriu com a página oculta pode descer do alto, à vista e com o foco dado, e a mesma etapa não', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  const mesa = mesaDaTela(f), descidas = [];
+  tela.ctx.aoComecarNoAlto(() => {
+    descidas.push([f.estado.liberada, janela.scrollY, f.documento.activeElement === tela.titulo]);
+    janela.scrollTo(0, 173);
+  });
+  mesa.no = {};
+  f.ciclo.visibilidade(true);
+  mesa.no = {};
+  // O controle que tinha o foco saiu com a etapa anterior.
+  tela.campo = {};
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.deepEqual(descidas, [[true, 0, true]]);
+  assert.equal(janela.scrollY, 173);
+
+  janela.scrollY = 120;
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.equal(janela.scrollY, 120);
+  assert.equal(descidas.length, 1);
+});
+
 test('a tela sem mesa retoma a rolagem', async t => {
-  const { f, janela } = await noMeioDaTela(t);
+  const { f, janela, tela } = await noMeioDaTela(t);
   mesaDaTela(f);
+  tela.ctx.aoComecarNoAlto(() => assert.fail('A mesma tela não desce'));
   f.ciclo.visibilidade(true);
   assert.equal(await f.ciclo.visibilidade(false), true);
   assert.equal(janela.scrollY, 640);

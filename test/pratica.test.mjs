@@ -165,7 +165,7 @@ function montar({
   });
   const ctrl = new AbortController();
   if (preAbortado) ctrl.abort();
-  let aoSair, voltar;
+  let aoSair, voltar, comecarNoAlto;
   const ctx = {
     raiz, conta, signal: ctrl.signal, habilidades, cenas, dados,
     salvar: async dados => { estados.salvar.push(dados); return true; },
@@ -203,6 +203,7 @@ function montar({
     },
     aoSair: fn => { aoSair = fn; },
     aoVoltar: fn => { voltar = fn; },
+    aoComecarNoAlto: fn => { comecarNoAlto = fn; },
     sessaoExpirada: () => { estados.expirou++; }
   };
   if (geometria) medirPagina(doc, raiz);
@@ -248,7 +249,8 @@ function montar({
     if (no.hidden) return '';
     return no.getAttribute('role') === 'status' ? no.textContent : no.filhos.map(filho => status(filho)).join('');
   }
-  return { raiz, doc, ctrl, ctx, sair, escolhas, confirmacoes, consultarSaida: () => aoSair(), voltar: () => voltar(), estados, navegar: navegacoes,
+  return { raiz, doc, ctrl, ctx, sair, escolhas, confirmacoes, consultarSaida: () => aoSair(), voltar: () => voltar(), comecarNoAlto: () => comecarNoAlto(),
+    estados, navegar: navegacoes,
     recomendacoes, requisicoes, botao, clicar, campo, post, status, procurar, visivel, texto, escrever, enviarTexto, fila };
 }
 
@@ -2032,6 +2034,44 @@ test('as outras etapas começam no alto da página, com o foco de sempre', async
   tela.clicar('Pausar');
   await setImmediate();
   await abre(() => tela.clicar('Mudar de assunto'), 'h1', 'tema novo');
+});
+
+test('posta no alto pela navegação, só a etapa da fala desce até “Escrever”, sem mexer no foco', async () => {
+  const tela = await pronta({ geometria: true });
+  const { doc } = tela;
+  const doAlto = () => {
+    doc.movimentos.length = 0;
+    doc.defaultView.scrollY = 0;
+    tela.comecarNoAlto();
+    return [...doc.movimentos];
+  };
+  const ateEscrever = [['rola', 172, 'com gravador']];
+  assert.deepEqual(doAlto(), [], 'convite');
+  tela.clicar('Escrever');
+  assert.deepEqual(doAlto(), [], 'escrever o tema');
+  tela.escrever(hotel);
+  await tela.enviarTexto();
+  assert.deepEqual(doAlto(), ateEscrever, 'fala');
+  const caminhos = {
+    escrever: () => tela.clicar('Escrever'),
+    conferir: () => { tela.escrever('Friday, please'); tela.clicar('Conferir antes de enviar'); },
+    pausa: () => { tela.clicar('Pausar'); return setImmediate(); }
+  };
+  for (const [etapa, abrir] of Object.entries(caminhos)) {
+    await abrir();
+    assert.deepEqual(doAlto(), [], etapa);
+    assert.equal(tela.voltar(), true);
+    assert.deepEqual(doAlto(), ateEscrever, `voltar de ${etapa}`);
+    assert.equal(doc.activeElement.textContent, professor.ingles);
+  }
+  await completarRespostas(tela);
+  tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'fala', dicaCaf);
+  await tela.clicar('Enviar resposta');
+  assert.deepEqual(doAlto(), [], 'resumo');
+  tela.clicar('Ver dica para sua fala');
+  assert.deepEqual(doAlto(), [], 'dica');
+  assert.equal(tela.voltar(), true);
+  assert.deepEqual(doAlto(), [], 'volta ao resumo');
 });
 
 test('uma rodada compreendida mostra o retorno depois do resumo, sem oferecer dica', async () => {

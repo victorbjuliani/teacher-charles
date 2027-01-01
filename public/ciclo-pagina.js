@@ -73,6 +73,8 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
       ir: (nome, argumento) => disponivel() && ir(nome, argumento),
       aoSair: fn => { atual.sair = fn; },
       aoVoltar: fn => { atual.voltar = fn; },
+      // Roda depois que a navegação põe no alto uma etapa recém-aberta.
+      aoComecarNoAlto: fn => { atual.comecarNoAlto = fn; },
       aoConfirmarDados: fn => { atual.confirmar = fn; },
       avisar: texto => { if (disponivel()) avisar(texto); },
       sessaoExpirada: () => { if (vigente()) expirar(); },
@@ -135,10 +137,12 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     const novo = recado && recado !== texto;
     if (novo) status.textContent = '';
     publicar();
-    // Cada etapa da conversa nasce numa `.mesa` nova. A que abriu com a página oculta começa no alto.
-    documento.defaultView.scrollTo(0, raiz.querySelector('.mesa') === mesa ? topo : 0);
+    // Cada etapa da conversa nasce numa `.mesa` nova. A que abriu com a página oculta começa no alto, e dali a tela pode descer.
+    const mesmaEtapa = raiz.querySelector('.mesa') === mesa;
+    documento.defaultView.scrollTo(0, mesmaEtapa ? topo : 0);
     foco?.focus({ preventScroll: true });
     if (documento.activeElement !== foco) focarTitulo();
+    if (!mesmaEtapa) pagina.comecarNoAlto?.();
     // O leitor de tela só anuncia o que muda numa região já exposta. Por isso o recado entra depois da tela.
     if (novo) setTimeout(() => {
       if (status.textContent) return;
@@ -271,6 +275,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
   return {
     iniciar, ir, repetir, visibilidade,
     voltar: () => liberada() && !pergunta.aberta && pagina.voltar?.(),
+    comecarNoAlto: () => pagina?.comecarNoAlto?.(),
     ajustarLetra: grande => pagina?.ctx.ajustarLetra(grande),
     limparAviso: () => avisar('')
   };
