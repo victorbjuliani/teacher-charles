@@ -438,10 +438,11 @@ test('com o Menu aberto quando a abertura termina, a tela não mexe no foco nem 
   const tela = fixture();
   const geometria = comGeometria(tela);
   const { resumo, abrir } = comMenu(tela);
-  const resposta = () => [...tela.raiz.nos()].find(no => no.className === 'guiada-resposta').parent;
+  const resposta = [...tela.raiz.nos()].find(no => no.className === 'guiada-resposta');
   const escuta = tela.clique('Ouvir o Charles');
   assert.equal(geometria.grupo.hidden, true);
   assert.equal(tela.no('button', 'Janela no fundo'), undefined);
+  assert.equal(resposta.inert, true);
   const antes = tela.escritas.length;
   abrir();
   tela.audios[0].resolve(true);
@@ -452,7 +453,7 @@ test('com o Menu aberto quando a abertura termina, a tela não mexe no foco nem 
   assert.equal(geometria.grupo.hidden, false);
   assert.ok(tela.no('button', 'Janela no fundo'));
   assert.ok(tela.no('button', 'Ouvir novamente'));
-  assert.equal(resposta().inert, false);
+  assert.equal(resposta.inert, false);
   // A abertura grava o passo ao começar e de novo ao terminar.
   assert.equal(tela.escritas.length, antes + 1);
 });
