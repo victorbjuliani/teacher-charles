@@ -717,6 +717,63 @@ test('a etapa que abriu com a página oculta pode descer do alto, à vista e com
   assert.equal(descidas.length, 1);
 });
 
+test('a tela que pede é avisada da volta uma vez, à vista, com a rolagem e o foco repostos', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  const { campo, titulo } = tela, avisos = [];
+  tela.ctx.aoReaparecer(() => {
+    avisos.push([f.estado.liberada, janela.scrollY, f.documento.activeElement === campo]);
+    janela.scrollTo(0, 700);
+  });
+  f.ciclo.visibilidade(true);
+  f.respostas.push(semServico);
+  assert.equal(await f.ciclo.visibilidade(false), false);
+  assert.deepEqual(avisos, [], 'A conta ainda não foi conferida');
+  assert.equal(await f.ciclo.repetir(), true);
+  assert.deepEqual(avisos, [[true, 640, true]]);
+  assert.equal(janela.scrollY, 700, 'Nada desfaz o movimento da tela');
+  assert.equal(f.documento.activeElement, campo);
+
+  titulo.focus();
+  assert.equal(await tela.ctx.salvar({ tema: 'Mudança confirmada' }), true);
+  assert.equal(avisos.length, 1, 'Um ACK não é uma volta');
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.deepEqual(avisos.slice(1), [[true, 700, false]], 'A volta seguinte avisa de novo');
+});
+
+test('com uma etapa nova, o aviso da volta vem depois da descida a partir do alto', async t => {
+  const { f, tela } = await noMeioDaTela(t);
+  const mesa = mesaDaTela(f), ordem = [];
+  tela.ctx.aoReaparecer(() => ordem.push('volta'));
+  tela.ctx.aoComecarNoAlto(() => ordem.push('descida'));
+  mesa.no = {};
+  f.ciclo.visibilidade(true);
+  mesa.no = {};
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  assert.deepEqual(ordem, ['descida', 'volta']);
+});
+
+test('o aviso da volta é só da página montada, e a tela que não o pede volta como antes', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  const atrasado = () => assert.fail('A tela anterior não é avisada');
+  tela.ctx.aoReaparecer(atrasado);
+  async function voltarSemAviso(caso) {
+    assert.notEqual(f.atual, tela);
+    f.atual.campo.focus();
+    janela.scrollY = 320;
+    f.ciclo.visibilidade(true);
+    assert.equal(await f.ciclo.visibilidade(false), true);
+    assert.equal(janela.scrollY, 320, caso);
+    assert.equal(f.documento.activeElement, f.atual.campo, caso);
+  }
+  f.ciclo.ir('ajuda');
+  await voltarSemAviso('outra tela');
+  tela.ctx.aoReaparecer(atrasado);
+  await voltarSemAviso('pedido atrasado da tela anterior');
+  f.ciclo.ir('livre');
+  await voltarSemAviso('a mesma tela, montada de novo');
+});
+
 test('a tela sem mesa retoma a rolagem', async t => {
   const { f, janela, tela } = await noMeioDaTela(t);
   mesaDaTela(f);

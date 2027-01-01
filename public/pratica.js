@@ -52,6 +52,8 @@ export function livre(ctx, temaInicial = '') {
   // Na conferência da fala, vai do título até “Enviar resposta”.
   // Nas outras etapas, fica vazio.
   let linhaMeios, trechoResumo, trecho;
+  // Se “Sair da conversa?” está aberta, e se há um recado do envio do resumo que ainda não pôde vir à janela.
+  let perguntando = false, recadoEmEspera = false;
 
   function criar(tag, texto = '', classe = '') {
     return Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
@@ -174,12 +176,20 @@ export function livre(ctx, temaInicial = '') {
   function verRecado() {
     if (fase !== 'resumo' || etapa !== 'inicio' || menuAberto(doc)) return;
     const { top, bottom } = estado.getBoundingClientRect();
-    // Sem tamanho, a página não se move.
-    if (!(bottom > top)) return;
+    // Com a tela escondida, o recado não tem tamanho. Nesse caso e com a pergunta de saída aberta, ele espera.
+    if (perguntando || !(bottom > top)) {
+      recadoEmEspera = true;
+      return;
+    }
     const { innerHeight: altura, scrollY: rolagem } = janela;
     const faixa = doc.querySelector?.('.avisos')?.getBoundingClientRect().height;
     const alvo = alvoDaRolagem({ inicio: top + rolagem, fim: bottom + rolagem, altura, rolagem, faixa });
     if (alvo !== rolagem) janela.scrollTo(0, alvo);
+  }
+  function verRecadoEmEspera() {
+    if (!recadoEmEspera) return;
+    recadoEmEspera = false;
+    verRecado();
   }
   const focar = no => no.focus(trecho ? { preventScroll: true } : undefined);
   function cancelarPedido() {
@@ -692,8 +702,14 @@ export function livre(ctx, temaInicial = '') {
   if (temaInicial) revisar();
   // O tema que já está na conta não se perde ao sair.
   const rascunho = () => campo.value.trim() && campo.value.trim() !== confirmados().tema?.trim();
-  ctx.aoSair(() =>
-    vida.signal.aborted || !(fala || rascunho() || temAudio()) || ctx.perguntar(perguntas.sair));
+  async function perguntarSaida() {
+    perguntando = true;
+    const saiu = await ctx.perguntar(perguntas.sair);
+    perguntando = false;
+    if (!saiu) verRecadoEmEspera();
+    return saiu;
+  }
+  ctx.aoSair(() => vida.signal.aborted || !(fala || rascunho() || temAudio()) || perguntarSaida());
   // O voltar do aparelho segue o botão da tela. Na primeira etapa, quem decide é a navegação.
   ctx.aoVoltar(() => {
     if (etapa === 'inicio') return false;
@@ -702,6 +718,7 @@ export function livre(ctx, temaInicial = '') {
     return true;
   });
   ctx.aoComecarNoAlto?.(verTrecho);
+  ctx.aoReaparecer?.(verRecadoEmEspera);
   function ocultar() {
     pararEscuta();
     // Um envio confirmado já pode ter gasto a reserva. Ele segue com a página oculta, e `executar` conclui a tela.

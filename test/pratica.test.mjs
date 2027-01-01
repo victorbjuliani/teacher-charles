@@ -173,7 +173,7 @@ function montar({
   });
   const ctrl = new AbortController();
   if (preAbortado) ctrl.abort();
-  let aoSair, voltar, comecarNoAlto;
+  let aoSair, voltar, comecarNoAlto, reaparecer;
   const ctx = {
     raiz, conta, signal: ctrl.signal, habilidades, cenas, dados,
     salvar: async dados => { estados.salvar.push(dados); return true; },
@@ -215,6 +215,7 @@ function montar({
     aoSair: fn => { aoSair = fn; },
     aoVoltar: fn => { voltar = fn; },
     aoComecarNoAlto: fn => { comecarNoAlto = fn; },
+    aoReaparecer: fn => { reaparecer = fn; },
     sessaoExpirada: () => { estados.expirou++; }
   };
   if (geometria) medirPagina(doc, raiz);
@@ -261,6 +262,7 @@ function montar({
     return no.getAttribute('role') === 'status' ? no.textContent : no.filhos.map(filho => status(filho)).join('');
   }
   return { raiz, doc, ctrl, ctx, sair, escolhas, confirmacoes, consultarSaida: () => aoSair(), voltar: () => voltar(), comecarNoAlto: () => comecarNoAlto(),
+    reaparecer: () => reaparecer(),
     estados, navegar: navegacoes,
     recomendacoes, requisicoes, botao, clicar, campo, post, status, procurar, visivel, texto, escrever, enviarTexto, fila };
 }
@@ -2906,6 +2908,169 @@ test('a falha que chega com a pausa ou a dica na tela não move a página, e a v
     assert.equal(tela.status(), recusaPadrao, `${abrir}: o recado está na tela`);
     assert.deepEqual(await movimentos(tela, () => tela.clicar(voltar)), resumoNovo, voltar);
   }
+});
+
+// A falha que chega com o aplicativo escondido: o recado não tem tamanho até a volta.
+async function falharEscondido(tela, resposta, lugar = cortado) {
+  medirRecado(tela, [0, 0]);
+  assert.deepEqual(await falhar(tela, resposta), [], 'escondido, a página não se move');
+  medirRecado(tela, lugar);
+}
+// A volta ao aplicativo, com a página já reposta em 500. Quem chama é o ciclo.
+const reaparecer = tela => movimentos(tela, () => tela.reaparecer());
+
+test('o recado que chegou com o aplicativo escondido vem à janela na volta, uma vez, sem mudar o foco', async () => {
+  const respostas = {
+    'texto do servidor': [json({ erro: 'Tente novamente' }, 502), 'Tente novamente'],
+    'recusa sem texto': [json({}, 500), recusaPadrao],
+    'aviso fora do ar': [json({}, 503), recusaPadrao],
+    'rede caída': [new TypeError('Rede sintética'), semResposta],
+    'envio repetido': [json({}, 409), jaRecebido],
+    'aviso atualizado': [json({}, 403), 'Confira o aviso atualizado. Depois, confirme de novo o que quer enviar.']
+  };
+  for (const [caso, [resposta, recado]] of Object.entries(respostas)) {
+    const tela = await noResumo();
+    const botao = tela.botao(confirmar);
+    botao.focus();
+    tela.fila.conta.push({ conta: opaca });
+    await falharEscondido(tela, resposta);
+    assert.deepEqual(await reaparecer(tela), ateORecado, caso);
+    assert.deepEqual([tela.status(), tela.doc.activeElement === botao], [recado, true], caso);
+    assert.deepEqual(await reaparecer(tela), [], `${caso}: a segunda volta não move a página`);
+  }
+});
+
+test('o recado que a volta já mostra inteiro deixa a página parada', async () => {
+  for (const lugar of [[900, 950], [508, 560], [1150, 1208]]) {
+    const tela = await noResumo();
+    await falharEscondido(tela, json({}, 502), lugar);
+    assert.deepEqual(await reaparecer(tela), [], `recado em ${lugar}`);
+    medirRecado(tela, cortado);
+    assert.deepEqual(await reaparecer(tela), [], 'a volta seguinte também não move');
+  }
+});
+
+test('a volta que ainda não mostra a tela guarda o recado para a seguinte', async () => {
+  const tela = await noResumo();
+  await falharEscondido(tela, json({}, 502), [0, 0]);
+  assert.deepEqual(await reaparecer(tela), []);
+  medirRecado(tela, cortado);
+  assert.deepEqual(await reaparecer(tela), ateORecado);
+});
+
+test('a falha vista antes de esconder o aplicativo não move a página na volta, mesmo longe do recado', async () => {
+  for (const lugar of [cortado, [900, 950]]) {
+    const tela = await noResumo(lugar);
+    await falhar(tela, json({}, 502));
+    medirRecado(tela, cortado);
+    assert.deepEqual(await reaparecer(tela), [], `recado em ${lugar}`);
+  }
+  const tela = await noResumo();
+  tela.doc.getElementById = id => id === 'menu' ? { open: true } : null;
+  await falhar(tela, json({}, 502));
+  delete tela.doc.getElementById;
+  assert.deepEqual(await reaparecer(tela), [], 'com o Menu aberto na falha');
+});
+
+test('a volta não move a página por causa do recado fora do envio do resumo que falhou', async () => {
+  const sucesso = await noResumo();
+  medirRecado(sucesso, [0, 0]);
+  sucesso.fila.POST.push(professor);
+  await sucesso.clicar(confirmar);
+  assert.deepEqual(await reaparecer(sucesso), [], 'envio que deu certo');
+
+  const consulta = await noResumo();
+  await falhar(consulta, json({}, 503));
+  medirRecado(consulta, [0, 0]);
+  consulta.fila.GET.push(new TypeError('Rede sintética'));
+  await consulta.clicar('Ler aviso e tentar reconectar');
+  medirRecado(consulta, cortado);
+  assert.deepEqual(await reaparecer(consulta), [], 'consulta do aviso');
+
+  for (const etapa of ['Pausar', 'Ver dica para sua fala']) {
+    const corpo = Promise.withResolvers();
+    const tela = await noResumo([0, 0]);
+    tela.fila.POST.push({ ok: false, status: 503, json: () => corpo.promise });
+    const envio = tela.clicar(confirmar);
+    await setImmediate();
+    await tela.clicar(etapa);
+    corpo.resolve({});
+    await envio;
+    medirRecado(tela, cortado);
+    assert.deepEqual(await reaparecer(tela), [], etapa);
+  }
+
+  for (const [etapa, rotulo] of [['tema', 'Começar a conversa'], ['resposta', 'Enviar resposta']]) {
+    const tela = await pronta({ geometria: true });
+    tela.escrever(hotel);
+    if (etapa === 'resposta') {
+      await tela.enviarTexto();
+      tela.escrever('Friday, please');
+    }
+    tela.clicar('Conferir antes de enviar');
+    medirRecado(tela, [0, 0]);
+    tela.fila.POST.push(json({}, 502));
+    await tela.clicar(rotulo);
+    assert.equal(tela.status(), recusaPadrao);
+    medirRecado(tela, cortado);
+    assert.deepEqual(await reaparecer(tela), [], etapa);
+  }
+});
+
+// “Encerrar” no resumo, com a pergunta aberta até o teste responder.
+function perguntarSaindo(tela) {
+  const resposta = Promise.withResolvers();
+  tela.ctx.perguntar = textos => { tela.confirmacoes.push(textos); return resposta.promise; };
+  tela.clicar('Encerrar');
+  assert.deepEqual(tela.confirmacoes, [perguntas.sair]);
+  tela.confirmacoes.length = 0;
+  return { responder: saiu => movimentos(tela, () => { resposta.resolve(saiu); return setImmediate(); }) };
+}
+// Um envio que falha com a pergunta de saída aberta.
+async function falharPerguntando(tela, resposta = json({}, 502)) {
+  const pendente = Promise.withResolvers();
+  tela.fila.POST.push(pendente.promise);
+  const envio = tela.clicar(confirmar);
+  await setImmediate();
+  const pergunta = perguntarSaindo(tela);
+  assert.deepEqual(await movimentos(tela, () => { pendente.resolve(resposta); return envio; }), [], 'com a pergunta aberta');
+  return pergunta;
+}
+
+test('com “Sair da conversa?” aberta o recado não move a página, e continuar o traz à janela uma vez', async () => {
+  const tela = await noResumo();
+  const pergunta = await falharPerguntando(tela);
+  assert.equal(tela.status(), recusaPadrao);
+  assert.deepEqual(await pergunta.responder(false), ateORecado);
+  assert.deepEqual(tela.navegar, []);
+  assert.deepEqual(await perguntarSaindo(tela).responder(false), [], 'a pergunta seguinte não o traz de novo');
+  assert.deepEqual(await reaparecer(tela), [], 'nem a volta ao aplicativo');
+  assert.deepEqual(await falhar(tela, json({}, 502)), ateORecado, 'a falha de um envio novo move a página');
+});
+
+test('continuar a conversa não move a página quando nenhuma falha chegou com a pergunta aberta', async () => {
+  const tela = await noResumo();
+  assert.deepEqual(await falhar(tela, json({}, 502)), ateORecado);
+  assert.deepEqual(await perguntarSaindo(tela).responder(false), [], 'recado antigo cortado');
+  const inteiro = await noResumo([900, 950]);
+  assert.deepEqual(await (await falharPerguntando(inteiro)).responder(false), [], 'recado já inteiro');
+});
+
+test('a pergunta que se fecha com o aplicativo escondido deixa o recado para a volta', async () => {
+  const tela = await noResumo();
+  const pergunta = await falharPerguntando(tela);
+  medirRecado(tela, [0, 0]);
+  assert.deepEqual(await pergunta.responder(false), []);
+  medirRecado(tela, cortado);
+  assert.deepEqual(await reaparecer(tela), ateORecado);
+  assert.deepEqual(await reaparecer(tela), []);
+});
+
+test('“Sair e descartar” não move a página por causa do recado e segue para o plano', async () => {
+  const tela = await noResumo();
+  const pergunta = await falharPerguntando(tela);
+  assert.deepEqual(await pergunta.responder(true), []);
+  assert.deepEqual(tela.navegar, [['inicio']]);
 });
 
 test('as outras etapas começam no alto da página, com o foco de sempre', async () => {
