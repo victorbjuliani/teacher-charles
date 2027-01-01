@@ -734,7 +734,7 @@ test('só o painel do Menu, a cena e a ponta do balão ficam fora da âncora de 
   const folhas = readdirSync(pasta).filter(nome => nome.endsWith('.css'));
   const declaradas = folhas.flatMap(nome => listarRegras(nome).flatMap(([consulta, seletor, declaracoes]) =>
     declaracoes.flatMap(declaracao => {
-      const valor = declaracao.match(/^overflow-anchor\s*:\s*(.*)$/)?.[1];
+      const valor = declaracao.match(/^overflow-anchor\s*:\s*(.*)$/i)?.[1];
       return valor === undefined ? [] : [[nome, consulta, seletor, valor]];
     })));
   assert.deepEqual(declaradas, [
@@ -744,7 +744,7 @@ test('só o painel do Menu, a cena e a ponta do balão ficam fora da âncora de 
   ]);
   // A contagem no texto das folhas pega uma regra que o leitor de regras deixe de ver.
   const noTexto = folhas.flatMap(nome =>
-    [...fonte(nome).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/overflow-anchor/g)].map(() => nome));
+    [...fonte(nome).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/overflow-anchor/gi)].map(() => nome));
   assert.deepEqual(noTexto, ['interface.css', 'interface.css', 'navegacao.css']);
 });
 
