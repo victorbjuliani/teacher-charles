@@ -1,5 +1,5 @@
 import { avisoClareza, montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
-import { inserirOnda, montarMesa, rotular, trazerParaVista } from './mesa-ui.js';
+import { alvoDaRolagem, inserirOnda, menuAberto, montarMesa, rotular, trazerParaVista } from './mesa-ui.js';
 import { recusaDaFrase, textoRecusado, trechoRecusado } from './regras-conta.js';
 
 const limiteTema = 400;
@@ -148,6 +148,18 @@ export function livre(ctx, temaInicial = '') {
   function verTrecho() {
     if (trecho) trazerParaVista(...trecho);
   }
+  // No resumo, o recado do envio que não avançou pode ficar fora da janela. Só a página anda:
+  // o começo guardado por `trazerParaVista` continua sendo o do título.
+  function verRecado() {
+    if (fase !== 'resumo' || etapa !== 'inicio' || menuAberto(doc)) return;
+    const { top, bottom } = estado.getBoundingClientRect();
+    // Sem tamanho, a página não se move.
+    if (!(bottom > top)) return;
+    const { innerHeight: altura, scrollY: rolagem } = janela;
+    const faixa = doc.querySelector?.('.avisos')?.getBoundingClientRect().height;
+    const alvo = alvoDaRolagem({ inicio: top + rolagem, fim: bottom + rolagem, altura, rolagem, faixa });
+    if (alvo !== rolagem) janela.scrollTo(0, alvo);
+  }
   const focar = no => no.focus(trecho ? { preventScroll: true } : undefined);
   function cancelarPedido() {
     pedido?.abort();
@@ -221,6 +233,8 @@ export function livre(ctx, temaInicial = '') {
         montarVoz();
         // A etapa foi medida sem o gravador, que só volta à linha agora.
         if (fala !== falaAnterior) verTrecho();
+        // Medido depois de `atualizar`: no 503, o aviso sai da etapa e o recado sobe.
+        else if (controle.envio) verRecado();
       }
     }
   }
@@ -265,7 +279,10 @@ export function livre(ctx, temaInicial = '') {
     if (operacao?.body !== body || operacao.versao !== versao) {
       operacao = { body, versao, id: janela.crypto.randomUUID() };
     }
-    if (operacao.recebida) return mensagem('Esse envio já foi recebido. Edite o texto ou comece outro tema.');
+    if (operacao.recebida) {
+      mensagem('Esse envio já foi recebido. Edite o texto ou comece outro tema.');
+      return verRecado();
+    }
     pararVoz();
     pararEscuta();
     return executar(async (prazo, sinal) => {
