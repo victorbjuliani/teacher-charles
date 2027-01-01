@@ -2083,6 +2083,172 @@ test('o 503 que termina depois de “Voltar” deixa a página onde está', asyn
   assert.equal(tela.status(), 'Falha sintética');
 });
 
+// Posições do recado na página: com o bloco do aviso na etapa e sem ele, quando o bloco esvazia e o recado sobe.
+function medirRecado(tela, comAviso, semAviso = comAviso) {
+  const { doc } = tela, padrao = doc.medir;
+  const recado = tela.procurar(no => no.tag === 'p' && !no.className && no.getAttribute('role') === 'status');
+  const blocoDoAviso = tela.procurar(no => no.className === 'pratica-aviso');
+  doc.medir = no => {
+    if (no !== recado || !tela.raiz.contains(no)) return padrao(no);
+    const [topo, base] = blocoDoAviso.childElementCount ? comAviso : semAviso;
+    return { top: topo - doc.defaultView.scrollY, bottom: base - doc.defaultView.scrollY };
+  };
+}
+// Com a página em 500 e a janela de 720, este recado passa 20 px da borda. A página para em 1240 + 12 - 720.
+const cortado = [1180, 1240];
+const ateORecado = [['rola', 532, 'sem gravador']];
+const confirmar = 'Confirmar resumo e continuar';
+const jaRecebido = 'Esse envio já foi recebido. Edite o texto ou comece outro tema.';
+const semResposta = 'A resposta não chegou. Você pode tentar o mesmo envio de novo.';
+const recusaPadrao = 'Não consegui responder agora. Você pode tentar de novo.';
+
+// O resumo à vista depois da sexta resposta, com o recado medido onde o caso pedir.
+async function noResumo(comAviso = cortado, semAviso) {
+  const tela = await naSextaResposta();
+  await tela.enviarTexto();
+  medirRecado(tela, comAviso, semAviso);
+  return tela;
+}
+// Um toque em confirmar que termina nesta resposta, com o que a página moveu.
+async function falhar(tela, resposta) {
+  tela.fila.POST.push(resposta);
+  return movimentos(tela, () => tela.clicar(confirmar));
+}
+
+test('o recado do envio do resumo cortado embaixo, ou abaixo da janela, faz a página descer até 12 px da borda', async () => {
+  for (const [lugar, alvo] of [[cortado, 532], [[1400, 1460], 752], [[1150, 1209], 501]]) {
+    const tela = await noResumo(lugar);
+    assert.deepEqual(await falhar(tela, json({}, 502)), [['rola', alvo, 'sem gravador']], `recado em ${lugar}`);
+  }
+});
+
+test('o recado já inteiro na janela, com as folgas, deixa a página parada', async () => {
+  for (const lugar of [[900, 950], [508, 560], [1150, 1208]]) {
+    const tela = await noResumo(lugar);
+    assert.deepEqual(await falhar(tela, json({}, 502)), [], `recado em ${lugar}`);
+    assert.equal(tela.status(), recusaPadrao);
+  }
+});
+
+test('o recado acima da janela ou sob a faixa de avisos faz a página subir até 8 px abaixo da faixa', async () => {
+  for (const [lugar, alvo] of [[[300, 360], 232], [[530, 580], 462]]) {
+    const tela = await noResumo(lugar);
+    tela.doc.querySelector = seletor => seletor === '.avisos' ? { getBoundingClientRect: () => ({ height: 60 }) } : null;
+    assert.deepEqual(await falhar(tela, json({}, 502)), [['rola', alvo, 'sem gravador']], `recado em ${lugar}`);
+  }
+  const semFaixa = await noResumo([300, 360]);
+  semFaixa.doc.querySelector = () => null;
+  assert.deepEqual(await falhar(semFaixa, json({}, 502)), [['rola', 292, 'sem gravador']], 'sem a faixa na página');
+});
+
+test('o 503 tira o aviso da etapa, e a página segue o lugar final do recado', async () => {
+  const tela = await noResumo([1300, 1360], cortado);
+  assert.deepEqual(await falhar(tela, json({}, 503)), ateORecado);
+  assert.equal(tela.botao('Ler aviso e tentar reconectar')?.textContent, 'Ler aviso e tentar reconectar');
+});
+
+test('cada recado que encerra o toque em confirmar vem à janela, e o foco fica onde estava', async () => {
+  const tela = await noResumo();
+  const botao = tela.botao(confirmar);
+  botao.focus();
+  const conferir = async (acao, recado, caso) => {
+    assert.deepEqual(await acao(), ateORecado, caso);
+    assert.equal(tela.status(), recado, caso);
+    assert.equal(tela.doc.activeElement, botao, caso);
+  };
+  await conferir(() => falhar(tela, json({ erro: 'Tente novamente' }, 502)), 'Tente novamente', 'texto do servidor');
+  await conferir(() => falhar(tela, json({}, 500)), recusaPadrao, 'recusa sem texto');
+  await conferir(() => falhar(tela, new TypeError('Rede sintética')), semResposta, 'rede caída');
+  await conferir(() => falhar(tela, json({}, 409)), jaRecebido, 'envio repetido, pela resposta');
+  const enviados = tela.post().length;
+  await conferir(() => movimentos(tela, () => tela.clicar(confirmar)), jaRecebido, 'envio já marcado como recebido');
+  assert.equal(tela.post().length, enviados, 'o segundo toque não chama o servidor');
+  tela.campo().value = 'Falta confirmar o horário.';
+  tela.fila.conta.push({ conta: opaca });
+  await conferir(() => falhar(tela, json({}, 403)),
+    'Confira o aviso atualizado. Depois, confirme de novo o que quer enviar.', 'aviso atualizado');
+});
+
+test('“Enviando…” não move a página, e o recado seguinte move uma vez', async () => {
+  const pendente = Promise.withResolvers();
+  const tela = await noResumo();
+  let envio;
+  assert.deepEqual(await movimentos(tela, async () => {
+    tela.fila.POST.push(pendente.promise);
+    envio = tela.clicar(confirmar);
+    await setImmediate();
+  }), []);
+  assert.equal(tela.status(), 'Enviando…');
+  assert.deepEqual(await movimentos(tela, () => { pendente.resolve(json({}, 502)); return envio; }), ateORecado);
+});
+
+test('com o Menu aberto, o recado do envio do resumo não move a página', async () => {
+  const tela = await noResumo();
+  tela.doc.getElementById = id => id === 'menu' ? { open: true } : null;
+  assert.deepEqual(await falhar(tela, json({}, 409)), [], 'resposta do servidor');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar(confirmar)), [], 'envio já recebido');
+  assert.equal(tela.status(), jaRecebido);
+});
+
+test('o recado sem tamanho não move a página', async () => {
+  const tela = await noResumo([0, 0]);
+  assert.deepEqual(await falhar(tela, json({}, 502)), []);
+});
+
+test('o envio que falha no tema ou na resposta não move a página por causa do recado', async () => {
+  for (const etapa of ['tema', 'resposta']) {
+    const tela = await pronta({ geometria: true });
+    tela.escrever(hotel);
+    if (etapa === 'resposta') {
+      await tela.enviarTexto();
+      tela.escrever('Friday, please');
+    }
+    tela.clicar('Conferir antes de enviar');
+    medirRecado(tela, cortado);
+    const rotulo = etapa === 'tema' ? 'Começar a conversa' : 'Enviar resposta';
+    for (const resposta of [json({}, 502), json({}, 409), undefined]) {
+      if (resposta) tela.fila.POST.push(resposta);
+      assert.deepEqual(await movimentos(tela, () => tela.clicar(rotulo)), [], `${etapa}, na conferência`);
+    }
+    assert.equal(tela.status(), jaRecebido, etapa);
+    // No 503 o aviso já saiu quando a pessoa volta, e o recado chega fora da conferência.
+    tela.clicar('Voltar');
+    tela.escrever('Saturday, please');
+    tela.clicar('Conferir antes de enviar');
+    const corpo = Promise.withResolvers();
+    tela.fila.POST.push({ ok: false, status: 503, json: () => corpo.promise });
+    const envio = tela.clicar(rotulo);
+    await setImmediate();
+    tela.clicar('Voltar');
+    assert.deepEqual(await movimentos(tela, () => { corpo.resolve({}); return envio; }), [], `${etapa}, depois de voltar`);
+    assert.equal(tela.status(), recusaPadrao, etapa);
+  }
+});
+
+test('a consulta do aviso que falha no resumo não move a página', async () => {
+  const tela = await noResumo();
+  await falhar(tela, json({}, 503));
+  for (const resposta of [new TypeError('Rede sintética'), json({}, 503)]) {
+    tela.fila.GET.push(resposta);
+    assert.deepEqual(await movimentos(tela, () => tela.clicar('Ler aviso e tentar reconectar')), []);
+    assert.notEqual(tela.status(), '');
+  }
+});
+
+test('a falha que chega com a pausa ou a dica na tela não move a página, e a volta rola como na chegada', async () => {
+  for (const [abrir, voltar] of [['Pausar', 'Retomar a conversa'], ['Ver dica para sua fala', 'Voltar à conversa']]) {
+    const corpo = Promise.withResolvers();
+    const tela = await noResumo();
+    tela.fila.POST.push({ ok: false, status: 503, json: () => corpo.promise });
+    const envio = tela.clicar(confirmar);
+    await setImmediate();
+    await tela.clicar(abrir);
+    assert.deepEqual(await movimentos(tela, () => { corpo.resolve({}); return envio; }), [], abrir);
+    assert.equal(tela.status(), recusaPadrao, `${abrir}: o recado está na tela`);
+    assert.deepEqual(await movimentos(tela, () => tela.clicar(voltar)), resumoNovo, voltar);
+  }
+});
+
 test('as outras etapas começam no alto da página, com o foco de sempre', async () => {
   const tela = await pronta({ geometria: true });
   const abre = async (acao, foco, caso) => {
