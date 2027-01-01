@@ -287,9 +287,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     t.mock.method(Date, 'now', () => now() + 1_000);
     mudos.push('PUT');
     await tela.tocar('Pausar');
-    await vencer(tela, 'Ainda não foi salvo. Toque em Pausar para salvar o que você fez.');
+    await tela.tocar('Sair e continuar depois');
+    await vencer(tela, 'Ainda não foi salvo. Toque em “Sair e continuar depois” para salvar.');
+    assert.equal(tela.titulo, 'Conversa em pausa');
     const [envio] = navegador.enviados('/api/conta').slice(-1);
-    await tela.tocar('Pausar');
+    await tela.tocar('Sair e continuar depois');
     await tela.ver('Seu plano de conversas');
     assert.equal(navegador.enviados('/api/conta').at(-1).corpo, envio.corpo);
     assert.deepEqual((await conta('dona')).dados, JSON.parse(envio.corpo).dados);
@@ -674,7 +676,8 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
     await tela.gravar('Gravar minha resposta');
     await tela.tocar('Só praticar, sem enviar');
-    await tela.ver('Você praticou em voz alta.');
+    await tela.ver('Você praticou em voz alta e nada foi enviado. Pode gravar de novo ou seguir a conversa.');
+    assert.equal(tela.foco.rotulo, 'Seguir a conversa');
     for (const resposta of ['Friday at ten is great.', 'Eleven is fine.', 'See you on Friday at eleven.']) {
       if (!tela.tem('Escrever')) await tela.tocar('Ouvir');
       await tela.tocar('Escrever');
@@ -992,8 +995,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await chegarAResposta(tela);
     conceder = await pedirMicrofone('Gravar minha resposta');
     await tela.tocar('Pausar');
-    await tela.ver('Retomar a conversa');
-    assert.equal(tela.pergunta, undefined);
+    assert.deepEqual([tela.pergunta, tela.titulo], [undefined, 'Conversa em pausa']);
     await semMicrofone(conceder);
     await tela.tocar('Retomar a conversa');
     conceder = await pedirMicrofone('Gravar minha resposta');
@@ -1009,7 +1011,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await chegarAResposta(tela);
     await escreverResposta(tela);
     const { titulo } = tela;
-    for (const caminho of [['Frases'], ['Menu', 'Ajuda'], ['Pausar']]) {
+    for (const caminho of [['Frases'], ['Menu', 'Ajuda']]) {
       tela.rolar(160);
       for (const passo of caminho) await tela.tocar(passo);
       assert.deepEqual(tela.pergunta, perguntas.guiada, caminho.join());
@@ -1017,15 +1019,29 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       assert.deepEqual([tela.pergunta, tela.titulo, tela.rolagem, tela.foco.rotulo], [undefined, titulo, 160, caminho[0]]);
       assert.equal(campoAVista(tela).value, 'Tomorrow is fine.');
     }
+    // Da pausa, manter devolve a resposta com o texto, e não a pausa.
+    for (const caminho of [['Sair e continuar depois'], ['Frases'], ['Menu', 'Ajuda']]) {
+      await tela.tocar('Pausar');
+      assert.deepEqual([tela.pergunta, tela.titulo, tela.foco.rotulo], [undefined, 'Conversa em pausa', 'Conversa em pausa']);
+      for (const passo of caminho) await tela.tocar(passo);
+      assert.deepEqual(tela.pergunta, perguntas.guiada, caminho.join());
+      await tela.tocar('Continuar respondendo');
+      assert.deepEqual([tela.pergunta, tela.titulo], [undefined, titulo], caminho.join());
+      assert.ok(tela.foco === campoAVista(tela), caminho.join());
+      assert.equal(campoAVista(tela).value, 'Tomorrow is fine.');
+    }
     await tela.tocar('Pausar');
+    await tela.tocar('Sair e continuar depois');
     await tela.tocar('Sair e descartar');
-    await tela.ver('Retomar a conversa');
+    await tela.ver('Seu plano de conversas');
     assert.ok((await conta('dona')).dados.pendentes.cafe, 'A pausa ficou salva');
 
     await tela.tocar('Retomar a conversa');
+    assert.equal(tela.titulo, titulo);
     await tela.tocar('Pausar');
-    await tela.ver('Retomar a conversa');
-    assert.equal(tela.pergunta, undefined, 'Sem rascunho, a pausa segue direto');
+    await tela.tocar('Sair e continuar depois');
+    await tela.ver('Seu plano de conversas');
+    assert.equal(tela.pergunta, undefined, 'Sem rascunho, a saída segue direto');
 
     await tela.tocar('Retomar a conversa');
     await tela.tocar('Gravar minha resposta');
@@ -1037,6 +1053,103 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Frases');
     await tela.tocar('Sair e descartar');
     assert.deepEqual([tela.titulo, navegador.trilhasVivas], ['Minhas frases', 0]);
+    tela.fechar();
+  });
+
+  await t.test('a pausa da guiada volta ao mesmo ponto pelo botão, pelo voltar do aparelho e pela pergunta que se fecha', async t => {
+    const { navegador } = preparar(t);
+    const tela = await entrar(navegador);
+    await chegarAResposta(tela);
+    // Posições sintéticas em uma janela de 720 px. Quem não está à vista não move a página, como no navegador.
+    const { defaultView: janela } = tela.doc;
+    const elementos = Object.getPrototypeOf(tela.doc.body);
+    const { scrollIntoView } = elementos;
+    elementos.scrollIntoView = function ({ block }) {
+      const meio = this.tag === 'textarea' ? 1100 : this.textContent === 'Sua vez' ? 900 : 300;
+      if (!this.aVista()) return;
+      if (block === 'center') janela.scrollY = meio - 360;
+      else janela.scrollY = Math.max(janela.scrollY, meio - 700);
+    };
+    t.after(() => { elementos.scrollIntoView = scrollIntoView; });
+    const { titulo, historico } = tela;
+    const naPausa = async () => {
+      await tela.tocar('Pausar');
+      assert.deepEqual([tela.titulo, tela.rolagem, tela.foco.rotulo], ['Conversa em pausa', 0, 'Conversa em pausa']);
+      assert.equal(tela.doc.getElementById('navegacao').querySelector('[aria-current="page"]').rotulo, 'Meu plano');
+    };
+    const conferir = (alvo, rolagem, como) => {
+      assert.deepEqual([tela.titulo, tela.foco.tagName, tela.rolagem, tela.historico], [titulo, alvo, rolagem, historico], como);
+    };
+
+    await naPausa();
+    await tela.tocar('Retomar a conversa');
+    conferir('H2', 540, 'botão');
+    await naPausa();
+    await tela.voltar();
+    await tela.ate(() => tela.rolagem === 540, () => `O voltar do aparelho parou em ${tela.rolagem}`);
+    conferir('H2', 540, 'voltar do aparelho');
+
+    await escreverResposta(tela);
+    await naPausa();
+    await tela.voltar();
+    await tela.ate(() => tela.rolagem === 740, () => `O voltar do aparelho parou em ${tela.rolagem}`);
+    conferir('TEXTAREA', 740, 'voltar do aparelho, com o campo aberto');
+    assert.equal(campoAVista(tela).value, 'Tomorrow is fine.');
+
+    // Ocultar o app fecha a pergunta, que vale como manter.
+    await naPausa();
+    await tela.tocar('Sair e continuar depois');
+    assert.deepEqual(tela.pergunta, perguntas.guiada);
+    tela.alternar(true);
+    assert.equal(tela.pergunta, undefined);
+    tela.alternar(false);
+    await tela.ver('Sua vez');
+    conferir('TEXTAREA', 740, 'app oculto com a pergunta aberta');
+    assert.equal(campoAVista(tela).value, 'Tomorrow is fine.');
+
+    // Sem pergunta aberta, ocultar o app não tira a pausa da tela.
+    await naPausa();
+    tela.alternar(true);
+    tela.alternar(false);
+    await tela.ver('Conversa em pausa');
+    assert.equal(tela.titulo, 'Conversa em pausa');
+    tela.fechar();
+  });
+
+  await t.test('“Pausar” na guiada pergunta com gravação em curso, pronta ou transcrita, e o descarte desliga o microfone', async t => {
+    const { navegador } = preparar(t);
+    const tela = await entrar(navegador);
+    await chegarAResposta(tela);
+    const { titulo } = tela;
+    for (const [aVista, pergunta, seguir] of [
+      ['Gravando no aparelho', perguntas.gravando, async () => tela.tocar('Gravar minha resposta')],
+      ['Ouvir minha gravação', perguntas.parada, async () => tela.gravar('Gravar minha resposta')],
+      ['Confirmar resposta', perguntas.parada, async () => {
+        await tela.gravar('Gravar minha resposta');
+        await tela.tocar('Ver como transcrever');
+        await tela.tocar('Quero só transcrever');
+        await tela.tocar('Enviar áudio só para transcrever');
+      }]
+    ]) {
+      await seguir();
+      await tela.ver(aVista);
+      const ligadas = navegador.trilhasVivas;
+      await tela.tocar('Pausar');
+      assert.deepEqual(tela.pergunta, pergunta, aVista);
+      await tela.tocar(pergunta.botoes[0]);
+      assert.deepEqual([tela.pergunta, tela.titulo, navegador.trilhasVivas, tela.foco.rotulo], [undefined, titulo, ligadas, 'Pausar']);
+      assert.ok(tela.texto().includes(aVista), 'Manter deixa a gravação como estava');
+      await tela.tocar('Pausar');
+      await tela.tocar('Pausar e descartar');
+      assert.deepEqual([tela.titulo, tela.foco.rotulo, navegador.trilhasVivas], ['Conversa em pausa', 'Conversa em pausa', 0]);
+      await tela.tocar('Retomar a conversa');
+      assert.deepEqual([tela.tem(aVista), tela.tem('Gravar minha resposta')], [false, true]);
+    }
+
+    await tela.tocar('Menu');
+    await tela.tocar('Ajuda');
+    assert.ok(tela.texto().includes('Pedir ajuda Em “Ajuda para responder”, abra “Ver pista” para ter uma ideia. ' +
+      'Em “Ver exemplo de resposta”, você pode ouvir uma resposta e praticar. Guardar uma frase'));
     tela.fechar();
   });
 
@@ -1286,6 +1399,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const campo = () => [...tela.doc.documentElement.nos()].find(no => no.tag === 'textarea' && no.aVista());
     await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
     assert.equal(campo().value, 'Friday at ten is great.');
+    await tela.tocar('Ajuda para responder');
     await tela.tocar('Ver exemplo de resposta');
     await cheia.navegador.aquietar();
     const antes = cheia.navegador.enviados('/api/conta').length;

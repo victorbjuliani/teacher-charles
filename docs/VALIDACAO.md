@@ -32,6 +32,9 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Revisão em 1, 3, 7 e 14 dias, sem alongar por repetição nem reduzir por falha técnica | `evolucao`, Pacote | PASS | Datas simuladas |
 | Pedir repetição conta como estratégia | Pacote, `cenas` | PASS | |
 | Ajuda ajustada em escuta e resposta, pela preferência e pelo histórico | `guiada` | PASS | |
+| Na vez de responder da conversa guiada, só gravar, escrever, “Ajuda para responder” e “Pausar” | `guiada`, Telas | PASS | Ordem nas três preferências de ajuda e nas três etapas. Abrir a caixa não salva nada, e fechá-la para o exemplo. As medidas no Chrome são da coordenação e ficam na PR |
+| Depois de “Só praticar, sem enviar”, recado com “Seguir a conversa” em foco | `guiada`, Telas | PASS | Microfone, posições e rolagem simulados |
+| Pausa da conversa guiada: retomar, sair, pular a resposta ou encerrar, com os mesmos registros de antes | `guiada`, `interface-ciclo`, Telas | PASS | Registro inteiro comparado nas três etapas. Texto, recado e ajuda voltam pelo botão e pelo voltar do navegador. A gravação pendente só sai depois da pergunta. Rolagem simulada; as medidas no Chrome são da coordenação e ficam na PR. O gesto do Android é NOT_RUN |
 | Orientação coerente depois de resolver sem ajuda, por voz, por escrito ou com a transcrição editada | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | Quem escreveu ou editou é convidado a falar. Quem falou e entendeu de primeira lê que deve tentar as duas coisas de novo. No pacote, o caso por escrito; os outros, na suíte |
 | Revisão bilíngue das situações e escuta das 144 gravações nos dois ritmos | Pessoa | NOT_RUN | O pacote confere bytes e endereços, sem julgar o som |
 
