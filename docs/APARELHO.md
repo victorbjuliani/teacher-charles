@@ -14,8 +14,9 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 
 1. Abra o endereço do aplicativo e entre. As boas-vindas aparecem com **Testar o som** à vista.
 2. Toque em **Testar o som**. A gravação toca e a tela pergunta “Deu para ouvir?”. Toque em **Ouvi**. A tela diz “Som conferido.”.
-3. Em **Tamanho da letra**, escolha **Maior** e toque em **Ir para meu plano**. A letra continua maior.
-4. Toque em **Viagens**, **Usar transporte** e **Janela ou corredor?**.
+3. Toque em **Testar o som** de novo e, com o som tocando, abra **Tamanho da letra**. Quando o som termina, a lista continua aberta e a pergunta “Deu para ouvir?” aparece.
+4. Em **Tamanho da letra**, escolha **Maior** e toque em **Ir para meu plano**. A letra continua maior.
+5. Toque em **Viagens**, **Usar transporte** e **Janela ou corredor?**.
 
 ## 2. Ouvir e responder por escrito
 
@@ -53,9 +54,10 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 1. Ligue o TalkBack, o leitor de tela do Android: abra as configurações do aparelho, toque em **Acessibilidade**, em **TalkBack** e ative **Usar o TalkBack**. Com ele ligado, um toque seleciona um item e dois toques seguidos acionam. Para desligar, volte ao mesmo lugar e desative a opção. Se o atalho do TalkBack estiver ativo, segurar as duas teclas de volume por alguns segundos também liga e desliga. Abra o plano. O cabeçalho é lido na ordem marca, **Letra maior**, **Menu** e abas.
 2. Na escuta, percorra a tela antes de tocar no áudio. A frase em inglês não é lida até você pedir **Ver texto**.
 3. Toque em **Ouvir o Charles**. A leitura do TalkBack não cobre a fala.
-4. Abra **Ver texto** e **Traduzir**. O inglês é lido com pronúncia inglesa e a tradução com pronúncia brasileira.
-5. Escolha uma alternativa errada. O recado é anunciado sem você procurar por ele.
-6. Este passo só vale para a conta proprietária, que é a conta definida na instalação como dona do aplicativo, e só enquanto ela não importou nem ignorou os registros da versão anterior. Com a conta de teste, marque NOT_RUN. Abra **Conta e privacidade**, ligue o modo avião e toque em **Revisar registros**. O foco volta ao botão. Veja se o anúncio do erro é cortado por essa volta. Ao terminar, desligue o modo avião e o TalkBack.
+4. Abra outra conversa, que você ainda não ouviu. Toque em **Ouvir o Charles**, abra o **Menu** com a fala tocando e espere o fim. O **Menu** continua aberto. Anote se a chegada das alternativas foi anunciada. A falta desse anúncio é uma limitação conhecida e não conta como FAIL. Feche o **Menu**.
+5. Abra **Ver texto** e **Traduzir**. O inglês é lido com pronúncia inglesa e a tradução com pronúncia brasileira.
+6. Escolha uma alternativa errada. O recado é anunciado sem você procurar por ele.
+7. Este passo só vale para a conta proprietária, que é a conta definida na instalação como dona do aplicativo, e só enquanto ela não importou nem ignorou os registros da versão anterior. Com a conta de teste, marque NOT_RUN. Abra **Conta e privacidade**, ligue o modo avião e toque em **Revisar registros**. O foco volta ao botão. Veja se o anúncio do erro é cortado por essa volta. Ao terminar, desligue o modo avião e o TalkBack.
 
 ## 7. Sem internet
 
