@@ -1232,10 +1232,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       for (let i = 0; i < 30; i++) await new Promise(setImmediate);
     };
     const semEnvio = async (tela, navegador, rotulo, recado) => {
-      await assentar();
+      await navegador.aquietar();
       const antes = navegador.enviados('/api/conta').length;
       await tela.tocar(rotulo);
       await assentar();
+      await navegador.aquietar();
       assert.ok(tela.texto().includes(recado), rotulo + ': ' + tela.texto());
       assert.equal(navegador.enviados('/api/conta').length, antes, rotulo);
       assert.equal(tela.tem('Tentar de novo'), false);
@@ -1286,10 +1287,11 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await semEnvio(tela, cheia.navegador, 'Guardar frase', limite);
     assert.equal(campo().value, 'Friday at ten is great.');
     await tela.tocar('Ver exemplo de resposta');
-    await assentar();
+    await cheia.navegador.aquietar();
     const antes = cheia.navegador.enviados('/api/conta').length;
     await tela.tocar('Guardar frase', 1);
     await assentar();
+    await cheia.navegador.aquietar();
     // Um recado na fala, que foi recusada antes, e outro no exemplo.
     assert.equal(tela.texto().split(limite).length, 3);
     const doExemplo = nosDe(tela).findLast(no => no.tag === 'button' && no.aVista() && no.rotulo === 'Guardar frase').pai;
