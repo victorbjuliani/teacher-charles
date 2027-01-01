@@ -287,8 +287,12 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
   }
   // Contar envios pede a tela quieta: a sessão manda um por vez, e o da fila só sai depois da resposta do anterior.
   // A quietude se mede em voltas, e 31 voltas passam em menos de um milissegundo: um envio agendado com
-  // `setTimeout` de 5 ms já escapa. Hoje nenhum temporizador do aplicativo envia, e esperar por tempo somaria
-  // a mesma pausa a cada contagem. Se um passar a enviar, o teste avança o relógio antes de contar.
+  // `setTimeout` de 5 ms já escapa, e esperar por tempo somaria a mesma pausa a cada contagem.
+  // Há prazos do aplicativo que levam a pedidos. Na abertura da conversa guiada, se o arquivo de áudio falha e o
+  // aparelho não tem voz local em inglês, o prazo de 1,2 s da fala (public/voz.js) termina em um salvamento.
+  // O prazo de 20 s da conta (public/sessao.js) pode levar a uma nova leitura dela, como na abertura em que a página
+  // foi ocultada e voltou. Na tela da conta, essa leitura pode repetir um salvamento que ficou sem confirmação.
+  // O teste que passar por esses caminhos avança o relógio antes de contar.
   async function aquietar() {
     const fim = Date.now() + espera;
     let quietas = 0, saidas, saiuEm;

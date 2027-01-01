@@ -69,3 +69,21 @@ for (const comRetido of [false, true]) {
         (comRetido ? ' Pendentes: GET /api/pratica.' : ''));
     });
 }
+
+test('pedidos que pararam de sair dois segundos antes do prazo não entram na mensagem', async t => {
+  const servidor = retidos();
+  const navegador = await abaVazia(t,
+    destino => destino === '/api/pratica' ? servidor.pedir() : Promise.resolve(new Response()));
+  const retido = fetch('/api/pratica');
+  let saidas = 0;
+  // Trinta voltas de 100 ms: a última saída fica a uns 2 s do prazo de 5 s.
+  const { mensagem } = await falhaDoPrazo(t, navegador, () => {
+    if (saidas === 30) return;
+    saidas++;
+    void fetch('/api/conta', { method: 'PUT' });
+  });
+  servidor.responder();
+  await retido;
+  assert.equal(navegador.enviados('/api/conta').length, 30);
+  assert.equal(mensagem, 'A tela não ficou quieta. Pendentes: GET /api/pratica.');
+});
