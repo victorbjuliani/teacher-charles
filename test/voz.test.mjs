@@ -537,7 +537,8 @@ function comResposta(t, tela, opcoes) {
   const rolagens = [], focos = [];
   const posicoes = { 'Sua vez': [500, 530], 'Ver como transcrever': [860, 900] };
   substituir(t, Elemento.prototype, 'getBoundingClientRect', function () {
-    const [topo, base] = tela.raiz.contains(this) && posicoes[this.textContent] || [0, 0];
+    const lugar = posicoes[this.textContent] || posicoes[this.className] || posicoes[this.tagName];
+    const [topo, base] = tela.raiz.contains(this) && lugar || [0, 0];
     return { top: topo - janela.scrollY, bottom: base - janela.scrollY };
   });
   substituir(t, Elemento.prototype, 'focus', function (...args) {
@@ -546,7 +547,7 @@ function comResposta(t, tela, opcoes) {
   });
   const suaVez = Object.assign(tela.doc.createElement('h2'), { textContent: 'Sua vez' });
   tela.raiz.append(suaVez);
-  return { ...montar(tela, { suaVez, ...opcoes }), janela, rolagens, focos };
+  return { ...montar(tela, { suaVez, ...opcoes }), janela, rolagens, focos, posicoes };
 }
 const painelDaVoz = tela => tela.raiz.todos().find(el => el.tagName === 'SECTION').filhos[1].filhos;
 const esboco = el => [el.tagName, el.className ?? '', el.tagName === 'DIV' ? el.filhos.map(esboco) : el.textContent];
@@ -585,7 +586,8 @@ test('a página se move até “Sua vez” e “Ver como transcrever” caberem 
     if (falha) throw new TypeError('Falha sintética de rede');
     return resposta(method ? {} : oferecido, method ? 503 : 200);
   } });
-  const { janela, rolagens, focos } = comResposta(t, tela);
+  const { janela, rolagens, focos, posicoes } = comResposta(t, tela);
+  const recado = 'Confira como o áudio será usado antes de enviar.';
   const chegou = (caso, alvo = 192) => {
     assert.deepEqual(rolagens.splice(0), [alvo], caso);
     assert.deepEqual(focos.at(-1), ['Ouvir minha gravação', { preventScroll: true }], caso);
@@ -593,9 +595,13 @@ test('a página se move até “Sua vez” e “Ver como transcrever” caberem 
   };
   await gravar(tela);
   chegou('ao parar');
+  Object.assign(posicoes, { [recado]: [400, 420], 'Voltar à gravação': [880, 920] });
   await tela.clicar('Ver como transcrever');
-  assert.deepEqual(rolagens, [], 'o aviso não rola a página');
-  assert.equal(focos.at(-1)[1], undefined, 'o foco do aviso rola como antes');
+  assert.deepEqual(rolagens.splice(0), [212], 'o aviso rola até “Voltar à gravação” caber');
+  assert.deepEqual(focos.at(-1)[1], { preventScroll: true }, 'no aviso, só a regra move a página');
+  // As chegadas seguintes olham só a gravação pronta: sem medida no recado, o aviso não move a página.
+  delete posicoes[recado];
+  janela.scrollY = 0;
   await tela.clicar('Voltar à gravação');
   chegou('ao voltar do aviso');
   falha = true;
@@ -1758,6 +1764,116 @@ test('clareza: cada escolha informa quem recebe o áudio, finalidade, retenção
   assert.equal(tela.buscar(dicaDeTeste.dica, 'P'), undefined);
   await tela.clicar('Confirmar resposta');
   assert.deepEqual(eventos, [[frase, 'fala', dicaDeTeste]]);
+});
+
+// No aviso de teste, a finalidade não repete o título: as posições são achadas pelo texto do elemento.
+const comClareza = { ...aviso, pronuncia: { ...avisoAnalise, finalidade: 'Ajudar na clareza' } };
+const recadoDoAviso = 'Confira como o áudio será usado antes de enviar.';
+// Cada candidato a começo ou fim do trecho tem um lugar próprio, para que a troca mude a conta.
+const lugaresDaEscolha = {
+  [recadoDoAviso]: [300, 320], 'Transcrever e conferir a clareza': [400, 430], 'voz-atalhos': [440, 480],
+  DL: [500, 700], [enviarAnalise]: [880, 940], DETAILS: [960, 990],
+  'Só transcrever': [560, 590], [enviarSoTexto]: [1000, 1060]
+};
+const lugaresDoAviso = {
+  [recadoDoAviso]: [400, 420], DL: [500, 700], 'Enviar áudio para transcrever': [860, 900],
+  'Voltar à gravação': [960, 1000]
+};
+
+function conferirFocoNoTitulo(tela, focos, titulo) {
+  assert.equal(tela.doc.activeElement, tela.buscar(titulo, 'H2'));
+  assert.deepEqual(focos.at(-1), [titulo, { preventScroll: true }]);
+}
+
+test('aviso à vista: com clareza, a página traz do título ao botão de enviar, e o foco fica no título', async t => {
+  const tela = navegador(t, { fetch: () => resposta(comClareza) });
+  const { janela, rolagens, focos, posicoes } = comResposta(t, tela);
+  Object.assign(posicoes, lugaresDaEscolha);
+  await gravar(tela);
+  rolagens.length = 0;
+  for (const [caso, de, alvo] of [['do alto, desce até o botão de enviar', 0, 232], ['de baixo, sobe até o título', 1000, 392]]) {
+    janela.scrollY = de;
+    await tela.clicar('Ver como transcrever');
+    assert.deepEqual(rolagens.splice(0), [alvo], caso);
+    conferirFocoNoTitulo(tela, focos, 'Transcrever e conferir a clareza');
+    janela.scrollY = 0;
+    await tela.clicar('Voltar à gravação');
+    assert.deepEqual(rolagens.splice(0), [192], 'a volta pede de “Sua vez” até “Ver como transcrever”');
+  }
+});
+
+test('aviso à vista: a troca entre “Só transcrever” e a clareza traz o trecho de cada tela', async t => {
+  const tela = navegador(t, { fetch: () => resposta(comClareza) });
+  const { janela, rolagens, focos, posicoes } = comResposta(t, tela);
+  Object.assign(posicoes, lugaresDaEscolha);
+  await lerAvisos(tela);
+  rolagens.length = 0;
+  for (const [atalho, titulo, de, alvo] of [
+    [atalhoSoTexto, 'Só transcrever', 0, 352],
+    ['Quero conferir a clareza', 'Transcrever e conferir a clareza', 0, 232],
+    [atalhoSoTexto, 'Só transcrever', 1000, 552],
+    ['Quero conferir a clareza', 'Transcrever e conferir a clareza', 1000, 392]
+  ]) {
+    janela.scrollY = de;
+    await tela.clicar(atalho);
+    assert.deepEqual(rolagens.splice(0), [alvo], `${titulo}, a partir de ${de}`);
+    conferirFocoNoTitulo(tela, focos, titulo);
+  }
+});
+
+test('aviso à vista: sem clareza, a página traz do recado a “Voltar à gravação”, que fica com o foco', async t => {
+  for (const [caso, opcoes, oferecido, volta] of [
+    ['na resposta', {}, aviso, [192]],
+    ['no tema falado', { suaVez: undefined, aceitarAnalise: false, aoEnsaio: undefined }, avisosComAnalise, []]
+  ]) await t.test(caso, async t => {
+    const tela = navegador(t, { fetch: () => resposta(oferecido) });
+    const { janela, rolagens, focos, posicoes } = comResposta(t, tela, opcoes);
+    Object.assign(posicoes, lugaresDoAviso);
+    await gravar(tela);
+    rolagens.length = 0;
+    for (const [de, alvo] of [[0, 292], [1000, 392]]) {
+      janela.scrollY = de;
+      await tela.clicar('Ver como transcrever');
+      assert.deepEqual(rolagens.splice(0), [alvo], `a partir de ${de}`);
+      assert.equal(tela.doc.activeElement, tela.botao('Voltar à gravação'));
+      assert.deepEqual(focos.at(-1), ['Voltar à gravação', { preventScroll: true }]);
+      janela.scrollY = 0;
+      await tela.clicar('Voltar à gravação');
+      assert.deepEqual(rolagens.splice(0), volta, 'a volta à gravação não muda');
+    }
+  });
+});
+
+test('aviso à vista: com o Menu aberto na chegada, a tela troca sem mexer no foco nem na rolagem', async t => {
+  for (const [caso, oferecido, lugares, envio] of [
+    ['com clareza', comClareza, lugaresDaEscolha, enviarAnalise],
+    ['sem clareza', aviso, lugaresDoAviso, 'Enviar áudio para transcrever']
+  ]) await t.test(caso, async t => {
+    const consulta = pendente();
+    const tela = navegador(t, { fetch: () => consulta.promise });
+    const menu = tela.doc.createElement('details');
+    const itemDoMenu = tela.doc.createElement('button');
+    tela.doc.getElementById = id => id === 'menu' ? menu : null;
+    const { janela, rolagens, focos, posicoes } = comResposta(t, tela);
+    Object.assign(posicoes, lugares);
+    await lerAvisos(tela);
+    menu.open = true;
+    itemDoMenu.focus();
+    rolagens.length = janela.scrollY = 0;
+    const antes = focos.length;
+    consulta.resolver(resposta(oferecido));
+    await setImmediate();
+    tela.botao(envio);
+    assert.equal(tela.status(), recadoDoAviso);
+    assert.deepEqual([focos.slice(antes), rolagens, menu.open], [[], [], true]);
+    assert.equal(tela.doc.activeElement, itemDoMenu);
+    if (oferecido !== comClareza) return;
+    // Fechado o Menu, a tela seguinte volta a pedir foco e rolagem.
+    menu.open = false;
+    await tela.clicar(atalhoSoTexto);
+    assert.deepEqual(rolagens, [352]);
+    conferirFocoNoTitulo(tela, focos, 'Só transcrever');
+  });
 });
 
 test('clareza: descartar ou escrever em cada aviso encerra a gravação sem enviar', async t => {
