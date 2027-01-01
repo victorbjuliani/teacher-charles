@@ -63,7 +63,9 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const tela = await navegador.abrir();
     assert.equal(tela.titulo, 'Boas-vindas!');
     await tela.tocar('Testar o som');
-    await tela.ver('O teste terminou.');
+    await tela.ver('Deu para ouvir?');
+    await tela.tocar('Ouvi');
+    await tela.ver('Som conferido.');
     assert.deepEqual(navegador.tocados, [['/audio/3.mp3', 1]]);
     await tela.escolher('grande', 'grande');
     await tela.escolher('interesse', 'transporte');

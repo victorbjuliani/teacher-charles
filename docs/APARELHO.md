@@ -13,7 +13,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 ## 1. Entrar e escolher
 
 1. Abra o endereço do aplicativo e entre. As boas-vindas aparecem com **Testar o som** à vista.
-2. Toque em **Testar o som**. A gravação toca e a tela diz “O teste terminou.”.
+2. Toque em **Testar o som**. A gravação toca e a tela pergunta “Deu para ouvir?”. Toque em **Ouvi**. A tela diz “Som conferido.”.
 3. Em **Tamanho da letra**, escolha **Maior** e toque em **Ir para meu plano**. A letra continua maior.
 4. Toque em **Viagens**, **Usar transporte** e **Janela ou corredor?**.
 

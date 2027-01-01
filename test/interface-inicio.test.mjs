@@ -162,6 +162,22 @@ function mudar(campo, valor) {
   campo.dispatchEvent(new Event('change'));
 }
 
+// Posições em px do documento, com vizinhos diferentes para cada ponta da rolagem. `scrollTo` só anota:
+// com a página parada, uma segunda chamada da regra também aparece.
+function comGeometria(tela) {
+  const rolagens = [];
+  const janela = { innerHeight: 720, scrollY: 0, scrollTo(...alvo) { rolagens.push(alvo); } };
+  tela.documento.defaultView = janela;
+  const acoes = tela.todos('div').find(no => no.className === 'acoes');
+  const [recadoDoSom, recadoDaGravacao] = [acoes.parent.parent.children[0].children[1], acoes.parent]
+    .map(pai => pai.children.find(no => no.getAttribute('role') === 'status'));
+  for (const [no, topo, base] of [
+    [tela.todos('h1')[0], 500, 530], [tela.buscar('button', 'Testar o som'), 560, 620], [recadoDoSom, 630, 650],
+    [acoes, 850, 930], [acoes.children[0], 856, 912], [acoes.children[1], 862, 906], [recadoDaGravacao, 940, 990]
+  ]) no.getBoundingClientRect = () => ({ top: topo - janela.scrollY, bottom: base - janela.scrollY });
+  return { janela, rolagens, recadoDoSom, recadoDaGravacao };
+}
+
 test('início usa a recomendação injetada com dados da sessão e abre sua cena', () => {
   const dados = { preferencias: { boasVindas: true, interesse: 'transporte' } };
   const tela = fixture(dados);
@@ -261,8 +277,9 @@ test('primeira visita permite seguir sem som nem interesse e monta o plano só a
   const letra = tela.campo('grande');
   assert.ok(letra.parent.textContent.startsWith('Tamanho da letra'));
   assert.equal(tela.campo('interesse').value, '');
-  assert.equal(tela.campo('ajuda').value, 'normal');
+  assert.equal(tela.campo('ajuda'), undefined);
   mudar(letra, 'grande');
+  assert.equal(letra.parent.children[1].textContent, 'Maior');
   assert.ok(tela.classes.has('large'));
   assert.deepEqual(tela.chamadas.gravacoes, []);
   salvar.focus();
@@ -283,6 +300,40 @@ test('primeira visita permite seguir sem som nem interesse e monta o plano só a
   assert.ok(tela.classes.has('large'));
   inicio(tela.ctx);
   conferirTitulo(tela, 'Vamos tomar um café?');
+});
+
+test('as boas-vindas trazem as ações antes das listas, e Ajustes fica com a ordem de sempre', () => {
+  const listas = (...nomes) => ['fieldset', 'plano-campos', nomes];
+  const recado = ['p', 'plano-estado', ''];
+  for (const [abrir, abertura, acao, faixa] of [
+    [inicio, ['Boas-vindas!', 'Sou o Charles. Vamos praticar inglês juntos, no seu ritmo.'], 'Ir para meu plano', acoes => [
+      acoes, recado, ['p', 'plano-ajuste', 'Se quiser, ajuste agora. Estas opções também ficam em Ajustes.'],
+      listas('Tamanho da letra', 'O que você quer praticar?')]],
+    [ajustes, ['Ajustes'], 'Salvar e voltar ao plano', acoes => [
+      listas('Tamanho da letra', 'Ajuda nas conversas', 'O que você quer praticar?'), recado, acoes]]
+  ]) {
+    const tela = fixture();
+    abrir(tela.ctx);
+    const papel = tela.todos('div').find(no => no.className === 'plano-preferencias faixa-xadrez');
+    assert.deepEqual(papel.children.map(no => [no.tagName, no.className, {
+      div: () => no.children.map(filho => filho.textContent), fieldset: () => no.children.map(filho => filho.texto)
+    }[no.tagName]?.() ?? no.textContent]), faixa(['div', 'acoes', [acao, 'Ajuda']]));
+    assert.equal(papel.children.find(no => no.className === 'plano-estado').getAttribute('role'), 'status');
+    const balao = tela.todos('h1')[0].parent;
+    assert.deepEqual(balao.children.slice(1).map(no => no.textContent), [...abertura, 'Testar o som', '']);
+  }
+});
+
+test('as boas-vindas guardam a ajuda que a conta já traz, inclusive a que chegou depois de abrir', async () => {
+  for (const [conta, naFila, esperada] of [['mais', 'mais', 'mais'], ['mais', 'menos', 'menos'], [undefined, undefined, 'normal']]) {
+    const tela = fixture({ preferencias: { boasVindas: false, ...conta && { ajuda: conta } } });
+    inicio(tela.ctx);
+    assert.equal(tela.campo('ajuda'), undefined);
+    tela.enfileirar({ preferencias: { boasVindas: false, ...naFila && { ajuda: naFila } } });
+    tela.buscar('button', 'Ir para meu plano').click();
+    await setImmediate();
+    assert.deepEqual(tela.chamadas.gravacoes, [{ preferencias: { grande: false, ajuda: esperada, boasVindas: true } }]);
+  }
 });
 
 test('preferências importadas sem boas-vindas passam pela primeira visita', () => {
@@ -335,7 +386,7 @@ for (const modo of ['recusado', 'rejeitado']) {
     });
     inicio(tela.ctx);
     const salvar = tela.buscar('button', 'Ir para meu plano');
-    mudar(tela.campo('ajuda'), 'mais');
+    mudar(tela.campo('grande'), 'grande');
     mudar(tela.campo('interesse'), 'transporte');
     salvar.focus();
     salvar.click();
@@ -346,7 +397,7 @@ for (const modo of ['recusado', 'rejeitado']) {
     assert.match(tela.texto, /Não foi possível salvar suas escolhas/);
     assert.ok(tela.todos('p').some(no => no.getAttribute('role') === 'status' && no.textContent.includes('salvar')));
     assert.equal(tela.campo('interesse').value, 'transporte');
-    assert.equal(tela.campo('ajuda').value, 'mais');
+    assert.equal(tela.campo('grande').value, 'grande');
     assert.equal(tela.todos('fieldset')[0].disabled, false);
     assert.equal(salvar.getAttribute('aria-disabled'), undefined);
     assert.deepEqual(tela.chamadas.navegacao, []);
@@ -365,14 +416,13 @@ test('falha incerta preserva a fila e volta da Ajuda às preferências confirmad
   });
   const sair = inicio(tela.ctx);
   mudar(tela.campo('grande'), 'grande');
-  mudar(tela.campo('ajuda'), 'mais');
   mudar(tela.campo('interesse'), 'transporte');
   tela.buscar('button', 'Ir para meu plano').click();
   await setImmediate();
   assert.match(tela.texto, /Não foi possível salvar suas escolhas/);
   assert.deepEqual(tela.ctx.confirmados, {});
   assert.deepEqual(tela.ctx.dados.preferencias, {
-    boasVindas: true, grande: true, ajuda: 'mais', interesse: 'transporte'
+    boasVindas: true, grande: true, ajuda: 'normal', interesse: 'transporte'
   });
   assert.ok(tela.classes.has('large'));
 
@@ -386,9 +436,34 @@ test('falha incerta preserva a fila e volta da Ajuda às preferências confirmad
   inicio(tela.ctx);
   conferirTitulo(tela, 'Boas-vindas!');
   assert.equal(tela.campo('grande').value, 'normal');
-  assert.equal(tela.campo('ajuda').value, 'normal');
   assert.equal(tela.campo('interesse').value, '');
   assert.deepEqual(tela.chamadas.gravacoes, [tela.ctx.dados]);
+});
+
+test('só a falha do salvamento nas boas-vindas move a página, até as ações e o erro caberem', async () => {
+  for (const [caso, abrir, ok, rolagem, esperadas] of [
+    ['falha vinda de cima', inicio, false, 0, [[0, 282]]],
+    ['falha com as ações acima da janela', inicio, false, 1000, [[0, 842]]],
+    ['sucesso', inicio, true, 0, []],
+    ['falha em Ajustes', ajustes, false, 0, []]
+  ]) {
+    const gravacao = Promise.withResolvers();
+    const tela = fixture({}, { salvar: () => gravacao.promise });
+    abrir(tela.ctx);
+    const { janela, rolagens, recadoDaGravacao } = comGeometria(tela);
+    janela.scrollY = rolagem;
+    tela.todos('button').find(no => ['Ir para meu plano', 'Salvar e voltar ao plano'].includes(no.textContent)).click();
+    assert.equal(recadoDaGravacao.textContent, 'Salvando suas escolhas…', caso);
+    assert.deepEqual(rolagens, [], caso + ': enquanto salva');
+    let recadoAoRolar;
+    janela.scrollTo = (...alvo) => { rolagens.push(alvo); recadoAoRolar = recadoDaGravacao.textContent; };
+    gravacao.resolve(ok);
+    await setImmediate();
+    assert.deepEqual(rolagens, esperadas, caso);
+    const erro = 'Não foi possível salvar suas escolhas. Tente de novo ou abra a Ajuda.';
+    if (!ok) assert.equal(recadoDaGravacao.textContent, erro, caso);
+    if (esperadas.length) assert.equal(recadoAoRolar, erro, 'a página é medida com o erro já escrito');
+  }
 });
 
 test('campos mantêm o texto inteiro das opções inicial e escolhida no controle', () => {
@@ -489,6 +564,100 @@ test('som usa o arquivo local e ignora retorno interrompido ao iniciar novo test
   assert.deepEqual(tela.chamadas.audio, Array(2).fill([{ en: '', pt: '' }, false, '/audio/3.mp3']));
   sair();
   assert.equal(tela.chamadas.parar, 1);
+});
+
+const perguntas = tela => tela.todos('div').filter(no => no.className === 'acoes som-ouviu');
+
+test('nas boas-vindas o teste de som termina com uma pergunta, e a página se move até ela e o próximo passo', async () => {
+  for (const [caso, rolagem, alvo] of [['vinda de cima', 0, 204], ['rolada até as listas', 700, 492]]) {
+    const tela = fixture();
+    inicio(tela.ctx);
+    const ouvir = tela.buscar('button', 'Testar o som');
+    const { janela, rolagens, recadoDoSom } = comGeometria(tela);
+    assert.equal(recadoDoSom.textContent, '');
+    let perguntasAoRolar;
+    janela.scrollY = rolagem;
+    janela.scrollTo = (...destino) => { rolagens.push(destino); perguntasAoRolar = perguntas(tela).length; };
+    ouvir.click();
+    assert.deepEqual(perguntas(tela), [], caso);
+    await setImmediate();
+    assert.deepEqual(rolagens, [[0, alvo]], caso);
+    assert.equal(perguntasAoRolar, 1, 'a página é medida com a pergunta já na tela');
+    assert.equal(recadoDoSom.textContent, 'Deu para ouvir?');
+    assert.equal(recadoDoSom.getAttribute('role'), 'status');
+    const irmaos = recadoDoSom.parent.children;
+    const [grupo] = perguntas(tela);
+    assert.equal(irmaos.indexOf(grupo), irmaos.indexOf(recadoDoSom) + 1);
+    assert.deepEqual(grupo.children.map(no => [no.tagName, no.type, no.className, no.textContent]),
+      [['button', 'button', 'apoio', 'Ouvi'], ['button', 'button', 'apoio', 'Não ouvi']]);
+    assert.equal(tela.documento.activeElement, ouvir);
+    assert.deepEqual(tela.documento.opcoesDoFoco, { preventScroll: true });
+    assert.doesNotMatch(tela.texto, /O teste terminou/);
+  }
+});
+
+test('a resposta sobre o som troca o recado sem mover a página, e um teste novo volta a perguntar', async () => {
+  for (const [resposta, recado] of [
+    ['Ouvi', 'Som conferido.'],
+    ['Não ouvi', 'Toque em Testar o som e aumente o volume do celular enquanto ele toca. Se usar fone, confira se está conectado.']
+  ]) {
+    const tela = fixture();
+    inicio(tela.ctx);
+    const ouvir = tela.buscar('button', 'Testar o som');
+    const { rolagens, recadoDoSom } = comGeometria(tela);
+    ouvir.click();
+    await setImmediate();
+    rolagens.length = 0;
+    const escolhido = tela.buscar('button', resposta);
+    escolhido.focus();
+    escolhido.click();
+    assert.equal(recadoDoSom.textContent, recado);
+    assert.ok(recadoDoSom.isConnected);
+    assert.deepEqual(perguntas(tela), []);
+    assert.equal(tela.documento.activeElement, ouvir);
+    assert.deepEqual(tela.documento.opcoesDoFoco, { preventScroll: true });
+    assert.deepEqual(rolagens, [], resposta);
+
+    ouvir.click();
+    assert.equal(recadoDoSom.textContent, '');
+    await setImmediate();
+    assert.equal(recadoDoSom.textContent, 'Deu para ouvir?');
+    assert.equal(perguntas(tela).length, 1);
+    assert.deepEqual(rolagens, [[0, 204]]);
+    // Sem responder, o teste seguinte tira a pergunta enquanto toca.
+    ouvir.click();
+    assert.equal(recadoDoSom.textContent, '');
+    assert.deepEqual(perguntas(tela), []);
+    await setImmediate();
+    assert.equal(perguntas(tela).length, 1);
+  }
+});
+
+test('parar, falhar, voltar atrasado ou sair da tela não pergunta nem move a página, e Ajustes também não', async () => {
+  const falha = 'O som não tocou. Você pode tentar de novo.';
+  for (const [caso, abrir, tocou, agir, esperado] of [
+    ['parar', inicio, true, ({ ouvir }) => ouvir.click(), ''],
+    ['retorno velho durante um teste novo', inicio, true, ({ ouvir }) => { ouvir.click(); ouvir.click(); }, ''],
+    ['tela removida', inicio, true, ({ sair }) => sair(), ''],
+    ['falha', inicio, false, () => {}, falha],
+    ['fim em Ajustes', ajustes, true, () => {}, 'O teste terminou.'],
+    ['falha em Ajustes', ajustes, false, () => {}, falha]
+  ]) {
+    const testes = [Promise.withResolvers(), Promise.withResolvers()];
+    const tela = fixture({}, { falar: () => testes[tela.chamadas.audio.length - 1].promise });
+    const sair = abrir(tela.ctx);
+    const ouvir = tela.buscar('button', 'Testar o som');
+    const { rolagens, recadoDoSom } = comGeometria(tela);
+    const balao = recadoDoSom.parent, quantos = balao.children.length;
+    ouvir.click();
+    agir({ ouvir, sair });
+    testes[0].resolve(tocou);
+    await setImmediate();
+    assert.equal(recadoDoSom.textContent, esperado, caso);
+    assert.equal(balao.children.length, quantos, caso);
+    assert.deepEqual(rolagens, [], caso);
+    assert.notEqual(tela.documento.activeElement, ouvir, caso + ': o foco fica onde estava');
+  }
 });
 
 for (const modo of ['indisponível', 'com erro']) {
@@ -645,6 +814,9 @@ const regrasDaMesa = [
   ['', '.mesa > .cena', 'height: min(60vw, 23rem)', 'min-height: 0'],
   ['', '.balao', 'margin-top: -1rem', 'background: var(--milk)', 'text-align: center'],
   ['', '.balao > button', 'flex-wrap: wrap', 'width: min(100%, 22rem)', 'min-height: 3.75rem'],
+  ['', '.som-ouviu', 'justify-content: center', 'margin-block-start: .5rem'],
+  ['', '.som-ouviu > button', 'flex: 1 1 0', 'max-inline-size: 10.7rem'],
+  ['', '.plano-preferencias > .plano-ajuste', 'margin-block: 1.25rem .8rem'],
   ['', '.plano-areas', 'grid-template-columns: repeat(3, minmax(0, 1fr))'],
   ['', '.plano-area', 'flex-direction: column', 'justify-content: flex-start', 'overflow-wrap: normal'],
   ['', '.plano-ilustrado', 'display: flex', 'align-items: center'],
@@ -666,6 +838,7 @@ const regrasDaMesa = [
   ['@container charles (min-width: 54rem)', '.balao > h1', 'font-size: clamp(2.5rem, 4.05vw, 4rem)'],
   ['@container charles (min-width: 54rem)', '.balao > h1 + p', 'margin: 1rem 0 0'],
   ['@container charles (min-width: 54rem)', '.balao > button', 'width: auto'],
+  ['@container charles (min-width: 54rem)', '.som-ouviu', 'justify-content: flex-start'],
   ['@container charles (min-width: 54rem)', '.plano-atalhos', 'grid-template-columns: minmax(0, 1fr) auto',
     'reading-flow: grid-rows'],
   ['@container charles (min-width: 54rem)', '.plano-atalhos::before', 'inset-inline: calc((100% - 100cqw) / 2)'],
@@ -699,6 +872,9 @@ test('em janela baixa a cena encolhe na mesa, sem perder para as regras gerais',
   const duasColunas = css.indexOf('\n@container charles (min-width: 54rem)');
   const larga = css.indexOf('  @container charles (min-width: 54rem)');
   assert.ok(duasColunas >= 0 && duasColunas < larga);
+  // A pergunta do som tem o mesmo peso de `.acoes` e, no computador, o da própria regra geral.
+  const pergunta = css.indexOf('.charles-app .som-ouviu {');
+  assert.ok(css.indexOf('.charles-app .acoes {') < pergunta && pergunta < duasColunas);
 });
 
 test('a mesa muda de composição pela largura e pela letra, sem reduzir a fonte', () => {

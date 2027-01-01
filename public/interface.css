@@ -245,6 +245,9 @@ body.charles-app {
 
 .charles-app .plano-catalogo > .simples { margin-top: .85rem; }
 .charles-app .plano-estado:not(:empty) { margin-top: .65rem; }
+.charles-app .som-ouviu { justify-content: center; margin-block-start: .5rem; }
+.charles-app .som-ouviu > button { flex: 1 1 0; max-inline-size: 10.7rem; }
+.charles-app .plano-preferencias > .plano-ajuste { margin-block: 1.25rem .8rem; }
 
 .charles-app .plano-campos {
   display: grid;
@@ -334,6 +337,7 @@ body.charles-app {
     padding-inline: 1.5rem;
     font-size: 1.25rem;
   }
+  .charles-app .som-ouviu { justify-content: flex-start; }
   .charles-app .plano-atalhos {
     grid-template-columns: minmax(0, 1fr) auto;
     /* "Meu progresso" fica ao lado do título e recebe o foco antes das áreas. */
