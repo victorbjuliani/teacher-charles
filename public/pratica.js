@@ -708,7 +708,7 @@ export function livre(ctx, temaInicial = '') {
     // Com os envios bloqueados não há gravador, e o recado vai para a tela.
     mensagem(`${recadoAoOcultar} ${bloqueio}`);
     // O leitor de tela só anuncia o que muda numa região já exposta. Na volta, e só nela, o recado sai e entra depois da tela.
-    ctx.aoComecarNoAlto?.(() => {
+    ctx.aoComecarNoAlto(() => {
       ctx.aoComecarNoAlto(verTrecho);
       verTrecho();
       const recado = estado.textContent;
