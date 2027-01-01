@@ -1594,7 +1594,9 @@ function recados(tela) {
   const linhas = no => no.hidden ? [] : no.getAttribute('role') === 'status' && !no.className ? [no] : no.filhos.flatMap(linhas);
   const achadas = linhas(tela.raiz), irmaos = achadas[0].pai.filhos, lugar = irmaos.indexOf(achadas[0]);
   assert.deepEqual(achadas.map(no => irmaos.indexOf(no)), achadas.map((_, i) => lugar + i), 'os recados ficam juntos');
-  return achadas.map(({ textContent }) => textContent);
+  const textos = achadas.map(({ textContent }) => textContent);
+  assert.equal(tela.status(), textos.join(''), 'nenhum recado fora das duas linhas');
+  return textos;
 }
 const tituloDe = tela => tela.procurar(no => no.tag === 'h1').textContent;
 function guardarRascunho(tela, texto = rascunhoEscrito) {
