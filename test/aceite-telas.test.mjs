@@ -1598,6 +1598,8 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     navegador.microfone = false;
     await tela.tocar('Gravar minha resposta');
     await tela.ver('O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.');
+    // Na página montada, o passo só fica à vista com “Ver instruções” aberto.
+    await tela.ver('Volte para esta tela e toque em Gravar minha resposta.');
     navegador.microfone = true;
     await tela.gravar('Gravar minha resposta');
     await tela.tocar('Ver como transcrever');

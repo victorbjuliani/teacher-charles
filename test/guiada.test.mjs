@@ -684,7 +684,8 @@ test('escolher, seguir pelo gabarito, ouvir depois disso e ouvir o exemplo não 
       // Na mudança de planos não há alternativas.
       await tela.texto(frases.abertura);
       await tela.tocar('Ouvir');
-      assert.equal(tela.marcado.textContent, 'Ouvir novamente');
+      assert.equal(tela.marcado.textContent, 'Sua vez');
+      // O grupo da abertura não volta a agir. A etapa nova não tem posições aqui, e a rolagem dela está no teste próprio.
       semFocoNemRolagem(geometria, 'etapa seguinte');
     });
   }
@@ -702,6 +703,187 @@ test('o erro esconde as alternativas e foca o botão de ouvir; a escuta seguinte
   await tela.tocar('Ouvir novamente');
   assert.deepEqual(geometria.rolagens, [292]);
   assert.equal(tela.marcado, geometria.grupo);
+});
+
+// A mudança de planos e a confirmação antes da primeira escuta, com a resposta anterior confirmada por escrito.
+const antesDeOuvir = {
+  async virada(tela) {
+    await abrir(tela);
+    await tela.texto(frases.abertura);
+  },
+  async confirmacao(tela) {
+    await antesDeOuvir.virada(tela);
+    await tela.tocar('Ouvir');
+    await tela.texto(frases.virada);
+  }
+};
+
+// “Sua vez”, “Escrever” e “Pausar” da etapa na tela ganham posição em px do documento. Escondidos, medem zero.
+// “Escrever” tem posição para que um trecho com o começo ou o fim trocado mude a rolagem.
+function comVez(tela) {
+  const janela = tela.doc.defaultView;
+  const rolagens = [], focos = [];
+  Object.assign(janela, { innerHeight: 720, scrollY: 0, scrollTo(_, topo) { rolagens.push(topo); janela.scrollY = topo; } });
+  const suaVez = tela.no('h2', 'Sua vez', false);
+  for (const [no, topo, base] of [
+    [suaVez, 900, 940], [tela.no('button', 'Escrever', false), 1000, 1056], [tela.no('button', 'Pausar'), 1200, 1256]
+  ]) {
+    no.getBoundingClientRect = () => no.visivel
+      ? { top: topo - janela.scrollY, bottom: base - janela.scrollY } : { top: 0, bottom: 0 };
+  }
+  // O foco pedido a um título escondido também é anotado. Sem `tabindex`, o título não recebe o foco, como no navegador.
+  const focar = suaVez.focus;
+  suaVez.focus = (...args) => {
+    focos.push(args);
+    if (suaVez.tabIndex !== undefined) focar.call(suaVez);
+  };
+  function partirDe(rolagem) { rolagens.length = focos.length = 0; janela.scrollY = rolagem; }
+  return { suaVez, rolagens, focos, partirDe };
+}
+
+// Do alto, a página desce até “Pausar” caber com 12 px de folga: 1256 + 12 - 720.
+function trouxeAVez(tela, { suaVez, rolagens, focos }, caso, rolagem = 548) {
+  assert.deepEqual({ rolagens, focos }, { rolagens: [rolagem], focos: [[{ preventScroll: true }]] }, caso);
+  assert.equal(tela.marcado, suaVez, caso);
+  assert.equal(suaVez.tabIndex, -1, caso);
+}
+
+test('a primeira escuta inteira da mudança de planos e da confirmação traz de “Sua vez” a “Pausar” e foca o título', async t => {
+  for (const [etapa, chegar] of Object.entries(antesDeOuvir)) for (const ritmo of ['Ouvir', 'Devagar']) {
+    // De abaixo do trecho, a página sobe até “Sua vez” parar 8 px abaixo do topo.
+    for (const [ponto, partida, alvo] of [['do alto', 0, 548], ['de abaixo do trecho', 1100, 892]]) {
+      await t.test(`${etapa}, “${ritmo}”, partindo ${ponto}`, async () => {
+        const tela = fixture();
+        await chegar(tela);
+        const vez = comVez(tela);
+        vez.partirDe(partida);
+        assert.equal(vez.suaVez.visivel, false);
+        assert.equal(vez.suaVez.tabIndex, undefined);
+        const antes = tela.escritas.length;
+        await tela.tocar(ritmo);
+        trouxeAVez(tela, vez, ritmo, alvo);
+        assert.equal(tela.escritas.length, antes, 'O fim da escuta não grava na conta');
+      });
+    }
+  }
+});
+
+test('com o Menu fechado, o foco levado a outro controle durante o som ainda vai a “Sua vez” no fim', async t => {
+  for (const [etapa, chegar] of Object.entries(antesDeOuvir)) for (const [controle, focar] of [
+    ['Ajuda para ouvir', tela => tela.alternar('Ajuda para ouvir')],
+    ['Letra maior', tela => {
+      tela.doc.activeElement = Object.assign(tela.doc.createElement('button'), { textContent: 'Letra maior' });
+    }]
+  ]) await t.test(`${etapa}, ${controle}`, async () => {
+    const tela = fixture();
+    await chegar(tela);
+    const vez = comVez(tela);
+    comMenu(tela);
+    const escuta = tela.clique('Ouvir');
+    focar(tela);
+    assert.equal(tela.marcado.textContent, controle);
+    tela.audios.at(-1).resolve(true);
+    await escuta;
+    trouxeAVez(tela, vez, controle);
+  });
+});
+
+test('com o Menu aberto no fim, a vez aparece e a tela não mexe no foco nem na rolagem', async t => {
+  for (const [etapa, chegar] of Object.entries(antesDeOuvir)) await t.test(etapa, async () => {
+    const tela = fixture();
+    await chegar(tela);
+    const vez = comVez(tela);
+    const { menu, resumo, abrir: abrirMenu } = comMenu(tela);
+    const escuta = tela.clique('Ouvir');
+    abrirMenu();
+    tela.audios.at(-1).resolve(true);
+    await escuta;
+    assert.equal(vez.suaVez.visivel, true);
+    assert.equal(menu.open, true);
+    assert.equal(tela.marcado, resumo);
+    semFocoNemRolagem(vez, etapa);
+  });
+});
+
+test('na mudança de planos e na confirmação, o Menu é lido no fim do som, e não no começo', async t => {
+  for (const [etapa, chegar] of Object.entries(antesDeOuvir)) await t.test(etapa, async () => {
+    const tela = fixture();
+    await chegar(tela);
+    const vez = comVez(tela);
+    const { menu, abrir: abrirMenu } = comMenu(tela);
+    abrirMenu();
+    const escuta = tela.clique('Ouvir');
+    menu.open = false;
+    tela.audios.at(-1).resolve(true);
+    await escuta;
+    trouxeAVez(tela, vez, etapa);
+  });
+});
+
+test('ouvir de novo com a vez já à vista não rola nem leva o foco a “Sua vez”', async t => {
+  for (const [etapa, chegar] of Object.entries(antesDeOuvir)) {
+    for (const ritmo of ['Ouvir novamente', 'Devagar']) await t.test(`${etapa}, “${ritmo}”`, async () => {
+      const tela = fixture();
+      await chegar(tela);
+      const vez = comVez(tela);
+      await tela.tocar('Ouvir');
+      vez.partirDe(1100);
+      await tela.tocar(ritmo);
+      assert.equal(tela.marcado.textContent, ritmo);
+      semFocoNemRolagem(vez, ritmo);
+    });
+  }
+});
+
+test('“Ver texto” e “Traduzir” na mudança de planos e na confirmação não movem nada, nem a escuta seguinte', async t => {
+  for (const [etapa, chegar] of Object.entries(antesDeOuvir)) {
+    for (const ferramenta of ['Ver texto', 'Traduzir']) await t.test(`${etapa}, ${ferramenta}`, async () => {
+      const tela = fixture();
+      await chegar(tela);
+      const vez = comVez(tela);
+      vez.partirDe(1100);
+      tela.clique(ferramenta);
+      assert.equal(vez.suaVez.visivel, true);
+      assert.equal(tela.marcado.textContent, ferramenta);
+      semFocoNemRolagem(vez, ferramenta);
+      await tela.tocar('Ouvir');
+      assert.equal(tela.marcado.textContent, 'Ouvir novamente');
+      semFocoNemRolagem(vez, 'escuta depois da leitura');
+    });
+  }
+});
+
+test('áudio que falha ou é interrompido na mudança de planos e na confirmação não rola nem muda o foco', async t => {
+  for (const [etapa, chegar] of Object.entries(antesDeOuvir)) for (const [caso, terminar] of [
+    ['falha', tela => { tela.audios.at(-1).resolve(false); }],
+    ['Parar', tela => { tela.clique('Parar'); tela.audios.at(-1).resolve(true); }],
+    ['página oculta', tela => {
+      tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
+      tela.audios.at(-1).resolve(true);
+    }]
+  ]) await t.test(`${etapa}, ${caso}`, async () => {
+    const tela = fixture();
+    await chegar(tela);
+    const vez = comVez(tela);
+    vez.partirDe(1100);
+    const escuta = tela.clique('Ouvir');
+    terminar(tela);
+    await escuta;
+    assert.equal(vez.suaVez.visivel, false);
+    assert.equal(tela.marcado.textContent, 'Ouvir');
+    semFocoNemRolagem(vez, caso);
+  });
+});
+
+test('na abertura, ouvir depois de seguir pelo gabarito sem ter ouvido não leva o foco a “Sua vez”', async () => {
+  const tela = fixture();
+  tela.clique('Ver a resposta e seguir');
+  const vez = comVez(tela);
+  assert.equal(vez.suaVez.visivel, true);
+  vez.partirDe(1100);
+  await tela.tocar('Ouvir o Charles');
+  assert.equal(tela.marcado.textContent, 'Ouvir novamente');
+  semFocoNemRolagem(vez);
 });
 
 test('falha, leitura, erro e nova escuta preservam a chance de responder', async () => {
@@ -3226,6 +3408,69 @@ test('o limite do gravador de verdade diz por que parou, e a linha do tempo não
   assert.equal(relogio.armados, 0);
 });
 
+test('com o microfone bloqueado, os passos chegam abertos e a vez de responder mantém as outras escolhas', async t => {
+  const concessao = Promise.withResolvers();
+  aparelho(t, { permissao: concessao.promise });
+  const tela = fixture({ gravadorReal: true });
+  await abrir(tela);
+  await acionar(tela, 'Gravar minha resposta');
+  concessao.reject(new DOMException('Acesso negado.', 'NotAllowedError'));
+  await setImmediate();
+
+  assert.equal(aviso(tela).textContent, 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.');
+  assert.ok(tela.no('summary', 'Ver instruções').parent.open);
+  assert.ok(tela.no('li', 'Volte para esta tela e toque em Gravar minha resposta.'));
+  for (const [tag, texto] of [['button', 'Escrever'], ['summary', 'Ajuda para responder'], ['button', 'Pausar']]) {
+    assert.ok(tela.no(tag, texto), `${texto} continua na tela`);
+  }
+  assert.equal(tela.marcado, tela.no('button', 'Gravar minha resposta'));
+});
+
+test('microfone bloqueado depois do ensaio: a medida espera “Seguir a conversa” voltar, e o foco não espera', async t => {
+  aparelho(t);
+  const tela = fixture({ gravadorReal: true });
+  await abrir(tela);
+  const janela = tela.doc.defaultView, rolagens = [], eventos = [];
+  Object.assign(janela, { innerHeight: 720, scrollY: 0, scrollTo(_, topo) { rolagens.push(topo); janela.scrollY = topo; } });
+  const seguir = tela.no('button', 'Seguir a conversa', false);
+  const criar = tela.doc.createElement;
+  // O gravador refaz os botões a cada troca de tela.
+  tela.doc.createElement = tag => Object.assign(criar(tag), {
+    getBoundingClientRect() {
+      const base = this.className.includes('voz-escrever') ? 1100 : this.tagName === 'details' ? 1044 : 0;
+      return { top: 0, bottom: base - janela.scrollY };
+    },
+    focus() {
+      if (this.textContent === 'Gravar minha resposta') eventos.push(['foco', seguir.visivel]);
+      No.prototype.focus.call(this);
+    }
+  });
+  await acionar(tela, 'Gravar minha resposta');
+  await acionar(tela, 'Parar gravação');
+  await acionar(tela, 'Só praticar, sem enviar');
+  const recusa = Promise.withResolvers();
+  navigator.mediaDevices.getUserMedia = () => recusa.promise;
+  await acionar(tela, 'Gravar minha resposta');
+  assert.equal(seguir.visivel, false);
+  // Com o botão acima dele, o recado desce 54 px.
+  aviso(tela).getBoundingClientRect = () => {
+    eventos.push(['medida', seguir.visivel]);
+    const topo = (seguir.visivel ? 554 : 500) - janela.scrollY;
+    return { top: topo, bottom: topo + 30 };
+  };
+  eventos.length = rolagens.length = janela.scrollY = 0;
+
+  recusa.reject(new DOMException('Acesso negado.', 'NotAllowedError'));
+  await setImmediate();
+
+  assert.equal(aviso(tela).textContent, 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.');
+  assert.deepEqual(eventos, [['foco', false], ['medida', true]]);
+  // “Prefiro escrever” termina em 1100. Com 12 px de folga, a página desce 392.
+  assert.deepEqual(rolagens, [392]);
+  assert.ok(seguir.visivel);
+  assert.equal(tela.marcado, tela.no('button', 'Gravar minha resposta'));
+});
+
 test('Pausar que não salva descarta a gravação em curso e deixa o gravador pronto', async t => {
   const voz = aparelho(t);
   const tela = fixture({ gravadorReal: true, salvar: () => false });
@@ -3671,9 +3916,14 @@ test('o recado de falha ao salvar segue a tela: um texto na pausa, outro na conv
     rede = Promise.withResolvers();
     tela.alternar('Ver exemplo de resposta');
     await tela.clique('Pausar');
+    // O recado e o botão ficam abaixo da janela: se a regra agisse aqui, a página desceria.
+    const pausa = comPausa(tela);
+    assert.equal(tela.marcado.textContent, emPausa);
     rede.resolve(false);
     await setImmediate();
     assert.equal(textoDoAviso(tela), naoSalvoNaPausa);
+    assert.deepEqual([pausa.rolagens, pausa.focos], [[], []], 'Sem toque em “Sair e continuar depois”, nada se move');
+    assert.equal(tela.marcado.textContent, emPausa);
   });
 
   await t.test('outro recado não muda ao pausar nem ao voltar', async () => {
@@ -3685,6 +3935,242 @@ test('o recado de falha ao salvar segue a tela: um texto na pausa, outro na conv
     assert.equal(textoDoAviso(tela), outro);
     tela.clique('Retomar a conversa');
     assert.equal(textoDoAviso(tela), outro);
+  });
+});
+
+// A etapa anterior na vez de responder, de onde saem os caminhos até a mudança de planos e a confirmação.
+const vezAnterior = { virada: abrir, confirmacao: naVezDe.virada };
+const etapaAnterior = { virada: 'abertura', confirmacao: 'virada' };
+const responderAntes = (tela, etapa) => tela.texto(frases[etapaAnterior[etapa]]);
+const pausarERetomar = retomar => async (tela, etapa) => {
+  await responderAntes(tela, etapa);
+  await tela.clique('Pausar');
+  retomar(tela);
+  return tela;
+};
+// Cada caminho devolve a tela em que a pessoa vai ouvir, e o que ele grava na conta até o fim da escuta.
+const chegadas = {
+  'resposta confirmada': [async (tela, etapa) => { await responderAntes(tela, etapa); return tela; },
+    etapa => [pendencia(etapa, 1, { modo: 'escrita' })]],
+  '“Seguir a conversa”': [async tela => {
+    tela.vozes.at(-1).opcoes.aoEnsaio();
+    tela.clique('Seguir a conversa');
+    await setImmediate();
+    return tela;
+  }, etapa => [pendencia(etapa, 1, { modo: 'ensaio', ensaiou: true })]],
+  '“Pausar” e “Pular esta resposta”': [async tela => {
+    await tela.pular();
+    await setImmediate();
+    return tela;
+  }, etapa => [pendencia(etapa, 1, { modo: 'ensaio' })]],
+  '“Pausar” antes da vez e “Retomar a conversa”': [pausarERetomar(tela => tela.clique('Retomar a conversa')),
+    etapa => [pendencia(etapa, 1, { modo: 'escrita' })]],
+  '“Pausar” antes da vez e o voltar do aparelho': [pausarERetomar(tela => {
+    assert.equal(tela.voltar(), true);
+    tela.comecarNoAlto();
+  }), etapa => [pendencia(etapa, 1, { modo: 'escrita' })]],
+  'retomada pelo plano': [async (tela, etapa) => {
+    await responderAntes(tela, etapa);
+    await tela.sair();
+    const nova = fixture({ dados: tela.ctx.dados });
+    assert.deepEqual(nova.escritas, []);
+    return nova;
+  }, etapa => [pendencia(etapa, 1, { modo: 'escrita' }), pendencia(etapa, 2, { modo: 'escrita' })]]
+};
+
+test('por qualquer caminho de chegada, a escuta traz a vez e a conta recebe o mesmo', async t => {
+  let agora;
+  t.mock.method(Date, 'now', () => agora++);
+  for (const etapa of ['virada', 'confirmacao']) for (const [caminho, [percorrer, gravado]] of Object.entries(chegadas)) {
+    agora = 1_800_000_000_000;
+    const tela = fixture();
+    await vezAnterior[etapa](tela);
+    const antes = tela.escritas.length;
+    agora = 1_800_000_001_000;
+    const chegada = await percorrer(tela, etapa);
+    const vez = comVez(chegada);
+    assert.equal(vez.suaVez.visivel, false, caminho);
+    const naChegada = chegada.escritas.length;
+    await chegada.tocar('Ouvir');
+    assert.equal(chegada.escritas.length, naChegada, `${etapa}, ${caminho}: o fim da escuta não grava`);
+    assert.deepEqual(tela.escritas.slice(antes), gravado(etapa), `${etapa}, ${caminho}`);
+    trouxeAVez(chegada, vez, `${etapa}, ${caminho}`);
+  }
+});
+
+test('“Retomar a conversa” com a vez já à vista fica como antes, e a escuta seguinte não move nada', async t => {
+  for (const etapa of ['virada', 'confirmacao']) await t.test(etapa, async () => {
+    const tela = fixture();
+    await naVezDe[etapa](tela);
+    const vez = comVez(tela);
+    await tela.clique('Pausar');
+    vez.partirDe(0);
+    vez.suaVez.rolagem = undefined;
+    tela.clique('Retomar a conversa');
+    assert.equal(tela.marcado, vez.suaVez);
+    assert.deepEqual(vez.suaVez.rolagem, { block: 'center' });
+    // O foco sem opções é o de “Retomar a conversa”. A regra do fim da escuta não é chamada.
+    assert.deepEqual([vez.rolagens, vez.focos], [[], [[]]]);
+    vez.partirDe(1100);
+    await tela.tocar('Ouvir novamente');
+    semFocoNemRolagem(vez, etapa);
+  });
+});
+
+// Na pausa, o recado e os botões ganham posição em px do documento. A posição não depende de haver texto no recado.
+function comPausa(tela) {
+  const janela = tela.doc.defaultView;
+  const rolagens = [], focos = [];
+  Object.assign(janela, { innerHeight: 720, scrollY: 0, scrollTo(_, topo) { rolagens.push(topo); janela.scrollY = topo; } });
+  const [recado, ...botoes] = tela.raiz.querySelector('.pratica-folha').children;
+  const posicoes = [[600, 640], [700, 756], [900, 956], [1000, 1056], [1100, 1156]];
+  for (const [i, no] of [recado, ...botoes].entries()) {
+    const [topo, base] = posicoes[i];
+    no.getBoundingClientRect = () => no.visivel
+      ? { top: topo - janela.scrollY, bottom: base - janela.scrollY } : { top: 0, bottom: 0 };
+    const focar = no.focus;
+    no.focus = (...args) => { focos.push(no.textContent); focar.apply(no, args); };
+  }
+  function partirDe(rolagem) { rolagens.length = focos.length = 0; janela.scrollY = rolagem; }
+  return { recado, sair: botoes[1], rolagens, focos, partirDe };
+}
+
+const falhasDaConta = {
+  'falha de rede': [rede => rede.resolve(false), naoSalvoNaPausa],
+  'conta cheia': [rede => rede.reject(new RangeError('Limite de teste')),
+    'Sua conta chegou ao limite. Esta tentativa ainda está nesta tela.'],
+  'erro ao salvar': [rede => rede.reject(new Error('Erro de teste')),
+    'Não consegui salvar esta tentativa. Você pode tentar de novo.']
+};
+
+// Abre a pausa com a conta em dia. Daí em diante, a resposta de cada salvamento fica com o teste.
+async function pausaComContaRetida(chegar = abrir) {
+  let rede;
+  const tela = fixture({ salvar: () => rede?.promise ?? true });
+  await chegar(tela);
+  await tela.clique('Pausar');
+  const pausa = comPausa(tela);
+  function tocarEmSair(partida = 0) {
+    rede = Promise.withResolvers();
+    const saida = tela.clique('Sair e continuar depois');
+    pausa.partirDe(partida);
+    return { rede, saida };
+  }
+  return { tela, pausa, tocarEmSair };
+}
+
+test('a falha de “Sair e continuar depois” traz o recado e o botão para a janela, sem mexer no foco', async t => {
+  for (const [falha, [responder, texto]] of Object.entries(falhasDaConta)) {
+    // Do alto, a página desce até o botão caber: 956 + 12 - 720. De abaixo, sobe até o recado ficar a 8 px do topo.
+    for (const [ponto, partida, alvo] of [['do alto', 0, 248], ['de abaixo do trecho', 1000, 592]]) {
+      await t.test(`${falha}, partindo ${ponto}`, async () => {
+        const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+        const antes = tela.escritas.length;
+        const { rede, saida } = tocarEmSair(partida);
+        responder(rede);
+        await saida;
+        assert.equal(pausa.recado.textContent, texto);
+        assert.deepEqual(pausa.rolagens, [alvo]);
+        assert.deepEqual(pausa.focos, []);
+        assert.equal(tela.marcado, pausa.sair);
+        assert.deepEqual([tela.escritas.length, tela.rotas], [antes + 1, []]);
+      });
+    }
+  }
+
+  await t.test('antes da vez de responder', async () => {
+    const { pausa, tocarEmSair } = await pausaComContaRetida(async () => {});
+    const { rede, saida } = tocarEmSair();
+    rede.resolve(false);
+    await saida;
+    assert.deepEqual(pausa.rolagens, [248]);
+  });
+});
+
+test('a falha na pausa com o Menu aberto não rola nem muda o foco', async t => {
+  for (const [falha, [responder, texto]] of Object.entries(falhasDaConta)) await t.test(falha, async () => {
+    const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+    const { resumo, abrir: abrirMenu } = comMenu(tela);
+    const { rede, saida } = tocarEmSair();
+    abrirMenu();
+    responder(rede);
+    await saida;
+    assert.equal(pausa.recado.textContent, texto);
+    assert.deepEqual([pausa.rolagens, pausa.focos], [[], []]);
+    assert.equal(tela.marcado, resumo);
+  });
+
+  await t.test('o Menu é lido quando a conta responde, e não no toque', async () => {
+    const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+    const { menu, abrir: abrirMenu } = comMenu(tela);
+    abrirMenu();
+    const { rede, saida } = tocarEmSair();
+    // O envio já saiu quando o Menu se fecha.
+    await setImmediate();
+    menu.open = false;
+    rede.resolve(false);
+    await saida;
+    assert.deepEqual(pausa.rolagens, [248]);
+  });
+});
+
+test('sem falha dentro da pausa aberta, a regra não é chamada', async t => {
+  await t.test('pausa aberta depois de uma falha anterior', async () => {
+    const tela = fixture({ salvar: () => false });
+    await abrir(tela);
+    await setImmediate();
+    const janela = tela.doc.defaultView, rolagens = [];
+    Object.assign(janela, { innerHeight: 720, scrollY: 0, scrollTo(_, topo) { rolagens.push(topo); janela.scrollY = topo; } });
+    // O recado já existe, e os botões da pausa nascem no toque. Os dois ganham posição abaixo da janela.
+    tela.no('p', naoSalvoNaConversa).getBoundingClientRect = () => ({ top: 600, bottom: 640 });
+    const criar = tela.doc.createElement;
+    tela.doc.createElement = tag => Object.assign(criar(tag), {
+      getBoundingClientRect() {
+        return this.textContent === 'Sair e continuar depois' ? { top: 900, bottom: 956 } : { top: 0, bottom: 0 };
+      }
+    });
+    await tela.clique('Pausar');
+    assert.ok(tela.no('p', naoSalvoNaPausa));
+    assert.deepEqual(rolagens, [0], 'A pausa abre no alto, e a página fica lá');
+  });
+
+  await t.test('salvamento que dá certo', async () => {
+    const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+    const { rede, saida } = tocarEmSair();
+    rede.resolve(true);
+    await saida;
+    assert.deepEqual([pausa.rolagens, pausa.focos, tela.rotas], [[], [], [['inicio']]]);
+  });
+
+  await t.test('salvamento que dá certo depois de uma falha', async () => {
+    const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+    const falha = tocarEmSair();
+    falha.rede.resolve(false);
+    await falha.saida;
+    const { rede, saida } = tocarEmSair(1000);
+    rede.resolve(true);
+    await saida;
+    assert.deepEqual([pausa.rolagens, pausa.focos, tela.rotas], [[], [], [['inicio']]]);
+  });
+
+  await t.test('a conta já tem o passo quando o envio volta sem confirmação, e não há recado', async () => {
+    const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+    const { rede, saida } = tocarEmSair();
+    await setImmediate();
+    tela.publicar();
+    rede.resolve(false);
+    await saida;
+    assert.equal(pausa.recado.textContent, '');
+    assert.deepEqual([pausa.rolagens, pausa.focos], [[], []]);
+  });
+
+  await t.test('a tela sai durante o salvamento', async () => {
+    const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+    const { rede, saida } = tocarEmSair();
+    tela.desmontar();
+    rede.resolve(false);
+    await saida;
+    assert.deepEqual([pausa.rolagens, pausa.focos, tela.rotas], [[], [], []]);
   });
 });
 
