@@ -2,6 +2,7 @@
 .guiada-turno h2 { font-size: clamp(1.35rem, 3.4vw, 1.9rem); }
 .guiada :where(.guiada-turno, .guiada-resposta, .guiada-opcoes, .guiada-resultado > section) > * + :not(:empty) { margin-block-start: .65rem; }
 .guiada-escolhas { display: grid; justify-items: center; gap: .75rem; }
+.guiada-escolhas:focus { outline: none; }
 .guiada .guiada-escolhas > button {
   justify-content: flex-start;
   width: min(100%, 26rem);
