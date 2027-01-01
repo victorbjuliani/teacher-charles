@@ -523,6 +523,72 @@ test('o Menu é lido no fim do som, e não no começo', async () => {
   assert.equal(tela.marcado, grupo);
 });
 
+// Nas boas-vindas, o foco em outro controle também segura a página. Na conversa, só o Menu aberto segura.
+test('com o Menu fechado, o foco levado a outro controle durante o som ainda vai ao grupo no fim', async t => {
+  for (const [controle, focar] of [
+    ['Ajuda para ouvir', tela => tela.alternar('Ajuda para ouvir')],
+    // O cabeçalho fica fora da tela da conversa, como o Menu.
+    ['Letra maior', tela => {
+      tela.doc.activeElement = Object.assign(tela.doc.createElement('button'), { textContent: 'Letra maior' });
+    }]
+  ]) await t.test(controle, async () => {
+    const tela = fixture();
+    const { grupo, rolagens, focos } = comGeometria(tela);
+    comMenu(tela);
+    const escuta = tela.clique('Ouvir o Charles');
+    focar(tela);
+    assert.equal(tela.marcado.textContent, controle);
+    tela.audios[0].resolve(true);
+    await escuta;
+    assert.deepEqual(rolagens, [192]);
+    assert.deepEqual(focos, [[{ preventScroll: true }]]);
+    assert.equal(tela.marcado, grupo);
+  });
+});
+
+test('com o Menu aberto, a falha do áudio mostra o recado e deixa o foco no Menu', async () => {
+  const tela = fixture();
+  const geometria = comGeometria(tela);
+  const { menu, resumo, abrir } = comMenu(tela);
+  // Com o texto aberto, o grupo está na tela e poderia receber o foco.
+  tela.clique('Ver texto');
+  const escuta = tela.clique('Ouvir o Charles');
+  abrir();
+  tela.audios[0].resolve(false);
+  await escuta;
+  assert.ok(tela.no('p', 'O áudio não tocou. Tente de novo ou leia a fala.'));
+  assert.equal(menu.open, true);
+  assert.equal(tela.marcado, resumo);
+  assert.equal(geometria.grupo.hidden, false);
+  semFocoNemRolagem(geometria);
+});
+
+test('com o Menu aberto no fim, a escuta inteira ainda libera a resposta', async t => {
+  await t.test('na abertura, o botão de ouvir deixa de ser o principal', async () => {
+    const tela = fixture();
+    const { abrir } = comMenu(tela);
+    const escuta = tela.clique('Ouvir o Charles');
+    assert.match(tela.no('button', 'Parar').className, /\bprincipal\b/);
+    abrir();
+    tela.audios[0].resolve(true);
+    await escuta;
+    assert.match(tela.no('button', 'Ouvir novamente').className, /\bapoio\b/);
+  });
+
+  await t.test('na mudança de planos, a resposta aparece', async () => {
+    const tela = fixture();
+    const menu = comMenu(tela);
+    await abrir(tela);
+    await tela.texto(frases.abertura);
+    assert.equal(tela.no('button', 'Escrever'), undefined);
+    const escuta = tela.clique('Ouvir');
+    menu.abrir();
+    tela.audios.at(-1).resolve(true);
+    await escuta;
+    assert.ok(tela.no('button', 'Escrever'));
+  });
+});
+
 test('parar o som, ocultar a página e falha de áudio não rolam nem mudam o foco', async t => {
   for (const [caso, interromper] of [
     ['Parar', tela => tela.clique('Parar')],
