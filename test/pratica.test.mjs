@@ -2933,7 +2933,8 @@ test('a falha que chega com a pausa ou a dica na tela não move a página, e a v
 });
 
 // A faixa de avisos e o observador de tamanho dela. A âncora do navegador compensa a faixa que cresce,
-// e por isso os nós ficam no mesmo lugar da janela até a regra rolar a página.
+// e por isso os nós ficam no mesmo lugar da janela até a regra rolar a página. A rolagem do teste
+// não inclui o que a âncora soma, os mesmos pixels que a faixa cresceu.
 function porFaixa(tela) {
   let altura = 0;
   const observadores = [];
@@ -2988,7 +2989,7 @@ test('com o trecho do resumo cabendo abaixo da faixa de avisos, a faixa cresce e
 
 test('com o recado de falha do resumo na tela e a página onde chegou, a faixa que cresce a faz subir', async () => {
   const { tela, crescer, lugar } = await noResumoComFaixa(520);
-  medirRecado(tela, [1000, 1060]);
+  medirRecado(tela, [1115, 1160]);
   assert.deepEqual(await falharDaqui(tela), [], 'o recado já está inteiro na janela');
   assert.deepEqual(lugar(), [655, 62]);
   assert.deepEqual(crescer(100), [['rola', 609, 'sem gravador']]);
