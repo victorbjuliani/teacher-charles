@@ -343,8 +343,8 @@ export function progresso(ctx) {
     const praticou = secoes.some(({ linha }) => !linha.hidden);
     if (praticou && vazio.contains(tela.ownerDocument.activeElement)) titulo.focus();
     vazio.hidden = praticou;
-    guia.textContent = praticou ? 'Veja o que você entendeu, como respondeu e quando rever.'
-      : 'Quando concluir uma conversa do plano, você vai ver aqui o que entendeu e como respondeu.';
+    guia.textContent = praticou ? 'Veja o que você entendeu, como foi a conversa e quando rever.'
+      : 'Quando concluir uma conversa do plano, você vai ver aqui o que entendeu e como foi a conversa.';
     anterior = registro;
   }
 
