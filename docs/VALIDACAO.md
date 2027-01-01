@@ -47,6 +47,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Tema amplo, dúvida de expressão e português misturado | `professor`, `pratica`, Pacote | PASS | Contrato do pedido e resposta simulada |
 | Sexta resposta com resumo editável, e rodada nova só com o resumo | Pacote, Telas, Chrome | PASS | Professor simulado |
 | No fim da rodada, descida do título “Conferir e continuar” até “Encerrar”, com o recado de envio entre “Confirmar resumo e continuar” e “Encerrar” | `pratica`, `interface-ciclo`, Telas | PASS | Sexta resposta, “Retomar a conversa”, “Voltar à conversa”, voltar do aparelho a partir da pausa e da dica, e resumo que chega com a página oculta. Quando o trecho não cabe, o título fica à vista. Posições e rolagem simuladas; as medidas no Chrome são da coordenação e ficam na PR |
+| Falha do envio do resumo com o recado inteiro na janela e o foco onde estava | `pratica` | PASS | Recado cortado, abaixo da janela, acima dela ou sob a faixa de avisos, e o 503 que tira o aviso da etapa. A página não se move com “Enviando…”, com o Menu aberto, com a pausa ou a dica na tela, nas etapas do tema e da resposta e na consulta do aviso. Posições e rolagem simuladas; a medida no Chrome é da coordenação e fica na PR |
 | Mudar de assunto, pausar gravando, encerrar na pausa ou no fim da rodada e sair com a pergunta do app antes de descartar | `pergunta`, `pratica`, `guiada`, `interface-entrada`, Telas, Chrome | PASS | O voltar do navegador. O “Encerrar” do fim da rodada está provado só em `pratica` e nas Telas. O gesto do Android com a pergunta aberta é NOT_RUN |
 | Sugerir uma revisão do plano sem mudar a autonomia | `pratica`, `tema-livre` | PASS | |
 | Bloquear novos envios em qualquer etapa | `interface-pratica`, `pratica`, Telas, Chrome | PASS | Na dica, o ensaio é descartado e o microfone é desligado |
@@ -143,6 +144,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | #85 Orientar para a fala quem resolveu por escrito ou editando | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | No resultado e no progresso |
 | #89 Recado e lugar ao voltar, e “Parar gravação” com o celular deitado | Chrome, Telas, `guiada`, `interface-ciclo`, `interface-conversa` | PASS | Alcance nas linhas de voz e de interface. No aparelho é NOT_RUN |
 | #129 Uma linha de resultado por eixo em Meu progresso, com a data na linha do nome | `interface-perfil`, `evolucao`, `guiada`, Telas | PASS | Estrutura, textos, ordem de leitura e regras de estilo. A suíte não mede largura nem contraste |
+| #145 Linha em Meu plano sobre a última conversa e a revisão | `evolucao`, `interface-inicio` | PASS | Regra, textos, marcação e regras de estilo, com relógio fixo e dados sintéticos. A suíte não mede posição nem largura; a medida no Chrome é da coordenação. No aparelho é NOT_RUN |
 
 As #69, #76, #78, #79, #80, #82, #83, #84, #86, #87 e #90 são as entregas dessas issues e do polimento anterior.
 

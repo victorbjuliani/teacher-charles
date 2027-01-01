@@ -138,6 +138,29 @@ export function resumir(dados, cenas, habilidadeId, agora = Date.now()) {
   return { escuta, interacao, autonomia, orientacao: dica, total };
 }
 
+// A última conversa concluída, há quantos dias ela foi e em quantos chega a revisão dela, ou nada.
+export function lembrar(dados, cenas, agora = Date.now()) {
+  const porId = indiceDeCenas(cenas);
+  // Conversa feita só em ensaio também conta; a #131 pode mudar isso neste filtro.
+  const ultima = (dados?.progresso ?? []).filter(item =>
+    porId.has(item?.id) && dataValida(item.quando) && item.quando <= agora
+  ).sort((a, b) => b.quando - a.quando)[0];
+  if (!ultima) return null;
+
+  const hoje = diaLocal(agora);
+  // Arredonda porque há dias de 23 h e de 25 h.
+  const diasEntre = (de, ate) => Math.round((ate - de) / 86400000);
+  const passados = diasEntre(diaLocal(ultima.quando), hoje);
+  const revisoes = new Map(Array.from(new Set(cenas.map(cena => cena.habilidade)), id =>
+    [id, dataMaisProxima(apurar(dados, id, porId, agora))]));
+  const { titulo, habilidade } = porId.get(ultima.id);
+  const revisao = revisoes.get(habilidade);
+  // Só anuncia a revisão por vir: sem data ela vale Infinity, e outra habilidade não pode estar devida.
+  const porVir = Number.isFinite(revisao) && [...revisoes.values()].every(data => data > hoje);
+  if (!porVir && passados > 1) return null;
+  return { titulo, passados, faltam: porVir ? diasEntre(hoje, revisao) : null };
+}
+
 function recomendarRevisao(grupo, hoje) {
   const { estado, novas, cenas } = grupo;
   const faltaEscuta = estado.escuta !== null && estado.escuta <= hoje;

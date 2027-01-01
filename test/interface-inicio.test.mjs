@@ -902,6 +902,7 @@ const regrasDaMesa = [
   ['', '.som-ouviu', 'justify-content: center', 'margin-block-start: .5rem'],
   ['', '.som-ouviu > button', 'flex: 1 1 0', 'max-inline-size: 10.7rem'],
   ['', '.plano-preferencias > .plano-ajuste', 'margin-block: 1.25rem .8rem'],
+  ['', '.plano-lembrete', 'margin-block-end: .5rem', 'text-align: center', 'text-wrap: balance'],
   ['', '.plano-areas', 'grid-template-columns: repeat(3, minmax(0, 1fr))'],
   ['', '.plano-area', 'flex-direction: column', 'justify-content: flex-start', 'overflow-wrap: normal'],
   ['', '.plano-ilustrado', 'display: flex', 'align-items: center'],
@@ -928,6 +929,8 @@ const regrasDaMesa = [
     'reading-flow: grid-rows'],
   ['@container charles (min-width: 54rem)', '.plano-atalhos::before', 'inset-inline: calc((100% - 100cqw) / 2)'],
   ['@container charles (min-width: 54rem)', '.plano-progresso', 'grid-area: 1 / 2'],
+  ['@container charles (min-width: 54rem)', '.plano-lembrete', 'grid-area: 1 / 1 / auto / -1', 'text-align: start'],
+  ['@container charles (min-width: 54rem)', '.plano-lembrete ~ .plano-progresso', 'grid-row: 2'],
   ['@container charles (min-width: 54rem)', '.plano-areas', 'grid-column: 1 / -1'],
   ['@container charles (min-width: 54rem)', '.plano-area', 'flex-direction: row', 'justify-content: center'],
   ['@container charles (min-width: 54rem)', '.plano-area + .plano-area::before', 'border-inline-start: 1px solid var(--line)'],
@@ -1027,4 +1030,70 @@ test('a área escolhida fica em menta e só ganha contorno com foco de teclado',
   assert.ok(regra('.plano-grupo h2:focus').every(item => !item.startsWith('outline')));
   const foco = regra(':is(button, a, input, select, textarea, summary, h2):focus-visible,\nselect:focus-visible + .plano-valor');
   assert.ok(foco.includes('outline: 3px solid var(--rust, #923616)'));
+});
+
+// Conversa independente ao meio-dia de janeiro de 2026. Com `apoio`, a revisão é no dia seguinte.
+const concluida = (id, dia, campos) => ({
+  id, versao: 1, quando: new Date(2026, 0, dia, 12).getTime(), escuta: 'primeira', modo: 'fala',
+  resolveu: true, apoio: false, copia: false, ...campos
+});
+const comProgresso = (...progresso) => ({ preferencias: { boasVindas: true }, progresso });
+const fixarDia = (t, dia) => t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 0, dia, 20) });
+const linhasDoPlano = tela => tela.todos('p').filter(no => no.className === 'plano-lembrete');
+const faixaDoPlano = tela => tela.todos('section').find(no => no.className === 'plano-atalhos faixa-xadrez');
+
+test('a linha do plano diz quando foi a última conversa e quando chega a revisão', t => {
+  fixarDia(t, 10);
+  for (const [progresso, frase] of [
+    [[concluida('cafe', 10, { apoio: true })], 'Hoje você fez “Vamos tomar um café?”. A revisão chega amanhã.'],
+    [[concluida('cafe', 9)], 'Ontem você fez “Vamos tomar um café?”. A revisão chega em 2 dias.'],
+    [[concluida('cafe', 4), concluida('cafe', 7)], 'Há 3 dias você fez “Vamos tomar um café?”. A revisão chega em 4 dias.'],
+    [[concluida('trem', 9, { apoio: true })], 'Ontem você fez “Uma passagem de trem”.'],
+    [[concluida('parque', 10, { escuta: 'falha' })], 'Hoje você fez “Caminhada no parque”.']
+  ]) {
+    const tela = fixture(comProgresso(...progresso));
+    inicio(tela.ctx);
+    assert.deepEqual(linhasDoPlano(tela).map(no => no.textContent), [frase]);
+  }
+});
+
+test('a linha do plano é um parágrafo comum antes do título da faixa, sem tirar o foco do h1', t => {
+  fixarDia(t, 10);
+  const tela = fixture(comProgresso(concluida('cafe', 9)));
+  inicio(tela.ctx);
+  conferirTitulo(tela, tela.todos('h1')[0].textContent);
+  const faixa = faixaDoPlano(tela);
+  const [linha, titulo] = faixa.children;
+  assert.equal(linha.tagName, 'p');
+  assert.equal(linha.className, 'plano-lembrete');
+  assert.equal(titulo.textContent, 'Seu plano de conversas');
+  assert.deepEqual(linha.children, []);
+  assert.equal(linha.attributes.size, 0);
+  assert.equal(linha.role, undefined);
+  assert.equal(linha.ariaLive, undefined);
+  assert.equal(linha.tabIndex, undefined);
+  assert.equal(tela.buscar('button', 'Meu progresso').parent, faixa);
+  // A regra da tela larga tem o mesmo peso da geral e só vale se vier depois.
+  const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
+  assert.ok(css.indexOf('.charles-app .plano-lembrete {') < css.indexOf('\n@container charles (min-width: 54rem)'));
+});
+
+test('sem conversa que gere linha, a faixa do plano começa no título', t => {
+  fixarDia(t, 12);
+  for (const dados of [comProgresso(), { preferencias: { boasVindas: true } },
+    comProgresso(concluida('cafe', 10, { apoio: true }))]) {
+    const tela = fixture(dados);
+    inicio(tela.ctx);
+    assert.deepEqual(linhasDoPlano(tela), []);
+    assert.deepEqual(faixaDoPlano(tela).children.map(no => no.tagName), ['h2', 'div', 'button']);
+  }
+});
+
+test('a linha do plano lê o que a conta confirmou, não o que ainda está na fila', t => {
+  fixarDia(t, 10);
+  const tela = fixture(comProgresso(concluida('cafe', 9)));
+  tela.enfileirar(comProgresso(concluida('cafe', 9), concluida('trem', 10)));
+  inicio(tela.ctx);
+  assert.deepEqual(linhasDoPlano(tela).map(no => no.textContent),
+    ['Ontem você fez “Vamos tomar um café?”. A revisão chega em 2 dias.']);
 });
