@@ -46,6 +46,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 1. Na prática livre, com o teclado aberto, veja se **Conferir antes de enviar** fica à vista ou aparece com uma rolagem curta.
 2. Deite o celular no plano, na escuta e na gravação. Os óculos do Charles continuam visíveis no plano e na escuta, e a primeira ação fica ao alcance nas três telas. Durante a gravação, **Parar gravação** aparece inteiro sem rolar; a tela fica mais enxuta enquanto grava e volta ao normal depois. Se for preciso rolar para achar o botão, marque FAIL.
 3. Nas configurações do Android, aumente a fonte e o tamanho de exibição ao máximo. Repita o plano, a escuta e a conferência. Nenhum botão some nem fica coberto.
+4. Este passo só vale quando o Chrome do aparelho oferece a opção de escurecer os sites. Com o celular em modo escuro e essa opção ligada, repita o plano, a escuta e a prática livre. As três continuam com as cores claras. Se alguma escurecer, marque FAIL. Ao terminar, desligue a opção. Se o seu Chrome não tiver a opção, marque NOT_RUN.
 
 ## 6. TalkBack
 
