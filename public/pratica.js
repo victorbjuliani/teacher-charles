@@ -86,9 +86,12 @@ export function livre(ctx, temaInicial = '') {
     if (escuta) pararEscuta();
   }, { capture: true, signal: vida.signal });
   const estado = criar('p');
+  // Sem gravador, o recado do descarte tem uma linha só dele. Até o anúncio na volta, nenhum outro recado a tira.
+  const descarte = criar('p');
+  let porAnunciar = false;
   const limite = criar('p', '', 'erro');
   limite.id = 'limite-do-texto';
-  for (const no of [estado, limite]) no.setAttribute('role', 'status');
+  for (const no of [descarte, estado, limite]) no.setAttribute('role', 'status');
   const alternativas = criar('div', '', 'pratica-alternativas acoes');
   const audios = botao('Praticar com os áudios', guiada);
   // A vez de responder devolve o gravador à tela. Só depois dela ele grava, no mesmo toque.
@@ -101,7 +104,12 @@ export function livre(ctx, temaInicial = '') {
   // O gravador ocupa a etapa, menos o que traz esta marca.
   const manterAoGravar = no => { no.setAttribute('data-ao-gravar', ''); return no; };
   manterAoGravar(privacidade);
-  const mensagem = texto => { estado.textContent = texto; };
+  const mensagem = texto => {
+    estado.textContent = texto;
+    if (porAnunciar) return;
+    descarte.textContent = '';
+    descarte.remove();
+  };
   const temaSalvo = 'Tema guardado na sua conta.';
 
   // Consultar o aviso também usa `pedido`, mas só acontece sem aviso.
@@ -642,6 +650,8 @@ export function livre(ctx, temaInicial = '') {
     const turno = criar('section', '', folha ? 'faixa-xadrez pratica-editor pratica-folha' : 'faixa-xadrez pratica-editor');
     painel.append(turno);
     const foco = etapas[passo === 'inicio' ? fase : passo](balao, turno);
+    // A linha do descarte só entra com ele. Vazia, ela ainda abriria espaço no convite e em volta de `estado`.
+    if (porAnunciar || descarte.textContent) estado.replaceWith(descarte, estado);
     atualizar();
     trecho = passo === 'inicio' && fase === 'resposta' ? [foco, linhaMeios]
       : passo === 'inicio' && fase === 'resumo' ? trechoResumo
@@ -703,17 +713,22 @@ export function livre(ctx, temaInicial = '') {
     // Só aqui a transcrição sem edição e sem tentativa de envio é descartada com a página oculta.
     if (!falada || falada.tentou) return;
     descartarFala();
+    // Com os envios bloqueados não há gravador, e o recado vai para a tela.
+    porAnunciar = !gravador;
     ir('inicio');
     if (gravador) return gravador.avisar(recadoAoOcultar);
-    // Com os envios bloqueados não há gravador, e o recado vai para a tela.
-    mensagem(`${recadoAoOcultar} ${bloqueio}`);
+    mensagem('');
+    const escrever = () => { descarte.textContent = aviso ? recadoAoOcultar : `${recadoAoOcultar} ${bloqueio}`; };
+    escrever();
     // O leitor de tela só anuncia o que muda numa região já exposta. Na volta, e só nela, o recado sai e entra depois da tela.
     ctx.aoComecarNoAlto(() => {
       ctx.aoComecarNoAlto(verTrecho);
       verTrecho();
-      const recado = estado.textContent;
-      mensagem('');
-      setTimeout(() => { if (!aviso && !estado.textContent) mensagem(recado); }, 150);
+      descarte.textContent = '';
+      setTimeout(() => {
+        porAnunciar = false;
+        escrever();
+      }, 150);
     });
   }
   doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });

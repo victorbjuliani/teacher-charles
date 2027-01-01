@@ -941,20 +941,27 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(JSON.parse(navegador.enviados('/api/pratica')[1].corpo).historico[1].texto, 'Friday at seven.');
     assert.equal(lidos.length, 5, 'Quatro áudios e um texto');
 
-    // Com os envios bloqueados não há gravador. O recado do descarte fica na tela e muda de novo depois que ela volta.
+    // Com os envios bloqueados não há gravador. O recado do descarte tem uma linha na tela e muda de novo depois que ela volta.
     await transcrever('Gravar minha resposta');
     await tela.ver('Friday at six.');
     await tela.tocar('Bloquear novos envios');
     tela.alternar(true);
     const semGravador = 'A gravação foi descartada ao ocultar a página. Novos envios bloqueados. Você pode reler o aviso quando quiser.';
-    const estado = [...tela.doc.documentElement.nos()].find(no => no.getAttribute('role') === 'status' && no.textContent === semGravador);
-    assert.ok(estado, 'O recado já está na tela escondida');
+    const linhas = [...tela.doc.documentElement.nos()].filter(no => no.getAttribute('role') === 'status');
+    const descarte = linhas.find(no => no.textContent === semGravador), estado = linhas[linhas.indexOf(descarte) + 1];
+    assert.ok(descarte, 'O recado já está na tela escondida');
+    assert.equal(estado.textContent, '', 'O recado de bloqueio saiu da outra linha');
     tela.alternar(false);
-    await tela.ate(() => !tela.doc.getElementById('app').hidden && !estado.textContent, () => 'O recado não saiu na volta');
+    await tela.ate(() => !tela.doc.getElementById('app').hidden && !descarte.textContent, () => 'O recado não saiu na volta');
     await tela.ver(semGravador);
     assert.deepEqual([tela.titulo, tela.foco.rotulo], [fala.ingles, 'Ler aviso e tentar reconectar'], 'O foco volta ao botão que a pessoa usou');
     assert.equal(tela.tem('Retomar minha resposta'), false);
     assert.equal(lidos.length, 6, 'Só o áudio novo saiu');
+    assert.equal(descarte.textContent, semGravador, 'O recado volta na mesma linha');
+    await tela.tocar('Ler aviso e tentar reconectar');
+    await tela.ver('Bloquear novos envios');
+    assert.deepEqual([descarte.isConnected, estado.isConnected, tela.texto().includes(semGravador)], [false, true, false],
+      'Com o aviso de volta, a tela não diz mais que há bloqueio');
     tela.fechar();
   });
 

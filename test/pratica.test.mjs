@@ -1589,6 +1589,13 @@ function falou(tela, texto = falaSexta, pronuncia) {
   tela.estados.vozPendente = false;
   tela.estados.voz.at(-1).aoConfirmar(texto, 'fala', pronuncia);
 }
+// Os recados da tela, de cima para baixo. A linha do descarte só existe enquanto ele vale, logo antes do recado comum.
+function recados(tela) {
+  const linhas = no => no.hidden ? [] : no.getAttribute('role') === 'status' && !no.className ? [no] : no.filhos.flatMap(linhas);
+  const achadas = linhas(tela.raiz), irmaos = achadas[0].pai.filhos, lugar = irmaos.indexOf(achadas[0]);
+  assert.deepEqual(achadas.map(no => irmaos.indexOf(no)), achadas.map((_, i) => lugar + i), 'os recados ficam juntos');
+  return achadas.map(({ textContent }) => textContent);
+}
 const tituloDe = tela => tela.procurar(no => no.tag === 'h1').textContent;
 function guardarRascunho(tela, texto = rascunhoEscrito) {
   tela.escrever(texto);
@@ -1868,7 +1875,7 @@ test('fala conferida: ocultar descarta a transcrição sem edição e deixa o re
     await abrir(tela);
     esconder(tela);
     assert.deepEqual(tela.estados.recados, [{ texto: recadoDoDescarte, naTela: true }]);
-    assert.equal(tela.status(), '');
+    assert.deepEqual(recados(tela), ['']);
     assert.equal(retomada(tela), null);
     tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
     assert.equal(tela.estados.recados.length, 1, 'o recado entra uma vez');
@@ -1894,9 +1901,9 @@ test('fala conferida: ocultar descarta a transcrição sem edição e deixa o re
       tela.fila.GET.push(consulta);
       await tela.clicar('Ler aviso e tentar reconectar');
     }
-    assert.equal(tela.status(), anterior);
+    assert.deepEqual(recados(tela), [anterior]);
     esconder(tela);
-    assert.deepEqual([tela.estados.recados, tela.status()], [[], descarteSemGravador]);
+    assert.deepEqual([tela.estados.recados, recados(tela)], [[], [descarteSemGravador, '']]);
     assert.equal(retomada(tela), null);
   });
   await t.test('com o aviso sendo consultado de novo', async () => {
@@ -1907,7 +1914,7 @@ test('fala conferida: ocultar descarta a transcrição sem edição e deixa o re
     tela.clicar('Ler aviso e tentar reconectar');
     esconder(tela);
     assert.equal(tela.requisicoes.at(-1).signal.aborted, true, 'a consulta para, como hoje');
-    assert.equal(tela.status(), descarteSemGravador);
+    assert.deepEqual(recados(tela), [descarteSemGravador, '']);
     assert.ok(tela.botao('Ler aviso e tentar reconectar'));
   });
 });
@@ -1934,42 +1941,92 @@ test('fala conferida: na volta, o recado do descarte sem gravador sai e entra um
   }
   await t.test('uma vez só', async () => {
     const tela = await voltando();
-    assert.equal(tela.status(), descarteSemGravador, 'o texto já está na tela antes da volta');
+    assert.deepEqual(recados(tela), [descarteSemGravador, ''], 'o texto já está na tela antes da volta');
     assert.deepEqual(gancho(tela), ['rola'], 'a página desce até o trecho, e ninguém recebe foco');
     t.mock.timers.tick(149);
-    assert.equal(tela.status(), '', 'o recado sai e entra depois da tela');
-    passar();
-    assert.equal(tela.status(), descarteSemGravador);
+    assert.deepEqual(recados(tela), ['', ''], 'o recado sai e entra depois da tela, na mesma linha');
+    t.mock.timers.tick(1);
+    assert.deepEqual(recados(tela), [descarteSemGravador, '']);
     assert.deepEqual(gancho(tela), ['rola'], 'a navegação também desce');
-    assert.equal(tela.status(), descarteSemGravador, 'a navegação não anuncia de novo');
+    assert.deepEqual(recados(tela), [descarteSemGravador, ''], 'a navegação não anuncia de novo');
   });
+  // A resposta da conta pode chegar com a página oculta ou logo depois da volta.
+  for (const quando of ['com a página oculta', 'na volta, antes dos 150 ms']) {
+    for (const [ok, daConta] of [[true, 'Tema guardado na sua conta.'], [false, 'Ainda não foi salvo. Você pode tentar de novo.']]) {
+      await t.test(`a conta responde ${quando}: ${daConta}`, async () => {
+        const tela = await comecar(), conta = Promise.withResolvers();
+        tela.ctx.salvar = () => conta.promise;
+        falou(tela);
+        tela.clicar('Bloquear novos envios');
+        const guardar = tela.clicar('Guardar tema na conta');
+        const responder = () => { conta.resolve(ok); return guardar; };
+        esconder(tela);
+        if (quando === 'com a página oculta') {
+          await responder();
+          assert.deepEqual(recados(tela), [descarteSemGravador, daConta]);
+        }
+        tela.comecarNoAlto();
+        await responder();
+        assert.deepEqual(recados(tela), ['', daConta]);
+        passar();
+        assert.deepEqual(recados(tela), [descarteSemGravador, daConta]);
+      });
+    }
+  }
   await t.test('um recado novo não é trocado pelo do descarte', async () => {
-    const tela = await voltando();
+    const tela = await voltando(), consulta = Promise.withResolvers();
     gancho(tela);
-    tela.fila.GET.push(new Promise(() => {}));
-    tela.clicar('Ler aviso e tentar reconectar');
+    tela.fila.GET.push(consulta.promise);
+    const reconectar = tela.clicar('Ler aviso e tentar reconectar');
     passar();
-    assert.equal(tela.status(), 'Consultando o aviso…');
+    assert.deepEqual(recados(tela), [descarteSemGravador, 'Consultando o aviso…']);
+    consulta.resolve(json(aviso));
+    await reconectar;
+    assert.deepEqual(recados(tela), [''], 'com o aviso de volta, a frase de bloqueio sai');
   });
   await t.test('com o aviso de volta, a tela não diz que os envios estão bloqueados', async () => {
     const tela = await voltando();
     gancho(tela);
     await tela.clicar('Ler aviso e tentar reconectar');
     passar();
-    assert.equal(tela.status(), '');
+    assert.deepEqual(recados(tela), [recadoDoDescarte, '']);
     assert.ok(tela.botao('Bloquear novos envios'));
+  });
+  await t.test('depois do anúncio, um recado novo tira o do descarte', async () => {
+    const tela = await voltando();
+    gancho(tela);
+    passar();
+    tela.fila.GET.push(new Promise(() => {}));
+    tela.clicar('Ler aviso e tentar reconectar');
+    assert.deepEqual(recados(tela), ['Consultando o aviso…'], 'a linha sai inteira, sem deixar espaço');
+    tela.clicar('Escrever');
+    assert.deepEqual(recados(tela), ['Consultando o aviso…'], 'e não volta em outra etapa');
+  });
+  await t.test('a linha acompanha a troca de etapa enquanto o recado vale', async () => {
+    const tela = await voltando();
+    gancho(tela);
+    tela.clicar('Escrever');
+    assert.deepEqual(recados(tela), ['', ''], 'antes do anúncio');
+    passar();
+    assert.deepEqual(recados(tela), [descarteSemGravador, '']);
+    tela.clicar('Voltar');
+    assert.deepEqual(recados(tela), [descarteSemGravador, ''], 'depois do anúncio');
+    await tela.clicar('Pausar');
+    assert.deepEqual(recados(tela), [descarteSemGravador, ''], 'na pausa');
+    await tela.clicar('Mudar de assunto');
+    assert.deepEqual([tituloDe(tela), recados(tela)], ['O que vamos praticar?', [descarteSemGravador, '']]);
   });
   await t.test('sem descarte', async () => {
     const tela = await voltando({ falada: false });
     gancho(tela);
-    assert.equal(tela.status(), bloqueioNaTela);
+    assert.deepEqual(recados(tela), [bloqueioNaTela]);
   });
   await t.test('com o gravador na tela', async () => {
     const tela = await voltando({ bloquear: false });
     assert.equal(tela.estados.recados.length, 1);
     await tela.clicar('Guardar frase');
     gancho(tela);
-    assert.equal(tela.status(), 'Frase guardada.');
+    assert.deepEqual(recados(tela), ['Frase guardada.']);
   });
 });
 
