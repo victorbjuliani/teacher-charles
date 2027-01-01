@@ -47,7 +47,7 @@ export function guiada(ctx, cena) {
   let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada, cabecalho;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
-  let passoComAviso, fecharDica, suaVez, seguir, reporConversa, pausar;
+  let passoComAviso, fecharDica, suaVez, seguir, reporConversa, pausar, falhaEmEspera;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -476,7 +476,7 @@ export function guiada(ctx, cena) {
     painel.replaceChildren();
     painel.className = 'pratica conversa';
     reporConversa = () => {
-      reporConversa = null;
+      reporConversa = falhaEmEspera = null;
       painel.className = 'guiada conversa';
       painel.replaceChildren(...conversa);
       if (aviso.textContent === naoSalvo.pausa) aviso.textContent = naoSalvo.conversa;
@@ -508,11 +508,19 @@ export function guiada(ctx, cena) {
       campo.value = '';
       for (const no of escolhas) no.setAttribute('aria-disabled', 'true');
       if (await salvar() && !vida.signal.aborted) ctx.ir('inicio');
-      // Só o salvamento sem sucesso deixa recado. Ele e o botão vêm à janela, e o foco continua no botão.
-      if (aviso.textContent && !menuAberto(doc)) trazerParaVista(aviso, escolhas[1]);
+      verFalha(escolhas[1]);
       for (const no of escolhas) no.setAttribute('aria-disabled', 'false');
     }
     pausando = false;
+  }
+  // Só o salvamento sem sucesso deixa recado. Ele e o botão vêm à janela, e o foco continua no botão.
+  // Com o aplicativo escondido, o recado não tem tamanho. O botão fica guardado até a volta.
+  function verFalha(sair) {
+    falhaEmEspera = null;
+    if (!aviso.textContent) return;
+    const { top, bottom } = aviso.getBoundingClientRect?.() ?? {};
+    if (!(bottom > top)) falhaEmEspera = sair;
+    else if (!menuAberto(doc)) trazerParaVista(aviso, sair);
   }
   function retomar() {
     reporConversa();
@@ -618,6 +626,8 @@ export function guiada(ctx, cena) {
   // A navegação põe a página no alto depois do voltar do aparelho. Com a conversa fora da tela, a chamada não muda nada.
   ctx.aoComecarNoAlto(focarConversa);
   ctx.aoConfirmarDados?.(conferir);
+  // O ciclo só chama `conferir` depois deste aviso, e o recado de um passo que a conta já tem moveria a página.
+  ctx.aoReaparecer?.(() => { if (falhaEmEspera) { conferir(); verFalha(falhaEmEspera); } });
   signal.addEventListener('abort', desmontar, { signal: vida.signal });
   // Ao ocultar a página, o gravador descarta a captura e deixa o recado. Refazê-lo aqui apagaria esse recado.
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) parar(); }, { signal: vida.signal });
