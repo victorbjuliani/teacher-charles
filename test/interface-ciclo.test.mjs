@@ -400,13 +400,15 @@ test('a descida a partir do alto é só da página montada, e sem página não f
   antiga.aoComecarNoAlto(() => descidas.push('primeira'));
   f.ciclo.comecarNoAlto();
   assert.deepEqual(descidas, ['primeira']);
+  f.ciclo.comecarNoAlto();
+  assert.deepEqual(descidas, ['primeira', 'primeira'], 'A mesma página desce de novo');
 
   f.ciclo.ir('ajuda');
   antiga.aoComecarNoAlto(() => descidas.push('atrasada'));
   f.ciclo.comecarNoAlto();
   f.ciclo.ir('livre');
   f.ciclo.comecarNoAlto();
-  assert.deepEqual(descidas, ['primeira'], 'A página seguinte não herda a descida da anterior');
+  assert.deepEqual(descidas, ['primeira', 'primeira'], 'A página seguinte não herda a descida da anterior');
 
   const { ctx } = f.atual;
   ctx.aoComecarNoAlto(() => descidas.push('segunda'));
@@ -416,7 +418,7 @@ test('a descida a partir do alto é só da página montada, e sem página não f
   assert.equal(await f.ciclo.visibilidade(false), true);
   assert.notEqual(f.atual.ctx, ctx);
   f.ciclo.comecarNoAlto();
-  assert.deepEqual(descidas, ['primeira'], 'A tela remontada também não');
+  assert.deepEqual(descidas, ['primeira', 'primeira'], 'A tela remontada também não');
 
   f.atual.ctx.aoComecarNoAlto(() => descidas.push('terceira'));
   f.ciclo.visibilidade(true);
@@ -424,7 +426,7 @@ test('a descida a partir do alto é só da página montada, e sem página não f
   assert.equal(await f.ciclo.visibilidade(false), false);
   assert.equal(f.estado.expirada, true);
   assert.doesNotThrow(() => f.ciclo.comecarNoAlto(), 'Depois de a sessão terminar');
-  assert.deepEqual(descidas, ['primeira']);
+  assert.deepEqual(descidas, ['primeira', 'primeira']);
 });
 
 test('ACK compõe a fila, avisa só a tela atual e preserva texto, foco e Desfazer', async t => {
