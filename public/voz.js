@@ -1,4 +1,4 @@
-import { rotular, trazerParaVista } from './mesa-ui.js';
+import { menuAberto, rotular, trazerParaVista } from './mesa-ui.js';
 import { converterWav, maxMs } from './wav.js';
 
 const lenta = 0.78;
@@ -407,9 +407,11 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     enviar.setAttribute('aria-describedby', detalhes.id);
     const versao = criar('details');
     versao.append(criar('summary', 'Versão do aviso'), criar('p', opcao.dados.versaoAviso));
+    const livre = !menuAberto(doc);
     mostrar('Confira como o áudio será usado antes de enviar.', [
       titulo, atalhos, detalhes, enviar, versao, descartar(), ...escrever()
-    ], titulo);
+    ], livre ? titulo : null, { preventScroll: true });
+    if (livre) trazerParaVista(titulo, enviar);
   }
 
   function mostrarAviso(aviso) {
@@ -422,10 +424,12 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       return mostrarEscolha(aviso, analise, true);
     }
     const cancelar = botao('Voltar à gravação', () => local());
+    const livre = !menuAberto(doc);
     mostrar('Confira como o áudio será usado antes de enviar.', [
       detalhesAviso(aviso), botao('Enviar áudio para transcrever', () => transcrever(aviso), 'principal'),
       cancelar, descartar(), ...escrever()
-    ], cancelar);
+    ], livre ? cancelar : null, { preventScroll: true });
+    if (livre) trazerParaVista(status, cancelar);
   }
 
   function conferir(texto, pronuncia) {
