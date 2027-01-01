@@ -899,6 +899,128 @@ test('pedido de microfone negado orienta e permite escrever; API ausente não pe
   }
 });
 
+const bloqueado = 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.';
+const bloqueadoNoEnsaio = 'O microfone está bloqueado. Veja como liberar o acesso.';
+const montagens = [
+  ['na resposta', {}, 'Gravar minha resposta', bloqueado],
+  ['no tema falado', { rotulo: 'Dizer meu tema' }, 'Dizer meu tema', bloqueado],
+  ['no ensaio da dica', { rotulo: 'Gravar meu ensaio', somenteEnsaio: true }, 'Gravar meu ensaio', bloqueadoNoEnsaio]
+];
+
+test('microfone bloqueado: “Ver instruções” chega aberto, com os cinco passos e o botão de gravar de cada tela', async t => {
+  for (const nome of ['NotAllowedError', 'SecurityError']) {
+    for (const [caso, opcoes, rotulo, recado] of montagens) await t.test(`${nome} ${caso}`, async t => {
+      const tela = navegador(t, { permissao: () => Promise.reject(new DOMException('Falha sintética', nome)) });
+      montar(tela, opcoes);
+      await tela.clicar(rotulo);
+      assert.equal(tela.status(), recado);
+      const [gravar, instrucoes, ...depois] = painelDaVoz(tela);
+      assert.equal(gravar, tela.botao(rotulo));
+      assert.deepEqual(depois.map(el => el.textContent), opcoes.somenteEnsaio ? [] : ['Prefiro escrever']);
+      assert.deepEqual([instrucoes.tagName, instrucoes.open], ['DETAILS', true]);
+      assert.deepEqual(instrucoes.filhos.map(el => el.tagName), ['SUMMARY', 'OL', 'P']);
+      const [resumo, passos, final] = instrucoes.filhos;
+      assert.equal(resumo.textContent, 'Ver instruções');
+      assert.deepEqual(passos.filhos.map(el => [el.tagName, el.textContent]), [
+        ['LI', 'Toque nos três pontos, ao lado do endereço.'],
+        ['LI', 'Toque em Configurações e depois em Configurações do site.'],
+        ['LI', 'Toque em Microfone.'],
+        ['LI', 'Na lista de bloqueados, toque no endereço deste aplicativo e escolha Permitir.'],
+        ['LI', `Volte para esta tela e toque em ${rotulo}.`]
+      ]);
+      assert.equal(final.textContent,
+        'Se o próprio Chrome estiver sem acesso ao microfone, libere nas configurações do Android, em permissões do app Chrome.');
+      assert.doesNotMatch(tela.raiz.textContent, /Abra as permissões/);
+    });
+  }
+});
+
+// Pede a gravação e segura a permissão, com “Gravar…” e as instruções abaixo do recado numa janela de 720.
+async function pedirComMedidas(t, opcoes, rotulo, recado, fimDasInstrucoes = 900) {
+  const acesso = pendente();
+  const tela = navegador(t, { permissao: () => acesso.promise });
+  const medidas = comResposta(t, tela, opcoes);
+  Object.assign(medidas.posicoes, { [recado]: [500, 530], [rotulo]: [550, 600], DETAILS: [620, fimDasInstrucoes] });
+  await tela.clicar(rotulo);
+  const negar = async () => {
+    acesso.rejeitar(new DOMException('Acesso negado.', 'NotAllowedError'));
+    await setImmediate();
+  };
+  return { tela, negar, ...medidas };
+}
+
+test('microfone bloqueado: a página traz do recado ao fim das instruções, e o foco fica no botão de gravar', async t => {
+  for (const [caso, opcoes, rotulo, recado] of montagens) {
+    for (const [posicao, fim, de, alvo] of [
+      ['do alto, desce até o fim das instruções', 900, 0, 192],
+      ['de baixo, sobe até o recado', 900, 1000, 492],
+      ['sem caber o trecho, o recado fica à vista e o fim é cortado', 1400, 0, 492]
+    ]) await t.test(`${caso}, ${posicao}`, async t => {
+      const { tela, negar, janela, rolagens, focos } = await pedirComMedidas(t, opcoes, rotulo, recado, fim);
+      janela.scrollY = de;
+      const antes = focos.length;
+      await negar();
+      assert.deepEqual(rolagens, [alvo]);
+      assert.deepEqual(focos.slice(antes), [[rotulo, { preventScroll: true }]]);
+      assert.equal(tela.doc.activeElement, tela.botao(rotulo));
+    });
+  }
+});
+
+test('microfone bloqueado: o Menu é lido antes de a tela trocar e, aberto, fica sem foco novo nem rolagem', async t => {
+  for (const aberto of [true, false]) await t.test(aberto ? 'aberto' : 'fechado', async t => {
+    const { tela, negar, rolagens, focos } = await pedirComMedidas(t, {}, 'Gravar minha resposta', bloqueado);
+    const menu = tela.doc.createElement('details');
+    const itemDoMenu = tela.doc.createElement('button');
+    const leituras = [];
+    tela.doc.getElementById = id => {
+      if (id !== 'menu') return null;
+      leituras.push(tela.status());
+      return menu;
+    };
+    menu.open = aberto;
+    itemDoMenu.focus();
+    const antes = focos.length;
+    await negar();
+    assert.equal(tela.status(), bloqueado);
+    assert.equal(painelDaVoz(tela)[1].open, true);
+    assert.deepEqual(leituras, ['Aguardando acesso ao microfone…']);
+    assert.equal(menu.open, aberto);
+    assert.deepEqual(rolagens, aberto ? [] : [192]);
+    assert.deepEqual(focos.slice(antes), aberto ? [] : [['Gravar minha resposta', { preventScroll: true }]]);
+    assert.equal(tela.doc.activeElement, aberto ? itemDoMenu : tela.botao('Gravar minha resposta'));
+  });
+});
+
+test('os outros recados do gravador ficam sem a rolagem e com o foco de antes', async t => {
+  const semPermissao = nome => () => Promise.reject(new DOMException('Falha sintética', nome));
+  const parar = tela => tela.clicar('Parar gravação');
+  for (const [caso, ambiente, recado, depois] of [
+    ['falha que não é de permissão', { permissao: semPermissao('NotFoundError') },
+      'Não consegui gravar. Confira o microfone e tente de novo.'],
+    ['sem a API de microfone', { semApi: true }, 'Este navegador não permite gravar. Você pode escrever.'],
+    ['sem o gravador do navegador', { semGravador: true }, 'Este navegador não permite gravar. Você pode escrever.'],
+    ['gravação vazia', { vazio: true }, 'A gravação ficou vazia. Tente falar por alguns segundos.', parar],
+    ['gravação interrompida', {}, 'A gravação foi interrompida. Tente gravar de novo.', tela => tela.gravadores[0].onerror()],
+    ['página ocultada', {}, 'A gravação foi descartada ao ocultar a página.', tela => tela.ocultar()]
+  ]) await t.test(caso, async t => {
+    const tela = navegador(t, ambiente);
+    const { janela, rolagens, focos, posicoes } = comResposta(t, tela);
+    // Com o recado acima da janela, qualquer pedido de rolagem a partir dele moveria a página.
+    posicoes[recado] = [500, 530];
+    janela.scrollY = 1000;
+    await tela.clicar('Gravar minha resposta');
+    const antes = focos.length;
+    await depois?.(tela);
+    await setImmediate();
+    assert.equal(tela.status(), recado);
+    assert.deepEqual(rolagens, []);
+    // Ao ocultar a página, ninguém recebe foco. Nos outros, o botão de gravar recebe o foco sem `preventScroll`.
+    if (caso === 'página ocultada') assert.deepEqual(focos.slice(antes), []);
+    else assert.deepEqual(focos.at(-1), ['Gravar minha resposta', undefined]);
+  });
+});
+
 test('erro de construção ou início libera o microfone; vazios voltam à gravação', async t => {
   for (const opcoes of [{ erroConstrutor: true }, { erroStart: true }, { vazio: true }]) {
     await t.test(Object.keys(opcoes)[0], async t => {

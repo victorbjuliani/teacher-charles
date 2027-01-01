@@ -193,12 +193,25 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     } catch (erro) {
       if (sinal.aborted) return;
       if (['NotAllowedError', 'SecurityError'].includes(erro?.name)) {
-        const instrucoes = criar('details');
-        instrucoes.append(criar('summary', 'Ver instruções'), criar('p',
-          'Abra as permissões deste site no navegador, permita o microfone e tente gravar de novo.'));
+        const instrucoes = Object.assign(criar('details'), { open: true });
+        const passos = criar('ol');
+        passos.append(...[
+          'Toque nos três pontos, ao lado do endereço.',
+          'Toque em Configurações e depois em Configurações do site.',
+          'Toque em Microfone.',
+          'Na lista de bloqueados, toque no endereço deste aplicativo e escolha Permitir.',
+          `Volte para esta tela e toque em ${rotulo}.`
+        ].map(passo => criar('li', passo)));
+        instrucoes.append(criar('summary', 'Ver instruções'), passos, criar('p',
+          'Se o próprio Chrome estiver sem acesso ao microfone, libere nas configurações do Android, em permissões do app Chrome.'));
         const mensagem = somenteEnsaio ? 'O microfone está bloqueado. Veja como liberar o acesso.'
           : 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.';
-        inicio(mensagem, true, [instrucoes]);
+        const livre = !menuAberto(doc);
+        inicio(mensagem, false, [instrucoes]);
+        if (livre) {
+          corpo.querySelector('button').focus({ preventScroll: true });
+          trazerParaVista(status, instrucoes);
+        }
       } else inicio('Não consegui gravar. Confira o microfone e tente de novo.');
     }
   }

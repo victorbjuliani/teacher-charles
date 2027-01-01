@@ -3226,6 +3226,24 @@ test('o limite do gravador de verdade diz por que parou, e a linha do tempo não
   assert.equal(relogio.armados, 0);
 });
 
+test('com o microfone bloqueado, os passos chegam abertos e a vez de responder mantém as outras escolhas', async t => {
+  const concessao = Promise.withResolvers();
+  aparelho(t, { permissao: concessao.promise });
+  const tela = fixture({ gravadorReal: true });
+  await abrir(tela);
+  await acionar(tela, 'Gravar minha resposta');
+  concessao.reject(new DOMException('Acesso negado.', 'NotAllowedError'));
+  await setImmediate();
+
+  assert.equal(aviso(tela).textContent, 'O microfone está bloqueado. Você pode escrever ou ver como liberar o acesso.');
+  assert.ok(tela.no('summary', 'Ver instruções').parent.open);
+  assert.ok(tela.no('li', 'Volte para esta tela e toque em Gravar minha resposta.'));
+  for (const [tag, texto] of [['button', 'Escrever'], ['summary', 'Ajuda para responder'], ['button', 'Pausar']]) {
+    assert.ok(tela.no(tag, texto), `${texto} continua na tela`);
+  }
+  assert.equal(tela.marcado, tela.no('button', 'Gravar minha resposta'));
+});
+
 test('Pausar que não salva descarta a gravação em curso e deixa o gravador pronto', async t => {
   const voz = aparelho(t);
   const tela = fixture({ gravadorReal: true, salvar: () => false });
