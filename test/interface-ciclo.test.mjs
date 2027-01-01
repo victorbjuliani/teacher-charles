@@ -1427,6 +1427,7 @@ async function prepararPausa(t) {
 
 const avisoDeGravacao =
   'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.';
+const avisoNaPausa = 'Ainda não foi salvo. Toque de novo em “Sair e continuar depois”.';
 
 for (const gravou of [false, true]) {
   test(`O reenvio global limpa o aviso da pausa ${gravou ? 'gravada sem ACK' : 'barrada pelo 503'}`, async t => {
@@ -1441,9 +1442,10 @@ for (const gravou of [false, true]) {
     const pausa = JSON.parse(corpo).dados.pendentes[cena.id];
     assert.notEqual(pausa.quando, antes.quando);
     assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
-    assert.equal(f.aviso.textContent, avisoDeGravacao);
+    assert.equal(f.aviso.textContent, avisoNaPausa);
     assert.equal(f.estado.erro.repetivel, true);
     f.retomar();
+    assert.equal(f.aviso.textContent, avisoDeGravacao);
     f.botao('Escrever').onclick();
     const campo = f.raiz.querySelector('textarea');
     campo.value = 'Can I have an aisle seat?';
@@ -1466,7 +1468,7 @@ test('O reenvio da pausa anterior preserva o aviso de uma etapa mais recente ain
   const f = await prepararPausa(t);
   f.respostas.push(semServico);
   await f.sair();
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
   const corpo = f.chamadas.at(-1).body;
   const chamadas = f.chamadas.length;
   f.retomar();
@@ -1514,14 +1516,14 @@ for (const gravou of [false, true]) {
     const chamadas = f.chamadas.length;
     await f.sair();
     assert.equal(f.chamadas.length, chamadas);
-    assert.equal(aviso.textContent, avisoDeGravacao);
+    assert.equal(aviso.textContent, avisoNaPausa);
     assert.equal(await f.ciclo.repetir(), true);
     assert.equal(f.chamadas.length, chamadas + 1);
     assert.equal(f.chamadas.at(-1).body, escuta);
     assert.equal(f.ctx.confirmados.pendentes[cena.id].etapa, 'abertura');
     assert.equal(f.estado.erro, undefined);
     assert.equal(f.estado.rota.nome, 'cena');
-    assert.equal(aviso.textContent, avisoDeGravacao);
+    assert.equal(aviso.textContent, avisoNaPausa);
     await f.sair();
     assert.equal(f.estado.rota.nome, 'inicio');
     assert.equal(f.ciclo.ir('cena', cena.id), true);
@@ -1540,12 +1542,12 @@ test('O aviso da pausa espera seu ACK mesmo que o reenvio confirme uma frase ant
   espera.liberar(semServico());
   assert.equal(await frase, false);
   await pausa;
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
   f.respostas.push(efetuar => efetuar(), semServico);
   assert.equal(await f.ciclo.repetir(), false);
   assert.equal(f.ctx.confirmados.frases.length, 1);
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
   const corpo = f.chamadas.at(-1).body;
   assert.equal(await f.ciclo.repetir(), true);
   assert.equal(f.chamadas.at(-1).body, corpo);
@@ -1561,11 +1563,11 @@ test('Um passo com o mesmo instante de uma pausa já salva não toma o ACK de um
   const chamadas = f.chamadas.length;
   await f.sair();
   assert.equal(f.chamadas.length, chamadas);
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
   assert.equal(await f.ciclo.repetir(), true);
   assert.equal(f.ctx.confirmados.frases.length, 1);
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
 });
 
 async function reabrirComRelogioAtras(t, etapa) {
@@ -1592,10 +1594,10 @@ test('Com o relógio atrás, Pausar envia o passo atual depois do reenvio de out
   await f.sair();
   assert.equal(f.estado.rota.nome, 'cena');
   assert.equal(f.chamadas.length, chamadas);
-  assert.equal(aviso.textContent, avisoDeGravacao);
+  assert.equal(aviso.textContent, avisoNaPausa);
   assert.equal(await f.ciclo.repetir(), true);
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], f.anterior);
-  assert.equal(aviso.textContent, avisoDeGravacao);
+  assert.equal(aviso.textContent, avisoNaPausa);
   await f.sair();
   assert.equal(f.estado.rota.nome, 'inicio');
   assert.equal(f.chamadas.length, chamadas + 2);
@@ -1646,11 +1648,11 @@ test('A tarefa atual não usa a confirmação de uma pausa de outra versão', as
   f.respostas.push(semServico, semServico);
   assert.equal(await f.ctx.salvar({ ...dados, pendentes: { ...dados.pendentes, [cena.id]: outraVersao } }), false);
   await f.sair();
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
   assert.equal(await f.ciclo.repetir(), true);
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], outraVersao);
   assert.equal(f.estado.rota.nome, 'cena');
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
 });
 
 test('O reenvio global limpa o aviso da gravação de Ver a resposta e seguir', async t => {
@@ -1703,7 +1705,7 @@ test('Pausar exige que o ACK confirme o passo inteiro, mesmo quando o instante c
   assert.equal(f.chamadas.at(-1).method, 'PUT');
   const enviado = JSON.parse(f.chamadas.at(-1).body).dados.pendentes[cena.id];
   assert.equal(ctx.confirmados.pendentes, undefined);
-  assert.equal(aviso.textContent, avisoDeGravacao);
+  assert.equal(aviso.textContent, avisoNaPausa);
   f.respostas.push(async efetuar => {
     const resposta = await (await efetuar()).json();
     resposta.dados.pendentes[cena.id].etapa = 'virada';
@@ -1712,7 +1714,7 @@ test('Pausar exige que o ACK confirme o passo inteiro, mesmo quando o instante c
   assert.equal(await f.ciclo.repetir(), true);
   assert.deepEqual(ctx.confirmados.pendentes[cena.id], { ...enviado, etapa: 'virada' });
   assert.equal(f.estado.rota.nome, 'cena');
-  assert.equal(aviso.textContent, avisoDeGravacao);
+  assert.equal(aviso.textContent, avisoNaPausa);
 });
 
 test('Tentar salvar exige o resultado no ACK antes de confirmar', async t => {
@@ -2119,7 +2121,7 @@ test('Sair sem resposta da conta fica na pausa no prazo, com o recado, e o novo 
   await saida;
   assert.equal(sair.getAttribute('aria-disabled'), 'false');
   assert.equal(f.raiz.querySelector('.pratica-folha'), pausa);
-  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
   assert.deepEqual(f.estado.erro, { mensagem: 'Ainda não foi salvo.', repetivel: true });
   assert.equal(f.estado.rota.nome, 'cena');
   const { body, method } = f.chamadas.at(-1);

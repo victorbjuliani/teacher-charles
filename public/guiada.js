@@ -26,6 +26,10 @@ const saida = {
 };
 const descartarGravacao = { titulo: 'Pausar agora?', frase: 'A gravação será descartada.', descartar: 'Pausar e descartar' };
 const ensaioFeito = 'Você praticou em voz alta e nada foi enviado. Pode gravar de novo ou seguir a conversa.';
+const naoSalvo = {
+  conversa: 'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.',
+  pausa: 'Ainda não foi salvo. Toque de novo em “Sair e continuar depois”.'
+};
 const naoReconhecida = 'Não consegui reconhecer essa resposta. Tente de novo.';
 const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
 
@@ -124,7 +128,7 @@ export function guiada(ctx, cena) {
         passoComAviso = ponto;
         aviso.textContent = estado.encerrada
           ? 'Ainda não foi salvo. Toque em Tentar salvar para concluir.'
-          : 'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.';
+          : naoSalvo[reporConversa ? 'pausa' : 'conversa'];
       }
       conferir();
       return ok;
@@ -192,9 +196,11 @@ export function guiada(ctx, cena) {
       return;
     }
     controle.setAttribute('aria-disabled', 'true');
+    const daEtapa = fraseGuardada;
     const ok = await ctx.guardar({ ...fala, origem: cena.titulo }).catch(() => false);
     controle.setAttribute('aria-disabled', 'false');
-    if (!painel.contains(controle)) return;
+    // Com a pausa aberta, a conversa está fora do painel e volta com o recado. A etapa que já passou não volta.
+    if (!painel.contains(controle) && !(reporConversa && daEtapa === fraseGuardada)) return;
     if (ok) fraseGuardada.textContent = 'Frase guardada.';
     else ctx.avisar('A frase ainda não foi guardada.');
   }
@@ -466,10 +472,12 @@ export function guiada(ctx, cena) {
       reporConversa = null;
       painel.className = 'guiada conversa';
       painel.replaceChildren(...conversa);
+      if (aviso.textContent === naoSalvo.pausa) aviso.textContent = naoSalvo.conversa;
     };
+    if (aviso.textContent === naoSalvo.conversa) aviso.textContent = naoSalvo.pausa;
     const titulo = criar('h1', 'Conversa em pausa');
     montarMesa(painel, cena.arte).append(titulo,
-      criar('p', 'Sua conversa fica guardada. Você pode retomar agora ou voltar depois pelo Meu plano.'));
+      criar('p', 'Você pode retomar agora. Para continuar depois, toque em “Sair e continuar depois”.'));
     // A tela do resultado reaproveita o título da conversa, que volta ao painel antes do registro.
     const concluir = tipo => () => {
       reporConversa();

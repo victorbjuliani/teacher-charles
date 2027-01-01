@@ -68,7 +68,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 
 ## 8. Voltar em outro dia
 
-1. Em uma conversa, toque em **Pausar** e depois em **Sair e continuar depois**. No dia seguinte, o plano oferece **Retomar a conversa** na etapa em que ela parou.
+1. Em uma conversa guiada, toque em **Pausar** e depois em **Sair e continuar depois**. No dia seguinte, o plano oferece **Retomar a conversa** na etapa em que ela parou.
 2. Entre com a mesma conta em outro aparelho. O progresso e as frases são os mesmos.
 3. Entre com uma segunda conta de teste no primeiro aparelho. Nada da primeira conta aparece.
 

@@ -3230,6 +3230,8 @@ const naVezDe = {
 };
 const escolhasDaPausa = ['Retomar a conversa', 'Sair e continuar depois', 'Pular esta resposta', 'Encerrar conversa'];
 const emPausa = 'Conversa em pausa';
+const naoSalvoNaPausa = 'Ainda não foi salvo. Toque de novo em “Sair e continuar depois”.';
+const naoSalvoNaConversa = 'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.';
 // Anota o que chega à janela: cada `scrollTo` e, por nó, a posição pedida em `scrollIntoView`.
 function comRolagem(tela) {
   const rolagens = [];
@@ -3292,7 +3294,7 @@ test('“Pausar” na vez de responder abre a pausa no alto, sem perguntar nem g
     assert.equal(tela.no('h1').textContent, emPausa);
     assert.equal(tela.marcado, tela.no('h1'));
     assert.deepEqual(rolagens, [[0, 0]]);
-    assert.ok(tela.no('p', 'Sua conversa fica guardada. Você pode retomar agora ou voltar depois pelo Meu plano.'));
+    assert.ok(tela.no('p', 'Você pode retomar agora. Para continuar depois, toque em “Sair e continuar depois”.'));
     assert.deepEqual(controles(tela), escolhasDaPausa, etapa);
     assert.deepEqual([...tela.raiz.nos()].filter(no => no.visivel && no.className === 'principal').map(no => no.textContent),
       ['Retomar a conversa']);
@@ -3576,7 +3578,7 @@ test('durante o salvamento da pausa, nenhum botão nem o voltar agem, e a falha 
   rede.resolve(false);
   await saida;
   assert.deepEqual(botoes.map(no => no.getAttribute('aria-disabled')), Array(4).fill('false'));
-  const recado = tela.no('p', 'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.');
+  const recado = tela.no('p', naoSalvoNaPausa);
   assert.equal(recado.getAttribute('role'), 'status');
   assert.equal(recado.parent.children.indexOf(recado), 0, 'Na pausa, o recado vem antes dos botões');
   assert.deepEqual([tela.no('h1').textContent, tela.rotas], [emPausa, []]);
@@ -3589,6 +3591,147 @@ test('durante o salvamento da pausa, nenhum botão nem o voltar agem, e a falha 
   assert.deepEqual(passo(tela.escritas.at(-1)), passo(tela.escritas.at(-2)), 'O novo toque envia o mesmo passo');
   assert.equal(tela.escritas.length, antes + 2);
   assert.deepEqual(tela.rotas, [['inicio']]);
+});
+
+test('o recado de falha ao salvar segue a tela: um texto na pausa, outro na conversa', async t => {
+  const textoDoAviso = tela => [...tela.raiz.nos()].findLast(no => no.className === 'erro' && no.texto)?.texto;
+  for (const [caminho, retomar] of [
+    ['botão', tela => tela.clique('Retomar a conversa')],
+    ['voltar do aparelho', tela => tela.voltar()],
+    ['“Continuar respondendo”', tela => tela.ctx.ir('frases')]
+  ]) await t.test(caminho, async () => {
+    let salva = true, aceita = true;
+    const tela = fixture({ salvar: () => salva, decidir: () => aceita });
+    await abrir(tela);
+    await tela.clique('Pausar');
+    assert.equal(textoDoAviso(tela), undefined, 'Sem falha, a pausa abre sem recado');
+    salva = false;
+    await tela.clique('Sair e continuar depois');
+    assert.equal(textoDoAviso(tela), naoSalvoNaPausa);
+    tela.clique('Retomar a conversa');
+    tela.clique('Escrever');
+    tela.no('textarea').value = 'Aisle, please.';
+    await tela.clique('Pausar');
+    assert.equal(textoDoAviso(tela), naoSalvoNaPausa, 'O recado que já estava na tela muda ao pausar');
+    aceita = false;
+    await retomar(tela);
+    assert.equal(tela.no('textarea').value, 'Aisle, please.');
+    assert.equal(textoDoAviso(tela), naoSalvoNaConversa);
+  });
+
+  await t.test('salvamento que falha com a conversa na tela', async () => {
+    const tela = fixture({ salvar: () => false });
+    await abrir(tela);
+    await setImmediate();
+    assert.equal(textoDoAviso(tela), naoSalvoNaConversa);
+  });
+
+  await t.test('salvamento que começa na conversa e falha com a pausa aberta', async () => {
+    let rede;
+    const tela = fixture({ salvar: () => rede?.promise ?? true });
+    await abrir(tela);
+    tela.alternar('Ajuda para responder');
+    rede = Promise.withResolvers();
+    tela.alternar('Ver exemplo de resposta');
+    await tela.clique('Pausar');
+    rede.resolve(false);
+    await setImmediate();
+    assert.equal(textoDoAviso(tela), naoSalvoNaPausa);
+  });
+
+  await t.test('outro recado não muda ao pausar nem ao voltar', async () => {
+    const tela = fixture({ salvar() { throw new Error('Erro de teste'); } });
+    await abrir(tela);
+    const outro = 'Não consegui salvar esta tentativa. Você pode tentar de novo.';
+    assert.equal(textoDoAviso(tela), outro);
+    await tela.clique('Pausar');
+    assert.equal(textoDoAviso(tela), outro);
+    tela.clique('Retomar a conversa');
+    assert.equal(textoDoAviso(tela), outro);
+  });
+});
+
+// A frase sai para a conta, e a resposta fica retida até o teste soltar.
+function comFraseRetida() {
+  const rede = Promise.withResolvers(), guardados = [];
+  const tela = fixture({ guardar: fala => { guardados.push(fala); return rede.promise; } });
+  return { rede, guardados, tela };
+}
+const recusas = { 'a conta recusa': rede => rede.resolve(false), 'o envio falha': rede => rede.reject(new Error('Erro de teste')) };
+
+test('o recado de “Guardar frase” que chega com a pausa aberta não se perde', async t => {
+  const origens = {
+    'da fala': async tela => tela.no('button', 'Guardar frase'),
+    'do exemplo': async tela => {
+      tela.apoiar('Ver exemplo de resposta');
+      await setImmediate();
+      return guardarDoExemplo(tela).controle;
+    }
+  };
+  const voltas = { botão: tela => tela.clique('Retomar a conversa'), 'voltar do aparelho': tela => tela.voltar() };
+  const respostas = { 'a conta confirma': rede => rede.resolve(true), ...recusas };
+  for (const [origem, achar] of Object.entries(origens)) for (const [volta, voltar] of Object.entries(voltas)) {
+    for (const [caso, soltar] of Object.entries(respostas)) await t.test(`${origem}, ${caso}, ${volta}`, async () => {
+      const { rede, guardados, tela } = comFraseRetida();
+      await abrir(tela);
+      const controle = await achar(tela), lugar = guardaDaFrase(tela);
+      const espera = controle.click();
+      await tela.clique('Pausar');
+      assert.equal(controle.getAttribute('aria-disabled'), 'true');
+      soltar(rede);
+      await espera;
+      const confirmou = caso === 'a conta confirma';
+      const avisos = confirmou ? [] : ['A frase ainda não foi guardada.'];
+      assert.equal(tela.no('h1').textContent, emPausa);
+      assert.deepEqual(tela.avisos, avisos);
+      voltar(tela);
+      assert.equal(guardaDaFrase(tela), lugar, 'O recado volta no lugar de sempre');
+      assert.equal(lugar.textContent, confirmou ? 'Frase guardada.' : '');
+      assert.deepEqual(tela.avisos, avisos, 'A volta não repete o aviso');
+      assert.equal(guardados.length, 1);
+      assert.equal(controle.getAttribute('aria-disabled'), 'false');
+    });
+  }
+});
+
+test('quem deixa a conversa com a pausa aberta não recebe recado da frase', async t => {
+  for (const [saida, sair] of Object.entries({
+    'pelo plano': async tela => { await tela.clique('Sair e continuar depois'); tela.desmontar(); },
+    'por outra aba': async tela => { await tela.ctx.ir('frases'); tela.desmontar(); },
+    'com a tela desmontada': async tela => tela.controle.abort()
+  })) for (const [caso, soltar] of Object.entries({ 'a conta confirma': rede => rede.resolve(true), ...recusas })) {
+    await t.test(`${saida}, ${caso}`, async () => {
+      const { rede, guardados, tela } = comFraseRetida();
+      await abrir(tela);
+      const lugar = guardaDaFrase(tela);
+      const espera = tela.clique('Guardar frase');
+      await tela.clique('Pausar');
+      await sair(tela);
+      assert.equal(tela.raiz.children.length, 0);
+      soltar(rede);
+      await espera;
+      assert.deepEqual([tela.avisos, lugar.textContent, guardados.length], [[], '', 1]);
+    });
+  }
+});
+
+test('a frase de uma etapa que já passou não deixa recado na pausa da etapa seguinte', async t => {
+  for (const [caso, soltar] of Object.entries({ 'a conta confirma': rede => rede.resolve(true), ...recusas })) {
+    await t.test(caso, async () => {
+      const { rede, tela } = comFraseRetida();
+      await abrir(tela);
+      const espera = tela.clique('Guardar frase');
+      await tela.clique('Pausar');
+      tela.clique('Pular esta resposta');
+      await tela.tocar('Ouvir');
+      await tela.clique('Pausar');
+      soltar(rede);
+      await espera;
+      tela.clique('Retomar a conversa');
+      assert.equal(tela.no('h1').textContent, 'Mudança de planos');
+      assert.deepEqual([tela.avisos, guardaDaFrase(tela).textContent], [[], '']);
+    });
+  }
 });
 
 test('com a pergunta da saída aberta, um segundo toque não volta à resposta nem grava', async () => {
