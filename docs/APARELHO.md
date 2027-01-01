@@ -24,6 +24,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 2. Toque em **Guardar frase**. Escolha a alternativa que você ouviu e toque em **Escrever**. O teclado abre com o campo à vista.
 3. Escreva `Could I sit on the aisle instead?`. **Responder** fica à vista ou aparece com uma rolagem curta, com o teclado aberto.
 4. Vire o celular de lado e volte. O texto continua no campo. Toque em **Responder**.
+5. Siga a conversa até o resultado e toque em **Meu plano**. Antes de “Seu plano de conversas”, uma linha diz “Hoje você fez “Janela ou corredor?”.”. Se nenhuma revisão estiver marcada para hoje ou atrasada, a linha também diz quando chega a revisão.
 
 ## 3. Microfone
 

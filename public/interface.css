@@ -176,6 +176,11 @@ body.charles-app {
   gap: .5rem;
   padding-inline: max(.75rem, 4vw);
 }
+.charles-app .plano-lembrete {
+  margin-block-end: .5rem;
+  text-align: center;
+  text-wrap: balance;
+}
 .charles-app .plano-atalhos h2 { font-size: clamp(1.35rem, 3.4vw, 1.9rem); }
 .charles-app .plano-areas {
   display: grid;
@@ -349,6 +354,9 @@ body.charles-app {
   }
   .charles-app .plano-atalhos::before { inset-inline: calc((100% - 100cqw) / 2); }
   .charles-app .plano-progresso { grid-area: 1 / 2; }
+  /* Com a linha, ela ocupa a primeira linha da grade e "Meu progresso" desce para a do título. */
+  .charles-app .plano-lembrete { grid-area: 1 / 1 / auto / -1; text-align: start; }
+  .charles-app .plano-lembrete ~ .plano-progresso { grid-row: 2; }
   .charles-app .plano-areas { grid-column: 1 / -1; }
   .charles-app .plano-area {
     flex-direction: row;
