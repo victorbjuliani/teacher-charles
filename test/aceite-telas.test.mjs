@@ -401,6 +401,66 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('na etapa da fala, a volta ao app e o voltar do aparelho descem do alto até “Escrever”', async t => {
+    const base = pacote.abrir(t, comServicos());
+    let retido;
+    const navegador = criarNavegador(t, {
+      pacote, requisitar: base.requisitar,
+      async provedor() {
+        retido?.chegou.resolve();
+        await retido?.soltar.promise;
+        return modeloCharles();
+      }
+    });
+    const tela = await entrar(navegador);
+    // Com as posições medidas em 390 × 720. Quem não está à vista mede zero, como no navegador.
+    const { defaultView: janela } = tela.doc;
+    const elementos = Object.getPrototypeOf(tela.doc.body);
+    janela.innerHeight = 720;
+    elementos.getBoundingClientRect = function () {
+      const [topo, fim] = (this.aVista() && { 'fala-contexto': [292, 319], 'pratica-meios': [761, 881] }[this.className]) || [0, 0];
+      const rolagem = topo && janela.scrollY;
+      return { top: topo - rolagem, bottom: fim - rolagem, height: fim - topo };
+    };
+    t.after(() => { delete elementos.getBoundingClientRect; });
+
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    retido = { chegou: Promise.withResolvers(), soltar: Promise.withResolvers() };
+    await tela.tocar('Começar a conversa');
+    await retido.chegou.promise;
+    tela.rolar(300);
+    tela.alternar(true);
+    tela.rolar(0);
+    retido.soltar.resolve();
+    await tela.ate(() => tela.titulo === fala.ingles, () => 'A resposta não entrou na conversa');
+    assert.equal(tela.rolagem, 0);
+    tela.alternar(false);
+    await tela.ver('Sua vez');
+    assert.equal(tela.rolagem, 173, 'A fala que chegou com a página oculta');
+    assert.equal(tela.foco.tagName, 'H1');
+
+    tela.rolar(40);
+    tela.alternar(true);
+    tela.rolar(0);
+    tela.alternar(false);
+    await tela.ver('Sua vez');
+    assert.equal(tela.rolagem, 40, 'A mesma etapa mantém a rolagem');
+
+    await tela.tocar('Pausar');
+    await tela.ver('Conversa em pausa');
+    assert.equal(tela.rolagem, 0, 'A pausa começa no alto');
+    await tela.voltar();
+    await tela.ver('Sua vez');
+    await tela.ate(() => tela.rolagem === 173, () => `O voltar do aparelho parou em ${tela.rolagem}`);
+    assert.equal(tela.foco.tagName, 'H1');
+
+    await tela.tocar('Meu plano');
+    await tela.tocar('Sair e descartar');
+    await tela.ver('Seu plano de conversas');
+    tela.fechar();
+  });
+
   await t.test('voltar sem nada mudar mantém a mesa e a rolagem nas telas com mesa', async t => {
     const base = pacote.abrir(t, comServicos());
     let reter = false, gravacao;

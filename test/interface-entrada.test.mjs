@@ -103,6 +103,7 @@ function fixture(montarCiclo) {
           registros.voltar++;
           return etapas > 0 && Boolean(etapas--);
         },
+        comecarNoAlto() { registros.rolagem.push(['a tela desce']); },
         iniciar() { iniciou = true; },
         repetir() { repetiu = true; },
         limparAviso() { registros.limpou = (registros.limpou ?? 0) + 1; },
@@ -409,15 +410,17 @@ test('a etapa aberta pelo voltar começa no alto e a saída recusada mantém a r
   assert.equal(quadros.length, 1);
   assert.deepEqual(rolagem, []);
   quadros.shift()();
-  assert.equal(rolagem.length, 2);
+  assert.equal(rolagem.length, 3);
   assert.deepEqual(rolagem[0], [0, 0]);
   assert.equal(rolagem[1][0], titulo);
   assert.equal(rolagem[1][1], 'nearest');
+  assert.deepEqual(rolagem[2], ['a tela desce']);
   f.permitir(false);
   janela.andar(-1);
   janela.assentar();
   assert.equal(janela.atual, 2);
   assert.equal(quadros.length, 0);
+  assert.equal(rolagem.length, 3);
 });
 
 test('a pergunta aberta pelo voltar devolve a posição na hora, e a resposta acerta o histórico', async () => {
