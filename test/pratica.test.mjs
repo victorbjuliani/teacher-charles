@@ -2235,6 +2235,17 @@ test('a consulta do aviso que falha no resumo não move a página', async () => 
   }
 });
 
+test('o envio do resumo bloqueado no meio não move a página quando a resposta chega', async () => {
+  const pendente = Promise.withResolvers();
+  const tela = await noResumo();
+  tela.fila.POST.push(pendente.promise);
+  const envio = tela.clicar(confirmar);
+  await setImmediate();
+  tela.clicar('Bloquear novos envios');
+  assert.deepEqual(await movimentos(tela, () => { pendente.resolve(json({}, 502)); return envio; }), []);
+  assert.match(tela.status(), /envios bloqueados/);
+});
+
 test('a falha que chega com a pausa ou a dica na tela não move a página, e a volta rola como na chegada', async () => {
   for (const [abrir, voltar] of [['Pausar', 'Retomar a conversa'], ['Ver dica para sua fala', 'Voltar à conversa']]) {
     const corpo = Promise.withResolvers();
