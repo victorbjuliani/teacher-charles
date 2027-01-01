@@ -250,25 +250,29 @@ const escutas = {
   pendente: 'Escuta ainda sem registro nesta tentativa.'
 };
 
-const modos = {
-  fala: 'Confirmou a transcrição.',
-  editada: 'Editou a transcrição.',
-  escrita: 'Respondeu por escrito.',
-  ensaio: 'Você praticou em voz alta.',
-  semConfirmacao: 'A conversa ficou sem confirmação.'
-};
-
 // O verde marca o que a pessoa conseguiu. O resto usa a tinta comum.
-const conquistas = new Set(['primeira', 'repetida', 'texto', 'fala', 'editada', 'escrita', 'ensaio']);
+const conquistas = new Set(['primeira', 'repetida', 'texto']);
 const destaque = chave => conquistas.has(chave) ? 'perfil-resultado' : '';
+
+// A linha única de “Conversa”, como [texto, classe]. O ensaio vem antes de `resolveu`.
+function resultadoDaConversa(ultima) {
+  const semConfirmacao = ['A conversa ficou sem confirmação.', ''];
+  if (!ultima?.modo) return ['Conversa ainda sem registro.', ''];
+  if (ultima.modo === 'ensaio') {
+    return ultima.ensaiou === false ? semConfirmacao : ['Você praticou em voz alta.', 'perfil-resultado'];
+  }
+  if (!ultima.resolveu) return semConfirmacao;
+  const comApoio = ultima.apoio || ultima.copia ? ', com apoio' : '';
+  return [`Resolveu a situação em inglês${comApoio}.`, 'perfil-resultado'];
+}
 
 const relativo = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
 const diaLocal = data => Date.UTC(data.getFullYear(), data.getMonth(), data.getDate()) / 86_400_000;
 
 function revisao(quando, hoje) {
-  if (quando === null) return 'Sem revisão marcada.';
+  if (quando === null) return 'Sem revisão marcada';
   const dias = diaLocal(new Date(quando)) - hoje;
-  return 'Rever ' + relativo.format(Math.max(0, dias), 'day') + '.';
+  return 'Rever ' + relativo.format(Math.max(0, dias), 'day');
 }
 
 function ultimasPorHabilidade(dados, cenas, agora) {
@@ -284,21 +288,20 @@ function ultimasPorHabilidade(dados, cenas, agora) {
   return ultimas;
 }
 
+// A data divide a linha do nome, e abaixo há um resultado só.
+function eixo(conteudo, nome, data, [texto, classe]) {
+  const secao = elemento(conteudo, 'section', '', 'perfil-evidencia');
+  const cabeca = elemento(secao, 'div', '', 'perfil-eixo');
+  elemento(cabeca, 'h3', nome);
+  elemento(cabeca, 'p', data, 'perfil-data');
+  elemento(secao, 'p', texto, classe);
+}
+
 function atualizarEvidencias(conteudo, resumo, ultima, hoje) {
   conteudo.replaceChildren();
-  const escuta = elemento(conteudo, 'section', '', 'perfil-evidencia');
-  elemento(escuta, 'h3', 'Escuta');
-  elemento(escuta, 'p', escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.', destaque(ultima?.escuta));
-  elemento(escuta, 'p', revisao(resumo.escuta, hoje));
-  const conversa = elemento(conteudo, 'section', '', 'perfil-evidencia');
-  elemento(conversa, 'h3', 'Conversa');
-  const modo = ultima?.modo === 'ensaio' && ultima.ensaiou === false ? 'semConfirmacao' : ultima?.modo;
-  elemento(conversa, 'p', modos[modo] ?? 'Conversa ainda sem registro.', destaque(modo));
-  if (ultima?.modo && ultima.modo !== 'ensaio' && ultima.resolveu) {
-    elemento(conversa, 'p', 'Resolveu a situação em inglês.', 'perfil-resultado');
-  }
-  if (ultima?.apoio || ultima?.copia) elemento(conversa, 'p', 'Usou apoio na resposta.');
-  elemento(conversa, 'p', revisao(resumo.interacao, hoje));
+  eixo(conteudo, 'Escuta', revisao(resumo.escuta, hoje),
+    [escutas[ultima?.escuta] ?? 'Escuta ainda sem registro.', destaque(ultima?.escuta)]);
+  eixo(conteudo, 'Conversa', revisao(resumo.interacao, hoje), resultadoDaConversa(ultima));
   if (resumo.autonomia) {
     elemento(conteudo, 'p', 'Resolveu em inglês e sem ajuda em situações diferentes.', 'perfil-resultado');
   }

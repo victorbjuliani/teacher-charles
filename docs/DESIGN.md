@@ -20,7 +20,7 @@ Nas boas-vindas, “Ir para meu plano” e “Ajuda” vêm logo depois do balã
 
 No catálogo, a área aberta pelo objeto do plano recebe o foco e um fundo menta. O contorno ferrugem fica para quem chega pelo teclado. A tela de cada habilidade repete o objeto da área ao lado do título.
 
-O caderno do Charles abre Progresso, Frases, Conta e Ajuda, ao lado do título. Uma linha fina separa os itens. Em Progresso, cada habilidade praticada mostra o objeto da área, o botão menta para revisar e, em verde, só o que a pessoa conseguiu. Sem registros, o caderno ocupa o centro e a ação principal leva às conversas. Mantenha no máximo um botão verde por estado da tela.
+O caderno do Charles abre Progresso, Frases, Conta e Ajuda, ao lado do título. Uma linha fina separa os itens. Em Progresso, cada habilidade praticada mostra o objeto da área e o botão menta para revisar. Em Escuta e em Conversa, a data da revisão fica na linha do nome, à direita e em ferrugem, e desce inteira quando não cabe. Abaixo há uma linha só de resultado. O verde marca apenas o que a pessoa conseguiu. Sem registros, o caderno ocupa o centro e a ação principal leva às conversas. Mantenha no máximo um botão verde por estado da tela.
 
 Quando a conta não abre ou a sessão termina, o retrato do Charles acompanha o recado e a única ação. O recado de uma conferência que falhou sai assim que a conta volta a responder. Depois da transcrição, o campo fica sem fundo até a pessoa tocar em “Editar texto”.
 

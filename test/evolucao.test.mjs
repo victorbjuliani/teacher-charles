@@ -537,7 +537,7 @@ test('orienta a próxima revisão quando escuta e conversa foram confirmadas de 
   const estado = resumo(dados, 1);
   assert.deepEqual(estado, {
     escuta: dia(4), interacao: dia(4), autonomia: false, total: 1,
-    orientacao: 'Na próxima revisão, tente entender de primeira e confirmar o combinado outra vez.'
+    orientacao: 'Na próxima revisão, tente de novo entender de primeira e confirmar o combinado.'
   });
   const escutaRepetida = salvar({}, base, 1, { escuta: 'repetida' });
   const falaApoiada = salvar({}, base, 1, { apoio: true });
