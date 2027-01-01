@@ -1,4 +1,4 @@
-import { ilustrar, inserirIcone, montarMesa, trazerParaVista } from './mesa-ui.js';
+import { ilustrar, inserirIcone, menuAberto, montarMesa, trazerParaVista } from './mesa-ui.js';
 
 function elemento(pai, tag, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tag);
@@ -132,6 +132,10 @@ function preferencias(ctx, primeira) {
       ouvir.focus({ preventScroll: true });
       respostas.remove();
     });
+    // Com o Menu aberto ou o foco já em outro controle, a pergunta aparece e a página fica parada.
+    const documento = tela.ownerDocument;
+    const foco = documento.activeElement;
+    if (menuAberto(documento) || (foco && ![ouvir, titulo, documento.body].includes(foco))) return;
     ouvir.focus({ preventScroll: true });
     trazerParaVista(titulo, salvar);
   }

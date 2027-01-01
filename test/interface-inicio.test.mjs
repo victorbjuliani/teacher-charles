@@ -633,6 +633,91 @@ test('a resposta sobre o som troca o recado sem mover a página, e um teste novo
   }
 });
 
+// Termina o teste de som das boas-vindas com o Menu e o foco onde `preparar` os deixar. O `body` e o Menu
+// só entram na tela falsa aqui.
+async function terminarTesteDeSom(preparar) {
+  const som = Promise.withResolvers();
+  const tela = fixture({}, { falar: () => som.promise });
+  inicio(tela.ctx);
+  const ouvir = tela.buscar('button', 'Testar o som');
+  const geometria = comGeometria(tela);
+  const menu = { open: false };
+  tela.documento.getElementById = id => id === 'menu' ? menu : null;
+  tela.documento.body = tela.documento.createElement('body');
+  const focos = [];
+  const focar = ouvir.focus;
+  ouvir.focus = opcoes => { focos.push(opcoes); focar.call(ouvir, opcoes); };
+  ouvir.click();
+  preparar({ tela, ouvir, menu });
+  const antes = tela.documento.activeElement;
+  som.resolve(true);
+  await setImmediate();
+  return { tela, ouvir, menu, focos, antes, ...geometria };
+}
+
+function conferirPergunta({ tela, recadoDoSom }, caso) {
+  assert.equal(recadoDoSom.textContent, 'Deu para ouvir?', caso);
+  assert.deepEqual(perguntas(tela).map(grupo => grupo.children.map(no => no.textContent)), [['Ouvi', 'Não ouvi']], caso);
+}
+
+function conferirParada(fim, caso) {
+  conferirPergunta(fim, caso);
+  assert.deepEqual(fim.rolagens, [], caso);
+  assert.deepEqual(fim.focos, [], caso);
+  assert.equal(fim.tela.documento.activeElement, fim.antes, caso);
+}
+
+test('nas boas-vindas com o Menu aberto no fim do teste de som, a pergunta aparece sem mover foco nem página', async () => {
+  for (const [caso, onde] of [
+    ['foco no botão do som', ({ ouvir }) => ouvir],
+    ['sem elemento em foco', ({ tela }) => tela.documento.body]
+  ]) {
+    conferirParada(await terminarTesteDeSom(alvos => {
+      alvos.menu.open = true;
+      alvos.tela.documento.activeElement = onde(alvos);
+    }), caso);
+  }
+});
+
+test('nas boas-vindas com o foco em outro controle no fim do teste de som, o foco e a página ficam onde estão', async () => {
+  for (const [caso, onde] of [
+    ['“Tamanho da letra”', tela => tela.campo('grande')],
+    ['lista de interesse', tela => tela.campo('interesse')],
+    ['“Ir para meu plano”', tela => tela.buscar('button', 'Ir para meu plano')],
+    ['“Ajuda”', tela => tela.buscar('button', 'Ajuda')],
+    ['resumo do cabeçalho', tela => tela.documento.createElement('summary')]
+  ]) {
+    conferirParada(await terminarTesteDeSom(({ tela }) => { tela.documento.activeElement = onde(tela); }), caso);
+  }
+});
+
+test('nas boas-vindas sem outro controle em foco, o teste de som leva o foco ao botão do som e move a página', async () => {
+  for (const [caso, onde] of [
+    ['botão do som', ({ ouvir }) => ouvir],
+    ['título', ({ tela }) => tela.todos('h1')[0]],
+    ['corpo da página', ({ tela }) => tela.documento.body],
+    ['nenhum elemento', () => null]
+  ]) {
+    const fim = await terminarTesteDeSom(alvos => { alvos.tela.documento.activeElement = onde(alvos); });
+    conferirPergunta(fim, caso);
+    assert.deepEqual(fim.focos, [{ preventScroll: true }], caso);
+    assert.equal(fim.tela.documento.activeElement, fim.ouvir, caso);
+    assert.deepEqual(fim.rolagens, [[0, 204]], caso);
+  }
+});
+
+test('a resposta sobre o som devolve o foco ao botão do som quando a pergunta nasceu com o Menu aberto', async () => {
+  for (const resposta of ['Ouvi', 'Não ouvi']) {
+    const { tela, ouvir, focos, rolagens } = await terminarTesteDeSom(({ menu }) => { menu.open = true; });
+    const escolhido = tela.buscar('button', resposta);
+    escolhido.focus();
+    escolhido.click();
+    assert.equal(tela.documento.activeElement, ouvir, resposta);
+    assert.deepEqual(focos, [{ preventScroll: true }], resposta);
+    assert.deepEqual(rolagens, [], resposta);
+  }
+});
+
 test('parar, falhar, voltar atrasado ou sair da tela não pergunta nem move a página, e Ajustes também não', async () => {
   const falha = 'O som não tocou. Você pode tentar de novo.';
   for (const [caso, abrir, tocou, agir, esperado] of [
