@@ -16,6 +16,8 @@ A prática livre abre com o convite do Charles, falar ou escrever, e três ideia
 
 Fraunces dá forma aos títulos curtos. Nunito fica com a leitura e as ações. Sobre o papel creme, use tinta escura, verde profundo para a ação principal e menta para as alternativas. Reserve o botão vermelho para parar a gravação. Nas boas-vindas, o teste de som também aparece em verde, porque é o primeiro passo. Nos Ajustes ele fica em menta e o verde vai para salvar. Acompanhe os ícones com rótulos e dê nome aos controles com ícone sozinho.
 
+Nas boas-vindas, “Ir para meu plano” e “Ajuda” vêm logo depois do balão, antes das listas de letra e de interesse. A lista de ajuda nas conversas fica só em Ajustes, e as boas-vindas guardam o valor que a conta já tem. Quando o teste de som termina, o recado pergunta “Deu para ouvir?” e dois botões em menta, “Ouvi” e “Não ouvi”, entram abaixo dele. Nesse momento, `trazerParaVista` recebe o título e “Ir para meu plano”. A resposta troca o recado no mesmo lugar e tira os botões, com a página parada. O recado do salvamento fica logo abaixo das ações. Se o salvamento falhar, o trecho da rolagem vai das ações até o erro.
+
 No catálogo, a área aberta pelo objeto do plano recebe o foco e um fundo menta. O contorno ferrugem fica para quem chega pelo teclado. A tela de cada habilidade repete o objeto da área ao lado do título.
 
 O caderno do Charles abre Progresso, Frases, Conta e Ajuda, ao lado do título. Uma linha fina separa os itens. Em Progresso, cada habilidade praticada mostra o objeto da área, o botão menta para revisar e, em verde, só o que a pessoa conseguiu. Sem registros, o caderno ocupa o centro e a ação principal leva às conversas. Mantenha no máximo um botão verde por estado da tela.

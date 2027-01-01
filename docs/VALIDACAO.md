@@ -103,7 +103,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 
 | Requisito | Prova | Resultado | Alcance |
 | --- | --- | --- | --- |
-| Primeira visita com som, letra e interesse opcional | Telas, Chrome | PASS | |
+| Primeira visita com som, letra e interesse opcional | `interface-inicio`, Telas, Chrome | PASS | “Ir para meu plano” inteiro em 390 × 720 nas duas letras, ao chegar e com a pergunta “Deu para ouvir?”. Leitor de tela no aparelho é NOT_RUN |
 | Catálogo por área, com foco na área escolhida | Telas, Chrome | PASS | |
 | Fala em inglês oculta até o pedido, na tela e na árvore de acessibilidade | Telas, Chrome | PASS | |
 | Caderno: guardar, ouvir, traduzir, usar, retirar e desfazer | Telas, Chrome | PASS | |
