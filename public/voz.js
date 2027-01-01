@@ -275,7 +275,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     function contar() {
       const passado = performance.now() - partida;
       tempo.textContent = `0:${String(Math.min(30, Math.floor(passado / 1000))).padStart(2, '0')} de 0:30`;
-      contagem = setTimeout(contar, 1000 - passado % 1000);
+      contagem = setTimeout(contar, Math.ceil(1000 - passado % 1000));
     }
 
     sinal.addEventListener('abort', cancelar, { once: true });
