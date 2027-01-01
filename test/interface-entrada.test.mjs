@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { criarCiclo } from '../public/ciclo-pagina.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
-import { lerRegras } from './support/regras-css.mjs';
+import { lerRegras, listarRegras } from './support/regras-css.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 
 const pasta = new URL('../public/', import.meta.url);
@@ -716,11 +716,8 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
   assert.match(css, /\.mast:has\(#menu\[open\]\)\s*{\s*z-index: 3;/);
   assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
-  // Só o painel do Menu sai da âncora de rolagem. Em `#menu` a regra não tem efeito, e no documento desligaria a âncora.
+  // Em `#menu` a regra não tem efeito sobre o painel.
   assert.ok(lerRegras('navegacao.css')('.menu-paginas').includes('overflow-anchor: none'));
-  const declaradas = readdirSync(pasta).filter(nome => nome.endsWith('.css')).flatMap(nome =>
-    [...fonte(nome).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/overflow-anchor/g)].map(() => nome));
-  assert.deepEqual(declaradas, ['navegacao.css']);
   assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
 
   assert.match(css, /\.charles-app \.avisos\s*{\s*width: min\(100% - 2rem, 46rem\); margin-inline: auto;/);
@@ -728,6 +725,28 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.match(css, /textarea\s*{[^}]*margin-bottom:\s*\.65rem/);
 });
 
+
+test('só o painel do Menu, a cena e a ponta do balão ficam fora da âncora de rolagem', () => {
+  for (const seletor of ['.mesa > .cena', '.balao-ponta']) {
+    assert.ok(lerRegras('interface.css')(seletor).includes('overflow-anchor: none'), seletor);
+  }
+  // Em `html`, `body` ou `#app` a regra desligaria a âncora que `conferirComeco` usa.
+  const folhas = readdirSync(pasta).filter(nome => nome.endsWith('.css'));
+  const declaradas = folhas.flatMap(nome => listarRegras(nome).flatMap(([consulta, seletor, declaracoes]) =>
+    declaracoes.flatMap(declaracao => {
+      const valor = declaracao.match(/^overflow-anchor\s*:\s*(.*)$/)?.[1];
+      return valor === undefined ? [] : [[nome, consulta, seletor, valor]];
+    })));
+  assert.deepEqual(declaradas, [
+    ['interface.css', '', '.charles-app .mesa > .cena', 'none'],
+    ['interface.css', '', '.charles-app .balao-ponta', 'none'],
+    ['navegacao.css', '', '.charles-app .menu-paginas', 'none']
+  ]);
+  // A contagem no texto das folhas pega uma regra que o leitor de regras deixe de ver.
+  const noTexto = folhas.flatMap(nome =>
+    [...fonte(nome).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/overflow-anchor/g)].map(() => nome));
+  assert.deepEqual(noTexto, ['interface.css', 'interface.css', 'navegacao.css']);
+});
 
 test('o pacote aplica destaque visual ao atalho que recebe aria-current ao navegar', () => {
   const f = fixture();
