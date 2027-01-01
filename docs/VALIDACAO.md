@@ -141,6 +141,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | #85 Orientar para a fala quem resolveu por escrito ou editando | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | No resultado e no progresso |
 | #89 Recado e lugar ao voltar, e “Parar gravação” com o celular deitado | Chrome, Telas, `guiada`, `interface-ciclo`, `interface-conversa` | PASS | Alcance nas linhas de voz e de interface. No aparelho é NOT_RUN |
 | #129 Uma linha de resultado por eixo em Meu progresso, com a data na linha do nome | `interface-perfil`, `evolucao`, `guiada`, Telas | PASS | Estrutura, textos, ordem de leitura e regras de estilo. A suíte não mede largura nem contraste |
+| #145 Linha em Meu plano sobre a última conversa e a revisão | `evolucao`, `interface-inicio` | PASS | Regra, textos, marcação e regras de estilo, com relógio fixo e dados sintéticos. A suíte não mede posição nem largura; a medida no Chrome é da coordenação. No aparelho é NOT_RUN |
 
 As #69, #76, #78, #79, #80, #82, #83, #84, #86, #87 e #90 são as entregas dessas issues e do polimento anterior.
 

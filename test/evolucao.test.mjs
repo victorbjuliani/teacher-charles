@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inedita, recomendar, registrar, resumir } from '../public/evolucao.js';
+import { inedita, lembrar, recomendar, registrar, resumir } from '../public/evolucao.js';
 
 const dia = (d, hora = 0) => new Date(2026, 0, d, hora).getTime();
 const cena = (id, tipo, habilidade = 'combinar', outros = {}) => Object.freeze({
@@ -663,4 +663,128 @@ test('escuta devida, outra situação e catálogo esgotado continuam antes do co
     assert.equal(resumo(unica, 1, [base]).orientacao,
       'Falta experimentar em outra situação. Continue praticando em uma conversa conhecida.');
   }
+});
+
+const cafe = cena('cafe', 'base', 'combinar', { titulo: 'Vamos tomar um café?' });
+const parque = cena('parque', 'mudanca', 'combinar', { titulo: 'Caminhada no parque' });
+const trem = cena('trem', 'base', 'transporte', { titulo: 'Uma passagem de trem' });
+const doPlano = Object.freeze([cafe, parque, trem]);
+// Sem campos, a conversa foi independente e revisa em 3 dias. Com `apoio`, no dia seguinte.
+const feito = (c, quando, campos) => Object.freeze({ id: c.id, versao: 1, ...evidencia(quando, campos) });
+const semData = { escuta: 'falha' };
+const ajuda = { apoio: true };
+const lembranca = (c, passados, faltam = null) => ({ titulo: c.titulo, passados, faltam });
+const lembrado = (progresso, agora, dados = {}) =>
+  lembrar(Object.freeze({ ...dados, progresso: Object.freeze(progresso) }), doPlano, agora);
+
+for (const [situacao, progresso, agora, esperado, dados] of [
+  ['nenhuma conversa concluída', [], dia(10), null,
+    { pendentes: { cafe: { etapa: 'virada', quando: dia(9) } }, legado: { tentativas: [{ id: 'cafe', quando: dia(9) }] } }],
+  ['feita hoje, revisão amanhã', [feito(cafe, dia(10, 12), ajuda)], dia(10, 20), lembranca(cafe, 0, 1)],
+  ['feita hoje, revisão em 3 dias', [feito(cafe, dia(10, 12))], dia(10, 20), lembranca(cafe, 0, 3)],
+  ['feita ontem, revisão em 2 dias', [feito(cafe, dia(10, 12))], dia(11, 8), lembranca(cafe, 1, 2)],
+  ['feita ontem, revisão hoje', [feito(cafe, dia(10, 12), ajuda)], dia(11, 8), lembranca(cafe, 1)],
+  // A segunda independente, já na data, alonga o intervalo para 7 dias.
+  ['feita há 3 dias, revisão em 4 dias', [feito(cafe, dia(4, 12)), feito(cafe, dia(7, 12))], dia(10, 8),
+    lembranca(cafe, 3, 4)],
+  ['feita há 2 dias, revisão atrasada', [feito(cafe, dia(10, 12), ajuda)], dia(12, 8), null],
+  ['feita há 3 dias, revisão hoje', [feito(cafe, dia(10, 12))], dia(13, 8), null],
+  ['feita hoje, sem data de revisão', [feito(cafe, dia(10, 12), semData)], dia(10, 20), lembranca(cafe, 0)],
+  ['feita ontem, sem data de revisão', [feito(cafe, dia(10, 12), semData)], dia(11, 8), lembranca(cafe, 1)],
+  ['feita há 2 dias, sem data de revisão', [feito(cafe, dia(10, 12), semData)], dia(12, 8), null],
+  ['feita hoje, com revisão devida hoje em outra habilidade',
+    [feito(trem, dia(9, 12), ajuda), feito(cafe, dia(10, 12))], dia(10, 20), lembranca(cafe, 0)],
+  ['feita ontem, com revisão atrasada em outra habilidade',
+    [feito(trem, dia(7, 12), ajuda), feito(cafe, dia(10, 12))], dia(11, 8), lembranca(cafe, 1)],
+  ['feita há 2 dias, com revisão devida em outra habilidade',
+    [feito(trem, dia(7, 12), ajuda), feito(cafe, dia(10, 12))], dia(12, 8), null],
+  // `parque` marcou a revisão da habilidade para o dia 12, e praticar antes dela não a adia.
+  ['várias concluídas', [feito(trem, dia(8, 12)), feito(parque, dia(9, 12)), feito(cafe, dia(10, 12))], dia(10, 20),
+    lembranca(cafe, 0, 2)],
+  ['uma conversa pausada e outra concluída', [feito(cafe, dia(10, 12))], dia(11, 8), lembranca(cafe, 1, 2),
+    { pendentes: { trem: { etapa: 'virada', quando: dia(11, 7) } } }],
+  ['registro no futuro', [feito(cafe, dia(9, 12)), feito(parque, dia(10, 21))], dia(10, 20), lembranca(cafe, 1, 2)],
+  ['cena fora do catálogo', [feito(cafe, dia(9, 12)), feito(base, dia(10, 12))], dia(10, 20), lembranca(cafe, 1, 2)]
+]) {
+  test(`a linha do plano segue a regra: ${situacao}`, () => {
+    assert.deepEqual(lembrado(progresso, agora, dados), esperado);
+  });
+}
+
+test('a linha do plano escolhe a conversa pela data do registro, não pela posição', () => {
+  const antes = feito(parque, dia(9, 12));
+  const depois = feito(cafe, dia(10, 12));
+  for (const progresso of [[antes, depois], [depois, antes]]) {
+    assert.equal(lembrado(progresso, dia(10, 20)).titulo, cafe.titulo);
+  }
+});
+
+test('a linha do plano conta o registro gravado neste instante e passa por cima dos inválidos', () => {
+  assert.deepEqual(lembrado([feito(cafe, dia(10, 12))], dia(10, 12)), lembranca(cafe, 0, 3));
+  const invalidos = [null, feito(cafe, dia(9, 12)), feito(parque, dia(10, 12) + .5)];
+  assert.deepEqual(lembrado(invalidos, dia(10, 20)), lembranca(cafe, 1, 2));
+  assert.equal(lembrar(undefined, doPlano, dia(10)), null);
+  assert.equal(lembrar({}, doPlano, dia(10)), null);
+});
+
+test('a linha do plano não deixa um registro no futuro mudar a data da revisão', () => {
+  const progresso = [feito(cafe, dia(9, 12)), feito(parque, dia(10, 21), ajuda)];
+  assert.deepEqual(lembrado(progresso, dia(10, 20)), lembranca(cafe, 1, 2));
+});
+
+test('a linha do plano mantém uma conversa antiga enquanto a revisão está por vir', () => {
+  // Três conversas independentes, cada uma já na data, levam o intervalo a 14 dias.
+  const progresso = [1, 4, 11].map(d => feito(cafe, dia(d, 12)));
+  assert.deepEqual(lembrado(progresso, dia(21, 8)), lembranca(cafe, 10, 4));
+});
+
+test('a linha do plano usa a revisão mais próxima da habilidade da última conversa', () => {
+  const agora = dia(10, 20);
+  assert.equal(lembrado([feito(cafe, dia(10, 12), { escuta: 'repetida' })], agora).faltam, 1, 'escuta antes');
+  assert.equal(lembrado([feito(cafe, dia(10, 12), ajuda)], agora).faltam, 1, 'conversa antes');
+  const outraAntes = [feito(trem, dia(10, 8), ajuda), feito(cafe, dia(10, 12))];
+  assert.deepEqual(lembrado(outraAntes, agora), lembranca(cafe, 0, 3));
+  const outraDepois = [feito(trem, dia(10, 8)), feito(cafe, dia(10, 12), ajuda)];
+  assert.deepEqual(lembrado(outraDepois, agora), lembranca(cafe, 0, 1));
+});
+
+test('a linha do plano conta o ensaio como conversa feita, com ou sem confirmação', () => {
+  for (const ensaiou of [true, false]) {
+    // A conversa guiada grava todo ensaio sem resolver.
+    const ensaio = feito(cafe, dia(10, 12), { modo: 'ensaio', resolveu: false, ensaiou });
+    assert.deepEqual(lembrado([ensaio], dia(10, 20)), lembranca(cafe, 0, 1));
+  }
+});
+
+function noFuso(t, zona) {
+  const fuso = process.env.TZ;
+  t.after(() => {
+    if (fuso === undefined) delete process.env.TZ;
+    else process.env.TZ = fuso;
+  });
+  process.env.TZ = zona;
+}
+
+test('a linha do plano conta dias de meia-noite a meia-noite no fuso do aparelho', t => {
+  noFuso(t, 'America/Sao_Paulo');
+  // Às 23h em São Paulo o dia já virou em UTC, e até as 8h passam só 9 horas.
+  assert.deepEqual(lembrado([feito(cafe, dia(10, 23))], dia(11, 8)), lembranca(cafe, 1, 2));
+});
+
+test('a linha do plano conta dias inteiros quando o horário de verão muda', t => {
+  noFuso(t, 'America/New_York');
+  const local = (mes, d) => new Date(2026, mes, d, 12).getTime();
+  // Em 8 de março o dia tem 23 horas; em 1º de novembro, 25.
+  const marco = [feito(cafe, local(2, 7))];
+  assert.deepEqual(lembrado(marco, local(2, 7)), lembranca(cafe, 0, 3));
+  assert.deepEqual(lembrado(marco, local(2, 9)), lembranca(cafe, 2, 1));
+  assert.deepEqual(lembrado([feito(cafe, local(9, 31))], local(10, 2)), lembranca(cafe, 2, 1));
+});
+
+test('a linha do plano conta a revisão por dias na primeira hora de um dia de 25 horas', t => {
+  noFuso(t, 'America/New_York');
+  const progresso = [feito(cafe, new Date(2026, 9, 30, 12).getTime())];
+  // À 0h30 de 1º de novembro faltam 24 h 30 min para o dia da revisão, que é o seguinte.
+  const agora = new Date(2026, 10, 1, 0, 30).getTime();
+  assert.deepEqual(lembrado(progresso, agora), lembranca(cafe, 2, 1));
 });

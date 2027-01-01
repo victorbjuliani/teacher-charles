@@ -1,3 +1,4 @@
+import { lembrar } from './evolucao.js';
 import { ilustrar, inserirIcone, menuAberto, montarMesa, trazerParaVista } from './mesa-ui.js';
 
 function elemento(pai, tag, texto = '', classe = '') {
@@ -34,6 +35,13 @@ function tituloIlustrado(pai, tag, texto, grupo) {
   return titulo;
 }
 
+function fraseDoLembrete({ titulo, passados, faltam }) {
+  const dia = passados === 0 ? 'Hoje' : passados === 1 ? 'Ontem' : `Há ${passados} dias`;
+  const feita = `${dia} você fez “${titulo}”.`;
+  if (faltam === null) return feita;
+  return `${feita} A revisão chega ${faltam === 1 ? 'amanhã' : `em ${faltam} dias`}.`;
+}
+
 export function inicio(ctx) {
   if (!ctx.confirmados.preferencias?.boasVindas) return preferencias(ctx, true);
 
@@ -50,6 +58,8 @@ export function inicio(ctx) {
   }
 
   const atalhos = elemento(tela, 'section', '', 'plano-atalhos faixa-xadrez');
+  const lembrete = lembrar(ctx.confirmados, ctx.cenas);
+  if (lembrete) elemento(atalhos, 'p', fraseDoLembrete(lembrete), 'plano-lembrete');
   elemento(atalhos, 'h2', 'Seu plano de conversas');
   const areas = elemento(atalhos, 'div', '', 'plano-areas');
   for (const nome of new Set(ctx.habilidades.map(item => item.grupo))) {
