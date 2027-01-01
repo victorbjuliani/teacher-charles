@@ -139,6 +139,34 @@ test('o grupo das alternativas recebe o foco sem contorno', () => {
   conferir(guiada, [['.guiada-escolhas:focus', '', 'outline: none']]);
 });
 
+// Entrada nova só entra nesta lista se a regra não alcançar o grupo das alternativas.
+test('as folhas que a tela carrega só têm as declarações de contorno já conferidas', () => {
+  const ler = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
+  const pagina = ler('index.html');
+  const folhas = [...pagina.matchAll(/<link\b[^>]*>/g)].filter(([tag]) => tag.includes('rel="stylesheet"'))
+    .map(([tag]) => tag.match(/href="([^"]+)"/)[1]);
+  assert.ok(folhas.includes('guiada.css'));
+  const estilos = [...folhas.map(nome => [nome, ler(nome)]),
+    ...[...pagina.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => ['index.html', css])];
+  const contornos = [];
+  for (const [folha, css] of estilos) {
+    // Só o bloco mais interno casa, então entram também as regras de dentro de `@media` e `@container`.
+    for (const [, seletor, corpo] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      for (const declaracao of corpo.split(';').map(item => item.trim())) {
+        if (!/^(outline(-style|-width|-color)?|all)\s*:/i.test(declaracao)) continue;
+        contornos.push([folha, seletor.trim().replace(/\s+/g, ' '), declaracao]);
+      }
+    }
+  }
+  assert.deepEqual(contornos, [
+    ['charles.css', 'a:focus-visible,button:focus-visible', 'outline:3px solid var(--rust)'],
+    ['charles.css', 'h1:focus', 'outline:none'],
+    ['interface.css', '.charles-app :is(button, a, input, select, textarea, summary, h2):focus-visible, .charles-app select:focus-visible + .plano-valor',
+      'outline: 3px solid var(--rust, #923616)'],
+    ['guiada.css', '.guiada-escolhas:focus', 'outline: none']
+  ]);
+});
+
 test('ao gravar, os controles de escuta saem do balão, o aviso do gravador fica e a parada é vermelha', () => {
   conferir(fala, [
     ['.conversa:has(.voz-ativa) .balao :is(.onda, .fala-ritmos, .acoes, details, [role="status"]):not(.voz *)', '', 'display: none'],
