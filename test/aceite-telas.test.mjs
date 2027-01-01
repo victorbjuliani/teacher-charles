@@ -860,7 +860,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     const base = pacote.abrir(t, comServicos());
     const disse = 'Foi isso que você disse?';
     const duvida = { tipo: 'duvida', trecho: 'ten', alternativa: 'two' };
-    const escutado = [['Friday at ten.', duvida], ['Friday at nine.'], ['Friday at eight.'], ['Friday at seven.']];
+    const escutado = [['Friday at ten.', duvida], ['Friday at nine.'], ['Friday at eight.'], ['Friday at seven.'], ['Friday at six.']];
     let portao;
     t.after(() => portao?.resolve());
     const navegador = criarNavegador(t, {
@@ -940,6 +940,21 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.ok(lido.includes(`Ao confirmar, você envia o tema, esta resposta e as falas desta rodada para ${avisoPratica.processador}.`));
     assert.equal(JSON.parse(navegador.enviados('/api/pratica')[1].corpo).historico[1].texto, 'Friday at seven.');
     assert.equal(lidos.length, 5, 'Quatro áudios e um texto');
+
+    // Com os envios bloqueados não há gravador. O recado do descarte fica na tela e muda de novo depois que ela volta.
+    await transcrever('Gravar minha resposta');
+    await tela.ver('Friday at six.');
+    await tela.tocar('Bloquear novos envios');
+    tela.alternar(true);
+    const semGravador = 'A gravação foi descartada ao ocultar a página. Novos envios bloqueados. Você pode reler o aviso quando quiser.';
+    const estado = [...tela.doc.documentElement.nos()].find(no => no.getAttribute('role') === 'status' && no.textContent === semGravador);
+    assert.ok(estado, 'O recado já está na tela escondida');
+    tela.alternar(false);
+    await tela.ate(() => !tela.doc.getElementById('app').hidden && !estado.textContent, () => 'O recado não saiu na volta');
+    await tela.ver(semGravador);
+    assert.deepEqual([tela.titulo, tela.foco.rotulo], [fala.ingles, 'Ler aviso e tentar reconectar'], 'O foco volta ao botão que a pessoa usou');
+    assert.equal(tela.tem('Retomar minha resposta'), false);
+    assert.equal(lidos.length, 6, 'Só o áudio novo saiu');
     tela.fechar();
   });
 

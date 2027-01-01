@@ -1579,6 +1579,8 @@ test('retorno oral livre descarta a dica de uma resposta incompleta substituída
 
 const disse = 'Foi isso que você disse?';
 const recadoDoDescarte = 'A gravação foi descartada ao ocultar a página.';
+const bloqueioNaTela = 'Novos envios bloqueados. Você pode reler o aviso quando quiser.';
+const descarteSemGravador = `${recadoDoDescarte} ${bloqueioNaTela}`;
 const fraseDoAviso = 'Ao confirmar, você envia o tema, esta resposta e as falas desta rodada para Anthropic.';
 const duvidaOito = { tipo: 'duvida', trecho: 'eight', alternativa: 'late' };
 const rascunhoEscrito = 'Maybe on Saturday.';
@@ -1878,12 +1880,23 @@ test('fala conferida: ocultar descarta a transcrição sem edição e deixa o re
     assert.equal(tela.estados.recados.length, 1);
     assert.equal(retomada(tela), null);
   });
-  await t.test('com os envios bloqueados, sem gravador', async () => {
+  // Sem gravador, a tela diz o descarte e o bloqueio, qualquer que fosse o recado anterior.
+  const semGravador = {
+    'com os envios bloqueados': [bloqueioNaTela],
+    'com a consulta do aviso que falhou': ['Não consegui consultar o aviso. Tente reconectar ou pratique com os áudios.', new TypeError('Rede sintética')],
+    'com a conversa indisponível': ['A conversa livre está indisponível. Você pode praticar com os áudios.', { ativo: false }]
+  };
+  for (const [caso, [anterior, consulta]] of Object.entries(semGravador)) await t.test(`${caso}, sem gravador`, async () => {
     const tela = await comecar();
     falou(tela);
     tela.clicar('Bloquear novos envios');
+    if (consulta) {
+      tela.fila.GET.push(consulta);
+      await tela.clicar('Ler aviso e tentar reconectar');
+    }
+    assert.equal(tela.status(), anterior);
     esconder(tela);
-    assert.deepEqual([tela.estados.recados, tela.status()], [[], recadoDoDescarte]);
+    assert.deepEqual([tela.estados.recados, tela.status()], [[], descarteSemGravador]);
     assert.equal(retomada(tela), null);
   });
   await t.test('com o aviso sendo consultado de novo', async () => {
@@ -1894,8 +1907,69 @@ test('fala conferida: ocultar descarta a transcrição sem edição e deixa o re
     tela.clicar('Ler aviso e tentar reconectar');
     esconder(tela);
     assert.equal(tela.requisicoes.at(-1).signal.aborted, true, 'a consulta para, como hoje');
-    assert.equal(tela.status(), recadoDoDescarte);
+    assert.equal(tela.status(), descarteSemGravador);
     assert.ok(tela.botao('Ler aviso e tentar reconectar'));
+  });
+});
+
+test('fala conferida: na volta, o recado do descarte sem gravador sai e entra uma vez, sem mexer no foco', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const passar = () => t.mock.timers.tick(150);
+  // Como no ciclo da página: a volta põe a tela no alto, devolve o foco e só então chama o gancho.
+  async function voltando({ bloquear = true, falada = true } = {}) {
+    const tela = await comecar({ geometria: true });
+    if (falada) falou(tela);
+    if (bloquear) tela.clicar('Bloquear novos envios');
+    esconder(tela);
+    tela.procurar(no => no.tag === 'h1').focus();
+    return tela;
+  }
+  function gancho(tela) {
+    const { doc } = tela, foco = doc.activeElement;
+    doc.movimentos.length = 0;
+    doc.defaultView.scrollY = 0;
+    tela.comecarNoAlto();
+    assert.equal(doc.activeElement, foco);
+    return doc.movimentos.map(([tipo]) => tipo);
+  }
+  await t.test('uma vez só', async () => {
+    const tela = await voltando();
+    assert.equal(tela.status(), descarteSemGravador, 'o texto já está na tela antes da volta');
+    assert.deepEqual(gancho(tela), ['rola'], 'a página desce até o trecho, e ninguém recebe foco');
+    t.mock.timers.tick(149);
+    assert.equal(tela.status(), '', 'o recado sai e entra depois da tela');
+    passar();
+    assert.equal(tela.status(), descarteSemGravador);
+    assert.deepEqual(gancho(tela), ['rola'], 'a navegação também desce');
+    assert.equal(tela.status(), descarteSemGravador, 'a navegação não anuncia de novo');
+  });
+  await t.test('um recado novo não é trocado pelo do descarte', async () => {
+    const tela = await voltando();
+    gancho(tela);
+    tela.fila.GET.push(new Promise(() => {}));
+    tela.clicar('Ler aviso e tentar reconectar');
+    passar();
+    assert.equal(tela.status(), 'Consultando o aviso…');
+  });
+  await t.test('com o aviso de volta, a tela não diz que os envios estão bloqueados', async () => {
+    const tela = await voltando();
+    gancho(tela);
+    await tela.clicar('Ler aviso e tentar reconectar');
+    passar();
+    assert.equal(tela.status(), '');
+    assert.ok(tela.botao('Bloquear novos envios'));
+  });
+  await t.test('sem descarte', async () => {
+    const tela = await voltando({ falada: false });
+    gancho(tela);
+    assert.equal(tela.status(), bloqueioNaTela);
+  });
+  await t.test('com o gravador na tela', async () => {
+    const tela = await voltando({ bloquear: false });
+    assert.equal(tela.estados.recados.length, 1);
+    await tela.clicar('Guardar frase');
+    gancho(tela);
+    assert.equal(tela.status(), 'Frase guardada.');
   });
 });
 
@@ -1932,6 +2006,28 @@ test('fala conferida: depois de uma tentativa de envio que falhou, ocultar não 
     assert.equal(tela.estados.recados.length, 1, 'a tentativa não passa para a transcrição seguinte');
     assert.deepEqual(retomada(tela), escrita(rascunhoEscrito));
   });
+});
+
+test('fala conferida: “Enviar resposta” com os envios bloqueados não conta como tentativa, e ocultar descarta', async () => {
+  const tela = await comecar();
+  falou(tela);
+  tela.clicar('Bloquear novos envios');
+  await tela.clicar('Enviar resposta');
+  assert.equal(tela.post().length, 1, 'só o envio do tema');
+  esconder(tela);
+  assert.equal(retomada(tela), null);
+});
+
+test('fala conferida: a mesma frase transcrita depois de um 409 não sai do aparelho nem conta como tentativa', async () => {
+  const tela = await comecar({ respostas: [professor, json({}, 409)] });
+  falou(tela);
+  await tela.clicar('Enviar resposta');
+  falou(tela);
+  await tela.clicar('Enviar resposta');
+  assert.match(tela.status(), /^Esse envio já foi recebido/);
+  assert.equal(tela.post().length, 2, 'o tema e a primeira transcrição');
+  esconder(tela);
+  assert.equal(retomada(tela), null);
 });
 
 test('fala conferida: com o envio confirmado em curso, ocultar não descarta, e a resposta entra na conversa', async () => {

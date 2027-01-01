@@ -9,6 +9,7 @@ const respostasPorRodada = 6;
 const camposAviso = ['processador', 'finalidade', 'retencao', 'versaoAviso'];
 const camposFala = ['ingles', 'traducao', 'dica', 'exemplo', 'sentido'];
 const indisponivel = 'A conversa livre está indisponível. Você pode praticar com os áudios.';
+const bloqueio = 'Novos envios bloqueados. Você pode reler o aviso quando quiser.';
 const descarte = 'O diálogo e os rascunhos desta prática serão descartados.';
 const perguntas = {
   sair: { titulo: 'Sair da conversa?', frase: descarte, manter: 'Continuar a conversa', descartar: 'Sair e descartar' },
@@ -194,7 +195,7 @@ export function livre(ctx, temaInicial = '') {
     pararVoz();
     pararEscuta();
     atualizar();
-    mensagem('Novos envios bloqueados. Você pode reler o aviso quando quiser.');
+    mensagem(bloqueio);
   }
 
   function limparDialogo() {
@@ -703,9 +704,17 @@ export function livre(ctx, temaInicial = '') {
     if (!falada || falada.tentou) return;
     descartarFala();
     ir('inicio');
+    if (gravador) return gravador.avisar(recadoAoOcultar);
     // Com os envios bloqueados não há gravador, e o recado vai para a tela.
-    if (gravador) gravador.avisar(recadoAoOcultar);
-    else mensagem(recadoAoOcultar);
+    mensagem(`${recadoAoOcultar} ${bloqueio}`);
+    // O leitor de tela só anuncia o que muda numa região já exposta. Na volta, e só nela, o recado sai e entra depois da tela.
+    ctx.aoComecarNoAlto?.(() => {
+      ctx.aoComecarNoAlto(verTrecho);
+      verTrecho();
+      const recado = estado.textContent;
+      mensagem('');
+      setTimeout(() => { if (!aviso && !estado.textContent) mensagem(recado); }, 150);
+    });
   }
   doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
   janela.addEventListener?.('pagehide', ocultar, { signal: vida.signal });
