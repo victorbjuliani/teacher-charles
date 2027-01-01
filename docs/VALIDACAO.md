@@ -118,6 +118,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Uso por teclado, com foco visível, Esc no menu e foco no título da etapa | Chrome | PASS | Plano, guiada e prática livre em 390 e 1280 px |
 | Controles com nome acessível | Chrome | PASS | Árvore de acessibilidade |
 | Sem animação com movimento reduzido | Chrome | PASS | Durante a escuta |
+| Só tema claro, declarado na página e na folha principal | `interface-inicio` | PASS | Declarações presentes. No aparelho é NOT_RUN |
 | TalkBack e outros leitores de tela, com os dois idiomas | Leitor de tela | NOT_RUN | |
 | Teclado virtual, rotação, gesto de voltar e fonte do sistema | Aparelho físico | NOT_RUN | |
 

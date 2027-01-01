@@ -8,6 +8,7 @@
   --white:oklch(100% 0 0);--red:oklch(46% .156 27);
   --ease:cubic-bezier(.25,1,.5,1);
   --base:1.125rem;--edge:clamp(1rem,4vw,4rem);
+  color-scheme:only light;
   font:100% Nunito, sans-serif;color:var(--text);background-color:var(--paper);
 }
 :root.large{font-size:117.5%}

@@ -778,6 +778,23 @@ test('a entrada aplica o tema e os alvos continuam restritos à classe da interf
   assert.match(css, /\.principal\s*{[^}]*min-height:\s*56px;/);
 });
 
+test('a página e a folha declaram que o aplicativo só tem tema claro', () => {
+  const ler = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
+  const pagina = ler('index.html').replace(/<!--[\s\S]*?-->/g, '');
+  const cabeca = pagina.match(/<head>([\s\S]*?)<\/head>/)[1];
+  assert.ok(cabeca.includes('<meta name="color-scheme" content="only light">'), 'o head declara o tema claro');
+  assert.equal([...pagina.matchAll(/<meta\b[^>]*\bcolor-scheme\b[^>]*>/gi)].length, 1, 'um só meta de color-scheme');
+  const raiz = lerRegras('charles.css')(':root').filter(item => /^color-scheme\s*:/i.test(item));
+  assert.deepEqual(raiz.map(item => item.split(':')[1].trim()), ['only light']);
+  const folhas = [...pagina.matchAll(/<link rel="stylesheet" href="([\w-]+\.css)">/g)].map(([, nome]) => nome);
+  assert.ok(folhas.includes('charles.css'));
+  const estilos = [...folhas.map(ler), ...[...pagina.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => css)]
+    .map(css => css.replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
+  const valores = [...estilos.matchAll(/(?<![\w-])color-scheme\s*:\s*([^;}]*)/gi)].map(([, valor]) => valor.trim());
+  assert.deepEqual([...new Set(valores)], ['only light']);
+  assert.doesNotMatch(pagina + estilos, /prefers-color-scheme/i);
+});
+
 test('tema realça o catálogo e o progresso somente em dispositivos com hover', () => {
   const css = readFileSync(new URL('../public/interface.css', import.meta.url), 'utf8');
   assert.equal([...css.matchAll(/\.charles-app [^{}]+:hover\s*{/g)].length, 1);
