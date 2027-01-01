@@ -13,6 +13,7 @@ const camposConsentimento = [
 const textoValido = texto => typeof texto === 'string' && texto.trim().length > 0;
 const avisoValido = aviso => aviso?.ativo === true && aviso.maxMs === maxMs &&
   avisos.every(([, campo]) => textoValido(aviso[campo]));
+export const recadoAoOcultar = 'A gravação foi descartada ao ocultar a página.';
 let som, ultimaDescricao = 0;
 
 export function pararAudio() {
@@ -116,9 +117,21 @@ function observacaoValida(dados, texto) {
   }
 }
 
+// A dúvida tem as mesmas palavras na conferência do gravador e na da prática livre.
+export function montarDuvida(doc, pronuncia) {
+  if (pronuncia?.tipo !== 'duvida') return;
+  const criar = (tipo, textContent, dados) => Object.assign(doc.createElement(tipo), { textContent, ...dados });
+  const citar = trecho => criar('q', trecho, { lang: 'en' });
+  const pergunta = criar('p', '', { id: 'voz-duvida-' + ++ultimaDescricao });
+  pergunta.append(criar('span', 'Entendi '), citar(pronuncia.trecho),
+    criar('span', '. Você quis dizer '), citar(pronuncia.alternativa), criar('span', '?'));
+  return pergunta;
+}
+
+// Com `semConferencia`, a transcrição vai direto a quem montou o gravador, que a mostra para conferir.
 export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, aoEnsaio, aoExpirar, aoVoltarAoInicio,
   rotulo = 'Gravar minha resposta', avisoTexto = '', copiarTexto = false,
-  aceitarAnalise = true, somenteEnsaio = false, suaVez }) {
+  aceitarAnalise = true, somenteEnsaio = false, semConferencia = false, suaVez }) {
   const doc = container.ownerDocument;
   const vida = new AbortController();
   let vez, espera, gravacao, wav, chave;
@@ -390,7 +403,11 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       if (!textoValido(dados?.texto)) return local('Não apareceu texto na transcrição. Você pode regravar ou escrever.', false);
       gravacao = wav = null;
       const texto = dados.texto.trim();
-      conferir(texto, comAnalise ? observacaoValida(dados.pronuncia, texto) : undefined);
+      const pronuncia = comAnalise ? observacaoValida(dados.pronuncia, texto) : undefined;
+      if (!semConferencia) return conferir(texto, pronuncia);
+      // A entrega encontra o gravador já no início, sem gravação pendente.
+      inicio('', false);
+      aoConfirmar(texto, 'fala', pronuncia);
     } catch {
       if (sinal.aborted) return;
       if (!aviso) return local('Não consegui consultar o aviso. Você pode tentar de novo ou escrever.');
@@ -456,18 +473,10 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     const resposta = Object.assign(criar('textarea'), { value: texto, readOnly: true });
     const campo = criar('label', copiarTexto ? 'Sua transcrição' : 'Sua resposta');
     campo.append(resposta);
-    const duvida = pronuncia?.tipo === 'duvida';
-    let pergunta;
-    const observacoes = [];
-    if (duvida) {
-      const citar = trecho => Object.assign(criar('q', trecho), { lang: 'en' });
-      pergunta = criar('p');
-      pergunta.append(criar('span', 'Entendi '), citar(pronuncia.trecho),
-        criar('span', '. Você quis dizer '), citar(pronuncia.alternativa), criar('span', '?'));
-      pergunta.id = 'voz-duvida-' + ++ultimaDescricao;
-      resposta.setAttribute('aria-describedby', pergunta.id);
-      observacoes.push(pergunta);
-    }
+    let pergunta = montarDuvida(doc, pronuncia);
+    const observacoes = pergunta ? [pergunta] : [];
+    const duvida = Boolean(pergunta);
+    if (duvida) resposta.setAttribute('aria-describedby', pergunta.id);
     let editada = false;
     const editar = botao('Editar texto', controle => {
       resposta.readOnly = false;
@@ -508,7 +517,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     limpar();
   }
   const aoOcultar = () => {
-    if (vez) inicio('A gravação foi descartada ao ocultar a página.', false);
+    if (vez) inicio(recadoAoOcultar, false);
   };
   doc.addEventListener('visibilitychange', () => {
     if (doc.hidden) aoOcultar();
@@ -521,5 +530,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
   // Até a permissão do microfone chegar, a tentativa existe e ainda não há áudio.
   desmontar.esperando = () => Boolean(vez) && vez === espera;
   desmontar.gravando = () => Boolean(corpo.querySelector('.voz-parar'));
+  desmontar.gravar = iniciar;
+  desmontar.avisar = mensagem => inicio(mensagem, false);
   return desmontar;
 }

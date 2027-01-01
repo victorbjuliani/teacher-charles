@@ -75,6 +75,7 @@ class Elemento extends EventTarget {
   getBoundingClientRect() { return this.ownerDocument.medir?.(this) ?? { top: 0, bottom: 0 }; }
   setAttribute(chave, valor) { this.atributos.set(chave, valor); }
   getAttribute(chave) { return this.atributos.get(chave); }
+  removeAttribute(chave) { this.atributos.delete(chave); }
   clicar() {
     if (this.disabled) return;
     const evento = new Event('click', { cancelable: true });
@@ -107,8 +108,9 @@ const opaca = 'conta-de-teste';
 const json = (dados, status) => Response.json(dados, { status });
 
 // No resumo, o título e os botões não têm classe própria. As posições são as do protótipo em 390 × 720.
+// A de “Enviar resposta” é inventada: abaixo da janela, para a conferência da fala precisar descer.
 const medidasDoResumo = {
-  'h2 Conferir e continuar': [717, 741], 'button Confirmar resumo e continuar': [1053, 1109], 'button Encerrar': [1119, 1163]
+  'button Enviar resposta': [900, 960], 'h2 Conferir e continuar': [717, 741], 'button Confirmar resumo e continuar': [1053, 1109], 'button Encerrar': [1119, 1163]
 };
 
 // Uma página com medidas. O gravador aumenta a linha de “Escrever”, e quem está fora da página mede zero.
@@ -144,7 +146,8 @@ function montar({
   const navegacoes = [];
   const recomendacoes = [];
   const estados = {
-    expirou: 0, parou: 0, desmontouVoz: 0, salvar: [], guardar: [], fala: [], voz: [], locaisVoz: [], sugestoes: [], resumos: []
+    expirou: 0, parou: 0, desmontouVoz: 0, salvar: [], guardar: [], fala: [], voz: [], locaisVoz: [], sugestoes: [], resumos: [],
+    gravar: [], recados: []
   };
   const habilidades = [{ id: 'reservas', titulo: 'Fazer uma reserva', descritor: hotel },
     { id: 'transporte', titulo: 'Usar transporte', descritor: 'Quero confirmar a plataforma.' }];
@@ -196,6 +199,9 @@ function montar({
         desmontar.pendente = () => estados.vozPendente === true;
         desmontar.gravando = () => estados.gravando === true;
       }
+      const naTela = () => raiz.contains(local) && !local.hidden;
+      desmontar.gravar = () => { estados.gravar.push({ etapa: procurar(no => no.tag === 'h1').textContent, naTela: naTela() }); };
+      desmontar.avisar = texto => { estados.recados.push({ texto, naTela: naTela() }); };
       // Sem esta opção, o gravador não informa a espera, e a tela pergunta.
       if (comEspera) desmontar.esperando = () => estados.vozPendente === true && estados.esperando === true;
       return desmontar;
@@ -363,6 +369,7 @@ test('uma transcrição confirmada espera a conferência até o envio e a recusa
   assert.equal(resposta.rotulo, 'Gravar minha resposta');
   assert.equal(resposta.copiarTexto, true);
   resposta.aoConfirmar('Friday, por favor', 'fala');
+  assert.equal(tela.doc.activeElement.textContent, 'Foi isso que você disse?');
   assert.equal(tela.post().length, 1);
   assert.equal(tela.texto(), 'Friday, por favor');
   await tela.enviarTexto();
@@ -1568,6 +1575,488 @@ test('retorno oral livre descarta a dica de uma resposta incompleta substituída
   await tela.enviarTexto();
   assert.ok(tela.botao('Confirmar resumo e continuar'));
   assert.ok(!tela.botao('Ver dica para sua fala'));
+});
+
+const disse = 'Foi isso que você disse?';
+const recadoDoDescarte = 'A gravação foi descartada ao ocultar a página.';
+const fraseDoAviso = 'Ao confirmar, você envia o tema, esta resposta e as falas desta rodada para Anthropic.';
+const duvidaOito = { tipo: 'duvida', trecho: 'eight', alternativa: 'late' };
+const rascunhoEscrito = 'Maybe on Saturday.';
+// O gravador só entrega a transcrição depois de voltar ao início, sem nada pendente.
+function falou(tela, texto = falaSexta, pronuncia) {
+  tela.estados.vozPendente = false;
+  tela.estados.voz.at(-1).aoConfirmar(texto, 'fala', pronuncia);
+}
+const tituloDe = tela => tela.procurar(no => no.tag === 'h1').textContent;
+function guardarRascunho(tela, texto = rascunhoEscrito) {
+  tela.escrever(texto);
+  tela.clicar('Voltar');
+}
+// O que “Retomar minha resposta” traz da vez de responder, ou nada.
+function retomada(tela) {
+  assert.equal(tituloDe(tela), professor.ingles, 'na vez de responder');
+  if (!tela.botao('Retomar minha resposta')) return null;
+  tela.clicar('Retomar minha resposta');
+  const volta = [tituloDe(tela), tela.texto()];
+  tela.clicar('Voltar');
+  return volta;
+}
+const escrita = texto => ['Vamos conferir?', texto];
+function esconder(tela) {
+  tela.doc.hidden = true;
+  tela.doc.dispatchEvent(new Event('visibilitychange'));
+  tela.doc.hidden = false;
+}
+// O que está à vista depois do xadrez, de cima para baixo. O recado vazio sai como “recado”.
+const faixa = tela => tela.visivel(no => /pratica-folha/.test(no.className)).filhos.filter(no => !no.hidden)
+  .map(no => no.className === 'pratica-envio' ? no.filhos.map(({ textContent }) => textContent)
+    : no.getAttribute('role') === 'status' ? 'recado ' + no.textContent : no.textContent);
+const linhasDoAviso = 'Privacidade e versão do avisoDestinatárioAnthropicFinalidadeGerar uma fala.' +
+  'RetençãoConforme o aviso de demonstração.Versão do avisopratica-v1A voz do Charles é gerada no aparelho.' +
+  'Se a opção estiver disponível, você pode enviar o áudio de uma resposta para transcrever e conferir a clareza da fala.';
+
+test('fala conferida: só a resposta pula a conferência do gravador, e o tema continua com a frase da etapa seguinte', async () => {
+  const tela = await pronta();
+  const doTema = tela.estados.voz.at(-1);
+  assert.equal(doTema.semConferencia, false);
+  assert.match(doTema.avisoTexto, /^Confira a transcrição\. Na próxima etapa/);
+  falou(tela, hotel, duvidaOito);
+  assert.equal(tituloDe(tela), 'É esse o tema?');
+  assert.deepEqual(faixa(tela).slice(0, 2), [hotel, 'Editar texto']);
+  assert.ok(!tela.botao('Gravar de novo') && !tela.botao('Descartar e voltar'));
+  esconder(tela);
+  assert.deepEqual([tituloDe(tela), tela.texto(), tela.estados.recados], ['É esse o tema?', hotel, []], 'o tema fica ao ocultar');
+  await tela.enviarTexto();
+  const daResposta = tela.estados.voz.at(-1);
+  assert.equal(daResposta.semConferencia, true);
+  assert.equal(daResposta.avisoTexto, undefined);
+});
+
+test('fala conferida: a chegada abre a tela nova na ordem combinada, com o foco no título, e não envia nada', async () => {
+  const tela = await comecar();
+  falou(tela);
+  assert.equal(tituloDe(tela), disse);
+  assert.equal(tela.doc.activeElement.textContent, disse);
+  assert.deepEqual(faixa(tela), [falaSexta, 'Editar texto', 'Gravar de novo',
+    [fraseDoAviso + linhasDoAviso, 'Enviar resposta'], 'recado ', 'Voltar', 'Descartar e voltar', 'Bloquear novos envios']);
+  assert.ok(!tela.botao('Usar este texto') && !tela.botao('Prefiro escrever'));
+  await setImmediate();
+  assert.equal(tela.post().length, 1, 'só o envio do tema');
+  assert.equal(tela.status(), '');
+});
+
+test('fala conferida: o envio só sai pelo botão, com a frase do aviso na tela e o mesmo corpo da resposta escrita', async () => {
+  const tela = await comecar();
+  const janela = tela.doc.defaultView, { fetch } = janela;
+  const aVista = [];
+  janela.fetch = (url, opcoes) => {
+    if (opcoes.method === 'POST') aVista.push(Boolean(tela.visivel(no => no.tag === 'p' && no.textContent === fraseDoAviso)));
+    return fetch(url, opcoes);
+  };
+  falou(tela);
+  assert.deepEqual(aVista, []);
+  await tela.clicar('Enviar resposta');
+  assert.deepEqual(aVista, [true]);
+  const { body, headers } = tela.post().at(-1);
+  assert.deepEqual(JSON.parse(body), { tema: hotel,
+    historico: [{ papel: 'charles', texto: professor.ingles }, { papel: 'aluna', texto: falaSexta }] });
+  assert.deepEqual([headers['X-Charles-Aviso'], headers['X-Charles-Conta']], [aviso.versaoAviso, opaca]);
+  assert.deepEqual([tela.estados.salvar, tela.estados.guardar], [[], []], 'nada novo na conta');
+});
+
+test('fala conferida: o detalhe do aviso fica fechado para a versão já usada e abre depois de reconectar', async () => {
+  const tela = await comecar();
+  const aberto = () => tela.procurar(no => no.tag === 'details' && no.textContent.startsWith('Privacidade')).open;
+  falou(tela);
+  assert.equal(aberto(), false);
+  tela.clicar('Bloquear novos envios');
+  await tela.clicar('Ler aviso e tentar reconectar');
+  assert.equal(tituloDe(tela), disse);
+  assert.equal(aberto(), true);
+  await tela.clicar('Enviar resposta');
+  falou(tela);
+  assert.equal(aberto(), false);
+});
+
+test('fala conferida: o título segue a origem do texto', async () => {
+  const tela = await comecar();
+  falou(tela);
+  tela.clicar('Editar texto');
+  assert.equal(tela.texto(), falaSexta);
+  assert.equal(tela.doc.activeElement, tela.campo());
+  tela.clicar('Conferir antes de enviar');
+  assert.equal(tituloDe(tela), disse, 'sem digitar');
+  for (const [voltar, foco] of [[() => tela.clicar('Voltar'), 'Charles'], [() => tela.voltar(), professor.ingles]]) {
+    voltar();
+    assert.equal(tituloDe(tela), professor.ingles);
+    assert.equal(tela.doc.activeElement.textContent, foco);
+    tela.clicar('Retomar minha resposta');
+    assert.deepEqual([tituloDe(tela), tela.texto()], [disse, falaSexta], 'retomada');
+  }
+  assert.deepEqual(tela.confirmacoes, []);
+  tela.escrever('I would like breakfast at nine.');
+  tela.clicar('Conferir antes de enviar');
+  assert.equal(tituloDe(tela), 'Vamos conferir?', 'editada');
+  assert.ok(!tela.botao('Gravar de novo') && !tela.botao('Descartar e voltar'));
+  tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'editada');
+  assert.equal(tituloDe(tela), 'Vamos conferir?', 'texto que o gravador diz ter sido editado');
+  falou(tela);
+  assert.equal(tituloDe(tela), disse);
+  await tela.clicar('Enviar resposta');
+  assert.equal(tela.botao('Retomar minha resposta'), undefined);
+  esconder(tela);
+  assert.deepEqual(tela.estados.recados, [], 'a rodada seguinte começa sem a fala anterior');
+  await responder(tela, 'Friday');
+  assert.equal(tela.post().length, 3);
+  tela.escrever('Friday');
+  tela.clicar('Conferir antes de enviar');
+  assert.equal(tituloDe(tela), 'Vamos conferir?', 'digitada na rodada seguinte');
+});
+
+test('fala conferida: a dúvida de clareza fica entre o título e a transcrição e some ao editar', async () => {
+  const tela = await comecar();
+  const ligada = () => tela.procurar(no => no.tag === 'h1').getAttribute('aria-describedby');
+  falou(tela, falaSexta, duvidaOito);
+  for (const caso of ['na chegada', 'na retomada']) {
+    const [duvida, transcricao] = tela.visivel(no => /pratica-folha/.test(no.className)).filhos;
+    assert.equal(duvida.textContent, 'Entendi eight. Você quis dizer late?', caso);
+    assert.deepEqual(duvida.filhos.filter(no => no.tag === 'q').map(no => no.lang), ['en', 'en']);
+    assert.equal(transcricao.textContent, falaSexta);
+    assert.ok(duvida.id);
+    assert.equal(ligada(), duvida.id, caso);
+    tela.clicar('Voltar');
+    assert.equal(ligada(), undefined, 'a fala do Charles não leva a dúvida');
+    tela.clicar('Retomar minha resposta');
+  }
+  tela.escrever('I would like breakfast late.');
+  tela.clicar('Conferir antes de enviar');
+  assert.doesNotMatch(tela.raiz.textContent, /Você quis dizer/);
+  assert.equal(ligada(), undefined);
+  falou(tela, falaSexta, dicaCaf);
+  assert.doesNotMatch(tela.raiz.textContent, /Você quis dizer|primeira sílaba/, 'a dica continua para o fim da rodada');
+  assert.equal(ligada(), undefined);
+});
+
+test('fala conferida: “Gravar de novo” volta à vez de responder sem a transcrição e só então grava', async () => {
+  const tela = await comecar();
+  falou(tela);
+  const antigo = tela.visivel(no => no.tag === 'button' && no.textContent === 'Gravar de novo');
+  antigo.clicar();
+  assert.deepEqual(tela.estados.gravar, [{ etapa: professor.ingles, naTela: true }], 'uma gravação, com o gravador à vista');
+  assert.equal(retomada(tela), null, 'quem desiste da gravação não recebe a transcrição de volta');
+  antigo.clicar();
+  assert.equal(tela.estados.gravar.length, 1, 'fora da tela, o botão não age');
+  await setImmediate();
+  assert.equal(tela.post().length, 1);
+});
+
+test('fala conferida: sem aviso de envio, “Gravar de novo” some e volta ao reconectar', async () => {
+  const regravar = tela => Boolean(tela.visivel(no => no.tag === 'button' && no.textContent === 'Gravar de novo'));
+  const quedas = {
+    bloqueio: tela => tela.clicar('Bloquear novos envios'),
+    403: tela => { tela.fila.POST.push(json({}, 403)); tela.fila.conta.push({ conta: opaca }); return tela.clicar('Enviar resposta'); },
+    503: tela => { tela.fila.POST.push(json({}, 503)); return tela.clicar('Enviar resposta'); }
+  };
+  for (const [caso, cair] of Object.entries(quedas)) {
+    const tela = await comecar();
+    falou(tela);
+    assert.equal(regravar(tela), true, caso);
+    await cair(tela);
+    assert.deepEqual([tituloDe(tela), tela.texto()], [disse, falaSexta], caso);
+    assert.equal(regravar(tela), false, caso);
+    await tela.clicar('Ler aviso e tentar reconectar');
+    assert.equal(regravar(tela), true, caso);
+    tela.clicar('Gravar de novo');
+    assert.equal(tela.estados.gravar.length, 1, caso);
+  }
+});
+
+// Cada caminho que descarta a transcrição sem edição e deixa a pessoa na vez de responder.
+const descartes = {
+  'Descartar e voltar': tela => tela.clicar('Descartar e voltar'),
+  'Gravar de novo': tela => tela.clicar('Gravar de novo'),
+  'Pausar e descartar': async tela => {
+    tela.clicar('Voltar');
+    const pergunta = pausarPerguntando(tela);
+    falou(tela);
+    await pergunta.responder(true);
+    tela.clicar('Retomar a conversa');
+  },
+  'ocultar o aplicativo': esconder
+};
+function pausarPerguntando(tela) {
+  const resposta = Promise.withResolvers();
+  tela.ctx.perguntar = textos => { tela.confirmacoes.push(textos); return resposta.promise; };
+  tela.estados.vozPendente = true;
+  const acao = tela.clicar('Pausar');
+  return { responder(descartou) { resposta.resolve(descartou); return acao; } };
+}
+
+test('fala conferida: cada descarte apaga a transcrição e devolve o rascunho escrito que ela deixou de lado', async t => {
+  for (const [nome, descartar] of Object.entries(descartes)) await t.test(nome, async () => {
+    const sem = await comecar();
+    falou(sem);
+    await descartar(sem);
+    assert.equal(retomada(sem), null, 'sem rascunho, nada a retomar');
+
+    const tela = await comecar();
+    guardarRascunho(tela);
+    falou(tela);
+    assert.equal(tela.texto(), falaSexta);
+    await descartar(tela);
+    assert.deepEqual(retomada(tela), escrita(rascunhoEscrito));
+    assert.equal(tela.post().length, 1);
+
+    // Uma transcrição guardada por “Voltar” dá lugar à nova. O rascunho de antes dela continua guardado.
+    falou(tela, 'The first one.');
+    tela.clicar('Voltar');
+    falou(tela, 'The second one.');
+    assert.equal(tela.texto(), 'The second one.');
+    await descartar(tela);
+    assert.deepEqual(retomada(tela), escrita(rascunhoEscrito), 'a primeira transcrição não é rascunho');
+  });
+});
+
+test('fala conferida: o rascunho deixa de existir quando a transcrição é editada ou enviada', async () => {
+  const tela = await comecar();
+  guardarRascunho(tela);
+  falou(tela);
+  tela.escrever('I would like breakfast at nine.');
+  esconder(tela);
+  tela.clicar('Voltar');
+  assert.deepEqual(retomada(tela), escrita('I would like breakfast at nine.'));
+  falou(tela);
+  tela.clicar('Descartar e voltar');
+  assert.deepEqual(retomada(tela), escrita('I would like breakfast at nine.'), 'a edição virou o rascunho');
+  falou(tela);
+  await tela.clicar('Enviar resposta');
+  assert.equal(tela.post().length, 2);
+  esconder(tela);
+  assert.equal(retomada(tela), null);
+  falou(tela);
+  tela.clicar('Descartar e voltar');
+  assert.equal(retomada(tela), null);
+});
+
+test('fala conferida: a observação de clareza sai com a transcrição, mesmo que o rascunho tenha as mesmas palavras', async t => {
+  for (const rotulo of ['Descartar e voltar', 'Gravar de novo']) await t.test(rotulo, async () => {
+    const tela = await comecar();
+    await completarRespostas(tela);
+    guardarRascunho(tela, falaSexta);
+    falou(tela, falaSexta, dicaCaf);
+    tela.clicar(rotulo);
+    await tela.enviarTexto();
+    assert.equal(tela.doc.activeElement.textContent, 'Onde a conversa parou');
+    assert.ok(!tela.botao('Ver dica para sua fala'));
+  });
+});
+
+test('fala conferida: ocultar descarta a transcrição sem edição e deixa o recado no gravador', async t => {
+  const lugares = {
+    'na tela nova': () => {},
+    'depois de “Voltar”': tela => tela.clicar('Voltar'),
+    'no voltar do aparelho': tela => tela.voltar(),
+    'na escrita, antes de digitar': tela => tela.clicar('Editar texto'),
+    'na pausa': tela => { tela.clicar('Voltar'); return tela.clicar('Pausar'); },
+    'texto longo demais': tela => falou(tela, 'x'.repeat(601))
+  };
+  for (const [lugar, abrir] of Object.entries(lugares)) await t.test(lugar, async () => {
+    const tela = await comecar();
+    falou(tela);
+    await abrir(tela);
+    esconder(tela);
+    assert.deepEqual(tela.estados.recados, [{ texto: recadoDoDescarte, naTela: true }]);
+    assert.equal(tela.status(), '');
+    assert.equal(retomada(tela), null);
+    tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
+    assert.equal(tela.estados.recados.length, 1, 'o recado entra uma vez');
+  });
+  await t.test('pagehide', async () => {
+    const tela = await comecar();
+    falou(tela);
+    tela.doc.defaultView.dispatchEvent(new Event('pagehide'));
+    assert.equal(tela.estados.recados.length, 1);
+    assert.equal(retomada(tela), null);
+  });
+  await t.test('com os envios bloqueados, sem gravador', async () => {
+    const tela = await comecar();
+    falou(tela);
+    tela.clicar('Bloquear novos envios');
+    esconder(tela);
+    assert.deepEqual([tela.estados.recados, tela.status()], [[], recadoDoDescarte]);
+    assert.equal(retomada(tela), null);
+  });
+  await t.test('com o aviso sendo consultado de novo', async () => {
+    const tela = await comecar();
+    falou(tela);
+    tela.clicar('Bloquear novos envios');
+    tela.fila.GET.push(new Promise(() => {}));
+    tela.clicar('Ler aviso e tentar reconectar');
+    esconder(tela);
+    assert.equal(tela.requisicoes.at(-1).signal.aborted, true, 'a consulta para, como hoje');
+    assert.equal(tela.status(), recadoDoDescarte);
+    assert.ok(tela.botao('Ler aviso e tentar reconectar'));
+  });
+});
+
+test('fala conferida: texto editado continua na tela ao ocultar', async () => {
+  const tela = await comecar();
+  falou(tela);
+  tela.escrever('I would like breakfast at nine.');
+  esconder(tela);
+  assert.equal(tela.campo().value, 'I would like breakfast at nine.');
+  tela.clicar('Conferir antes de enviar');
+  esconder(tela);
+  assert.deepEqual([tituloDe(tela), tela.estados.recados], ['Vamos conferir?', []]);
+});
+
+test('fala conferida: depois de uma tentativa de envio que falhou, ocultar não descarta, e a transcrição nova volta a sair', async t => {
+  const falhas = { rede: new TypeError('Rede sintética'), 409: json({}, 409), 502: json({}, 502), 503: json({}, 503) };
+  for (const [caso, falha] of Object.entries(falhas)) await t.test(caso, async () => {
+    const tela = await comecar();
+    guardarRascunho(tela);
+    falou(tela);
+    tela.fila.POST.push(falha);
+    await tela.clicar('Enviar resposta');
+    const recado = tela.status();
+    assert.notEqual(recado, '');
+    esconder(tela);
+    assert.deepEqual([tituloDe(tela), tela.texto(), tela.status(), tela.estados.recados], [disse, falaSexta, recado, []]);
+    tela.clicar('Voltar');
+    esconder(tela);
+    assert.deepEqual(retomada(tela), [disse, falaSexta]);
+    assert.deepEqual(tela.estados.recados, []);
+    if (caso === '503') await tela.clicar('Ler aviso e tentar reconectar');
+    falou(tela, 'Friday at eight.');
+    esconder(tela);
+    assert.equal(tela.estados.recados.length, 1, 'a tentativa não passa para a transcrição seguinte');
+    assert.deepEqual(retomada(tela), escrita(rascunhoEscrito));
+  });
+});
+
+test('fala conferida: com o envio confirmado em curso, ocultar não descarta, e a resposta entra na conversa', async () => {
+  const pendente = Promise.withResolvers();
+  const tela = await comecar({ respostas: [professor, pendente.promise] });
+  falou(tela);
+  const envio = tela.clicar('Enviar resposta');
+  esconder(tela);
+  assert.deepEqual([tituloDe(tela), tela.texto(), tela.status()], [disse, falaSexta, 'Enviando…']);
+  assert.equal(tela.post().at(-1).signal.aborted, false);
+  assert.deepEqual(tela.estados.recados, []);
+  pendente.resolve(json({ ...professor, ingles: 'What time on Friday?' }));
+  await envio;
+  assert.equal(tituloDe(tela), 'What time on Friday?');
+});
+
+test('fala conferida: a página traz do título a “Enviar resposta”, e a resposta digitada fica no alto', async () => {
+  const tela = await comecar({ geometria: true });
+  const chegada = [['rola', 0, 'sem gravador'], ['rola', 252, 'sem gravador'], ['foco', 'h1', semRolar]];
+  assert.deepEqual(await movimentos(tela, () => falou(tela)), chegada);
+  tela.clicar('Voltar');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Retomar minha resposta')), chegada);
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Editar texto')),
+    [['rola', 0, 'sem gravador'], ['foco', 'textarea', undefined]], 'a escrita começa no alto, mesmo com a transcrição');
+  tela.doc.defaultView.innerHeight = 400;
+  tela.clicar('Voltar');
+  assert.deepEqual((await movimentos(tela, () => tela.clicar('Retomar minha resposta')))[1], ['rola', 342, 'sem gravador'],
+    'sem caber, o título fica à vista');
+  tela.escrever('Friday, please');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Conferir antes de enviar')),
+    [['rola', 0, 'sem gravador'], ['foco', 'h1', undefined]]);
+});
+
+test('fala conferida: com o Menu aberto na chegada, a tela troca sem mexer no foco nem na rolagem', async t => {
+  for (const [caso, texto, titulo] of [['na conferência', falaSexta, disse],
+    ['com texto longo demais', 'x'.repeat(601), 'Como você respon\u00ADderia?']]) await t.test(caso, async () => {
+    const tela = await comecar({ geometria: true });
+    const menu = { open: true }, item = tela.doc.createElement('button');
+    tela.doc.getElementById = id => id === 'menu' ? menu : null;
+    item.focus();
+    assert.deepEqual(await movimentos(tela, () => falou(tela, texto)), []);
+    assert.deepEqual([tituloDe(tela), tela.texto()], [titulo, texto]);
+    assert.equal(tela.doc.activeElement, item);
+    assert.equal(menu.open, true);
+    if (texto !== falaSexta) return assert.match(tela.status(), /1 a 600/);
+    // Só a chegada pela rede respeita o Menu. Um toque na tela pede foco e rolagem como sempre.
+    for (const rotulo of ['Voltar', 'Retomar minha resposta']) {
+      assert.deepEqual((await movimentos(tela, () => tela.clicar(rotulo))).map(([tipo]) => tipo), ['rola', 'rola', 'foco'], rotulo);
+    }
+  });
+});
+
+test('fala conferida: “Pausar agora?” aberta na chegada vale para a transcrição', async t => {
+  await t.test('descartar leva à pausa sem ela', async () => {
+    const tela = await comecar();
+    const pergunta = pausarPerguntando(tela);
+    falou(tela);
+    assert.equal(tituloDe(tela), disse);
+    await pergunta.responder(true);
+    assert.deepEqual(tela.confirmacoes, [perguntas.parada]);
+    assert.equal(tituloDe(tela), 'Conversa em pausa');
+    tela.clicar('Retomar a conversa');
+    assert.equal(retomada(tela), null);
+  });
+  await t.test('voltar à gravação deixa a tela nova', async () => {
+    const tela = await comecar();
+    const pergunta = pausarPerguntando(tela);
+    falou(tela);
+    await pergunta.responder(false);
+    assert.deepEqual([tituloDe(tela), tela.texto()], [disse, falaSexta]);
+  });
+  await t.test('uma transcrição de antes da pergunta não abre a guarda', async () => {
+    const tela = await comecar();
+    falou(tela);
+    tela.clicar('Voltar');
+    const pergunta = pausarPerguntando(tela);
+    tela.clicar('Escrever');
+    await pergunta.responder(true);
+    assert.equal(tituloDe(tela), 'Como você respon\u00ADderia?');
+    assert.equal(tela.campo().value, falaSexta);
+    tela.clicar('Conferir antes de enviar');
+    assert.equal(tituloDe(tela), disse);
+  });
+  await t.test('sem transcrição nova, descartar a gravação mantém a que “Voltar” guardou', async () => {
+    const tela = await comecar();
+    falou(tela);
+    tela.clicar('Voltar');
+    await pausarPerguntando(tela).responder(true);
+    tela.clicar('Retomar a conversa');
+    assert.deepEqual(retomada(tela), [disse, falaSexta]);
+  });
+  await t.test('transcrição já editada não é descartada', async () => {
+    const tela = await comecar();
+    falou(tela);
+    tela.clicar('Voltar');
+    const pergunta = pausarPerguntando(tela);
+    falou(tela, 'The second one.');
+    tela.escrever('Friday');
+    await assert.doesNotReject(pergunta.responder(true));
+    assert.equal(tela.campo().value, 'Friday');
+  });
+  await t.test('tela desmontada fica como está', async () => {
+    const tela = await comecar({ geometria: true });
+    const pergunta = pausarPerguntando(tela);
+    falou(tela);
+    tela.ctrl.abort();
+    assert.deepEqual(await movimentos(tela, () => pergunta.responder(true)), []);
+    assert.equal(tela.raiz.childElementCount, 0);
+  });
+});
+
+test('fala conferida: “Sair da conversa?” aberta na chegada mantém a tela nova ou sai', async () => {
+  for (const saiu of [false, true]) {
+    const tela = await comecar();
+    const resposta = Promise.withResolvers();
+    tela.ctx.perguntar = textos => { tela.confirmacoes.push(textos); return resposta.promise; };
+    tela.estados.vozPendente = true;
+    const saida = tela.ctx.ir('plano');
+    falou(tela);
+    resposta.resolve(saiu);
+    await saida;
+    assert.deepEqual(tela.confirmacoes, [perguntas.sair]);
+    assert.deepEqual(tela.navegar, saiu ? [['plano']] : []);
+    assert.deepEqual([tituloDe(tela), tela.texto()], [disse, falaSexta]);
+  }
 });
 
 test('sair da prática livre desmonta o gravador de ensaio pendente', async () => {

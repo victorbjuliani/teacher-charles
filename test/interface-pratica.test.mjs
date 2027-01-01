@@ -48,6 +48,7 @@ class Elemento extends EventTarget {
     if (['button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex !== undefined) this.ownerDocument.activeElement = this;
   }
   setAttribute(chave, valor) { this[chave] = valor; }
+  removeAttribute(chave) { delete this[chave]; }
   // Anota o que o elemento mostrava quando foi trazido à janela.
   scrollIntoView(opcoes) { this.rolagem = { ...opcoes, texto: this.textContent }; }
 }

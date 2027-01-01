@@ -1,6 +1,7 @@
 import { avisoClareza, montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
 import { alvoDaRolagem, inserirOnda, menuAberto, montarMesa, rotular, trazerParaVista } from './mesa-ui.js';
 import { recusaDaFrase, textoRecusado, trechoRecusado } from './regras-conta.js';
+import { montarDuvida, recadoAoOcultar } from './voz.js';
 
 const limiteTema = 400;
 const limiteFala = 600;
@@ -43,7 +44,11 @@ export function livre(ctx, temaInicial = '') {
   let fase = 'tema', etapa;
   let captura, escuta, versaoLida;
   let transcricao, observacaoOral, retornoOral;
+  // Existe enquanto o campo tem a transcrição de uma resposta sem edição. Guarda a dúvida de clareza, o rascunho
+  // escrito que a transcrição deixou de lado e se já houve tentativa de envio.
+  let falada;
   // `trecho` vai do contexto da fala até a linha de “Escrever” na vez de responder, e do título até “Encerrar” no resumo.
+  // Na conferência da fala, vai do título até “Enviar resposta”.
   // Nas outras etapas, fica vazio.
   let linhaMeios, trechoResumo, trecho;
 
@@ -85,6 +90,12 @@ export function livre(ctx, temaInicial = '') {
   for (const no of [estado, limite]) no.setAttribute('role', 'status');
   const alternativas = criar('div', '', 'pratica-alternativas acoes');
   const audios = botao('Praticar com os áudios', guiada);
+  // A vez de responder devolve o gravador à tela. Só depois dela ele grava, no mesmo toque.
+  const regravar = botao('Gravar de novo', () => {
+    descartarFala();
+    ir('inicio');
+    gravador.gravar();
+  }, 'simples', 'microfone');
   const privacidade = botao('Ler aviso', () => aviso || pedido ? bloquear() : conectar());
   // O gravador ocupa a etapa, menos o que traz esta marca.
   const manterAoGravar = no => { no.setAttribute('data-ao-gravar', ''); return no; };
@@ -99,6 +110,7 @@ export function livre(ctx, temaInicial = '') {
     campo.readOnly = enviando();
     enviar.setAttribute('aria-disabled', String(!aviso || Boolean(pedido)));
     enviar.className = aviso ? 'principal' : 'apoio';
+    regravar.hidden = !aviso;
     audios.className = aviso ? 'apoio' : 'principal';
     privacidade.textContent = aviso || pedido ? 'Bloquear novos envios' : 'Ler aviso e tentar reconectar';
     privacidade.className = aviso || pedido ? 'simples' : 'apoio';
@@ -132,14 +144,14 @@ export function livre(ctx, temaInicial = '') {
     captura = new AbortController();
     const sinal = captura.signal;
     gravador = ctx.montarVoz(voz, {
-      conta, signal: sinal, copiarTexto: true, avisoTexto: 'Confira a transcrição. Na próxima etapa, você decide se quer enviá-la ao Charles.',
+      conta, signal: sinal, copiarTexto: true, semConferencia: fase === 'resposta',
+      avisoTexto: fase === 'tema' ? 'Confira a transcrição. Na próxima etapa, você decide se quer enviá-la ao Charles.' : undefined,
       rotulo: fase === 'tema' ? 'Dizer meu tema' : 'Gravar minha resposta',
       aceitarAnalise: fase === 'resposta', suaVez: fase === 'resposta' ? suaVez : undefined,
       aoConfirmar(texto, modo, pronuncia) {
         if (sinal.aborted) return;
-        preencher(texto);
-        const observacao = fase === 'resposta' ? validarRetornoOral(texto, modo, pronuncia) : null;
-        if (observacao) transcricao = { texto, observacao };
+        if (fase === 'resposta') receber(texto, modo, pronuncia);
+        else preencher(texto);
       },
       aoEscrever: () => { if (!sinal.aborted) ir('escrever'); },
       aoExpirar: () => { if (!sinal.aborted) expirar(); }
@@ -187,7 +199,7 @@ export function livre(ctx, temaInicial = '') {
 
   function limparDialogo() {
     limparRetornoOral();
-    transcricao = null;
+    transcricao = falada = null;
     cancelarPedido();
     pararVoz();
     pararEscuta();
@@ -283,6 +295,7 @@ export function livre(ctx, temaInicial = '') {
       mensagem('Esse envio já foi recebido. Edite o texto ou comece outro tema.');
       return verRecado();
     }
+    if (falada) falada.tentou = true;
     pararVoz();
     pararEscuta();
     return executar(async (prazo, sinal) => {
@@ -391,15 +404,15 @@ export function livre(ctx, temaInicial = '') {
     const cena = candidatas.length ? ctx.recomendar(confirmados(), candidatas).cena : null;
     ctx.ir(cena ? 'cena' : 'catalogo', cena?.id ?? id);
   }
-  function textoPronto() {
+  function textoPronto(livre = true) {
     const texto = campo.value.trim();
     if (textoValido(texto, campo.maxLength)) return texto;
     limite.textContent = `Use de 1 a ${campo.maxLength} caracteres.`;
-    campo.focus();
+    if (livre) campo.focus();
   }
-  function revisar() {
-    ir(textoValido(campo.value.trim(), campo.maxLength) ? 'conferir' : 'escrever');
-    textoPronto();
+  function revisar(_, livre = true) {
+    ir(textoValido(campo.value.trim(), campo.maxLength) ? 'conferir' : 'escrever', livre);
+    textoPronto(livre);
   }
   function preencher(texto, id) {
     campo.value = texto;
@@ -407,13 +420,30 @@ export function livre(ctx, temaInicial = '') {
     if (id) atalho = { texto, id };
     revisar();
   }
+  // A transcrição chega pela rede, sem toque. Com o Menu aberto, a tela troca sem mexer no foco nem na rolagem.
+  function receber(texto, modo, pronuncia) {
+    const livre = !menuAberto(doc);
+    // Uma transcrição que ainda está no campo dá lugar à nova. Só o texto escrito fica de lado.
+    const rascunho = falada ? falada.rascunho : campo.value;
+    campo.value = texto;
+    campo.oninput();
+    const observacao = validarRetornoOral(texto, modo, pronuncia);
+    if (observacao) transcricao = { texto, observacao };
+    if (modo === 'fala') falada = { pronuncia, rascunho };
+    revisar(null, livre);
+  }
+  function descartarFala() {
+    campo.value = falada.rascunho;
+    campo.oninput();
+  }
   // Mudar de etapa interrompe o envio em curso, a escuta e a gravação pendente. O texto continua.
-  function ir(destino) {
+  function ir(destino, livre = true) {
     if (enviando()) cancelarPedido();
     pararEscuta();
     if (!gravador || gravador.pendente?.()) montarVoz();
     if (aviso) mensagem('');
-    focar(mostrar(destino));
+    const foco = mostrar(destino, livre);
+    if (livre) focar(foco);
   }
 
   function outrasIdeias() {
@@ -444,6 +474,7 @@ export function livre(ctx, temaInicial = '') {
   function nomear(texto, lang = 'pt-BR') {
     titulo.lang = lang;
     titulo.textContent = texto;
+    titulo.removeAttribute('aria-describedby');
     return titulo;
   }
   function meios() {
@@ -455,7 +486,14 @@ export function livre(ctx, temaInicial = '') {
   const temAudio = () => gravador?.pendente?.() && !gravador.esperando?.();
   const pausar = () => manterAoGravar(botao('Pausar', async no => {
     const manter = gravador?.gravando?.() ? 'Continuar gravando' : 'Voltar à gravação';
-    if (temAudio() && !await confirmar(no, { ...perguntas.pausar, manter })) return;
+    if (temAudio()) {
+      const antes = falada;
+      const descartou = await ctx.perguntar({ ...perguntas.pausar, manter });
+      // A transcrição desse áudio pode chegar com a pergunta aberta e trocar a tela. O descarte vale para ela.
+      const chegou = falada && falada !== antes;
+      if (!descartou || !(chegou || painel.contains(no))) return;
+      if (chegou) descartarFala();
+    }
     ir('pausa');
   }, 'simples', 'pausa'));
   const voltar = () => botao('Voltar', () => ir('inicio'));
@@ -552,9 +590,21 @@ export function livre(ctx, temaInicial = '') {
       return campo;
     },
     conferir(balao, turno) {
-      balao.append(nomear(fase === 'tema' ? 'É esse o tema?' : 'Vamos conferir?'));
-      turno.append(criar('blockquote', campo.value.trim()), botao('Editar texto', () => ir('escrever'), 'apoio', 'lapis'),
-        envio, estado, voltar(), alternativas, privacidade);
+      const texto = criar('blockquote', campo.value.trim());
+      const editar = botao('Editar texto', () => ir('escrever'), 'apoio', 'lapis');
+      if (!falada) {
+        balao.append(nomear(fase === 'tema' ? 'É esse o tema?' : 'Vamos conferir?'));
+        turno.append(texto, editar, envio, estado, voltar(), alternativas, privacidade);
+        return titulo;
+      }
+      balao.append(nomear('Foi isso que você disse?'));
+      const duvida = montarDuvida(doc, falada.pronuncia);
+      if (duvida) {
+        titulo.setAttribute('aria-describedby', duvida.id);
+        turno.append(duvida);
+      }
+      const descartar = botao('Descartar e voltar', () => { descartarFala(); ir('inicio'); });
+      turno.append(texto, editar, regravar, envio, estado, voltar(), descartar, alternativas, privacidade);
       return titulo;
     },
     pausa(balao, turno) {
@@ -575,7 +625,7 @@ export function livre(ctx, temaInicial = '') {
       return fraseDaDica;
     }
   };
-  function mostrar(passo) {
+  function mostrar(passo, livre = true) {
     etapa = passo;
     retornoOral?.remover();
     retornoOral = null;
@@ -592,18 +642,22 @@ export function livre(ctx, temaInicial = '') {
     painel.append(turno);
     const foco = etapas[passo === 'inicio' ? fase : passo](balao, turno);
     atualizar();
-    janela.scrollTo?.(0, 0);
     trecho = passo === 'inicio' && fase === 'resposta' ? [foco, linhaMeios]
-      : passo === 'inicio' && fase === 'resumo' ? trechoResumo : null;
-    verTrecho();
+      : passo === 'inicio' && fase === 'resumo' ? trechoResumo
+      : passo === 'conferir' && falada ? [titulo, enviar] : null;
+    if (livre) {
+      janela.scrollTo?.(0, 0);
+      verTrecho();
+    }
     return foco;
   }
   function render() {
     const [rotulo, acao] = { tema: ['Seu tema', 'Começar a conversa'], resposta: ['Sua resposta', 'Enviar resposta'],
       resumo: ['Resumo da rodada', 'Confirmar resumo e continuar'] }[fase];
     campo = criar('textarea');
+    falada = null;
     campo.oninput = () => {
-      transcricao = null;
+      transcricao = falada = null;
       limite.textContent = '';
       if (fase === 'tema') atalho = undefined;
       if (estado.textContent === temaSalvo) mensagem('');
@@ -645,6 +699,13 @@ export function livre(ctx, temaInicial = '') {
     cancelarPedido();
     atualizar();
     if (!gravador) montarVoz();
+    // Só aqui a transcrição sem edição e sem tentativa de envio é descartada com a página oculta.
+    if (!falada || falada.tentou) return;
+    descartarFala();
+    ir('inicio');
+    // Com os envios bloqueados não há gravador, e o recado vai para a tela.
+    if (gravador) gravador.avisar(recadoAoOcultar);
+    else mensagem(recadoAoOcultar);
   }
   doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
   janela.addEventListener?.('pagehide', ocultar, { signal: vida.signal });
