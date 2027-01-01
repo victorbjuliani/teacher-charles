@@ -24,6 +24,8 @@ const saida = {
   titulo: 'Sair desta resposta?', frase: 'O rascunho e a gravação desta resposta serão descartados.',
   manter: 'Continuar respondendo', descartar: 'Sair e descartar'
 };
+const descartarGravacao = { titulo: 'Pausar agora?', frase: 'A gravação será descartada.', descartar: 'Pausar e descartar' };
+const ensaioFeito = 'Você praticou em voz alta e nada foi enviado. Pode gravar de novo ou seguir a conversa.';
 const naoReconhecida = 'Não consegui reconhecer essa resposta. Tente de novo.';
 const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
 
@@ -41,14 +43,14 @@ export function guiada(ctx, cena) {
   let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada, cabecalho;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
-  let passoComAviso, fecharDica, suaVez;
+  let passoComAviso, fecharDica, suaVez, seguir, reporConversa;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
   const painel = criar('section', '', 'guiada conversa');
   const aviso = status('erro');
   const observador = new doc.defaultView.MutationObserver(() => {
-    opcoes.hidden = Boolean(gravador?.pendente());
+    atualizarOpcoes();
     // O recado fala da resposta anterior e não pode parecer falha da gravação nova.
     if (opcoes.hidden && nota.textContent.startsWith(naoReconhecida)) mostrarNota();
     const transcricao = voz.querySelector('textarea');
@@ -122,7 +124,7 @@ export function guiada(ctx, cena) {
         passoComAviso = ponto;
         aviso.textContent = estado.encerrada
           ? 'Ainda não foi salvo. Toque em Tentar salvar para concluir.'
-          : 'Ainda não foi salvo. Toque em Pausar para salvar o que você fez.';
+          : 'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.';
       }
       conferir();
       return ok;
@@ -305,14 +307,18 @@ export function guiada(ctx, cena) {
       aoEnsaio: () => {
         if (vez !== atual) return;
         aplicar('ensaio');
-        mostrarNota('Você praticou em voz alta. Pode repetir ou continuar sem avaliação.');
-        opcoes.hidden = false;
-        resposta.querySelector('.guiada-praticar').focus();
+        mostrarNota(ensaioFeito);
+        trazerParaVista(suaVez, voz.querySelector('button'));
+        seguir.querySelector('button').focus({ preventScroll: true });
       },
       aoExpirar: () => { if (vez === atual) { desmontar(); ctx.sessaoExpirada(); } }
     });
     observador.observe(voz, { childList: true, subtree: true });
-    opcoes.hidden = Boolean(gravador.pendente());
+    atualizarOpcoes();
+  }
+  function atualizarOpcoes() {
+    opcoes.hidden = Boolean(gravador?.pendente());
+    seguir.hidden = opcoes.hidden || nota.textContent !== ensaioFeito;
   }
   function escrever() {
     parar();
@@ -324,6 +330,7 @@ export function guiada(ctx, cena) {
   function mostrarNota(texto = '') {
     nota.textContent = texto;
     tarefa.hidden = texto.includes(tarefa.textContent);
+    atualizarOpcoes();
   }
   function responder(etapa, tipo, campos, pronuncia) {
     if (gravador?.pendente()) return;
@@ -368,7 +375,7 @@ export function guiada(ctx, cena) {
     suaVez = criar('h2', 'Sua vez');
     tarefa = criar('p', cena.tarefas[etapa]);
     nota = status();
-    mostrarNota(estado.feedback?.feedback);
+    seguir = acoes(botao('Seguir a conversa', () => responder(etapa, 'praticar'), 'apoio'));
     voz = criar('div', '', 'guiada-voz');
     const campoRotulado = criar('label', 'Sua resposta em inglês');
     campo = Object.assign(ingles('textarea', ''), { rows: 3, maxLength: 600 });
@@ -380,20 +387,24 @@ export function guiada(ctx, cena) {
       if (campo.value.trim()) responder(etapa, 'responder', { texto: campo.value, modo: 'escrita' });
       else campo.focus();
     }, 'principal'));
-    const continuar = botao('Continuar sem avaliação', () => responder(etapa, 'praticar'), 'guiada-praticar simples');
     opcoes = criar('div', '', 'guiada-opcoes');
     escreverResposta = botao('Escrever', escrever, 'apoio guiada-escrever', 'lapis');
     const apoios = criar('div', '', 'guiada-apoios');
-    orientar(apoios, 'Ajuda para responder', orientacoes.resposta);
-    apoio(apoios, 'Ver pista', 'pista', caixa => {
-      const linha = criar('p');
-      cena.pista.split(/“([^”]+)”/).forEach((parte, i) => linha.append(i % 2 ? ingles('span', parte) : parte));
-      caixa.append(linha);
+    const { texto, antecipar } = orientacoes.resposta;
+    if (preferencia === 'mais' && antecipar) apoios.append(criar('p', texto));
+    // Sem evento, abrir esta caixa não grava nada na conta.
+    apoio(apoios, 'Ajuda para responder', null, ajuda => {
+      if (preferencia === 'normal') ajuda.append(criar('p', texto));
+      apoio(ajuda, 'Ver pista', 'pista', caixa => {
+        const linha = criar('p');
+        cena.pista.split(/“([^”]+)”/).forEach((parte, i) => linha.append(i % 2 ? ingles('span', parte) : parte));
+        caixa.append(linha);
+      });
+      exemplo(ajuda);
     });
-    exemplo(apoios);
-    opcoes.append(escreverResposta, editor, apoios,
-      acoes(continuar, botao('Encerrar conversa', () => responder(etapa, 'encerrar'))));
-    resposta.append(suaVez, tarefa, nota, voz, opcoes);
+    opcoes.append(escreverResposta, editor, apoios);
+    resposta.append(suaVez, tarefa, nota, seguir, voz, opcoes);
+    mostrarNota(estado.feedback?.feedback);
   }
   function montar() {
     const { etapa } = estado, fala = cena[etapa];
@@ -427,25 +438,78 @@ export function guiada(ctx, cena) {
     if (etapa === 'abertura') prepararEscuta(turno);
     prepararResposta(etapa);
     turno.append(resposta, botao('Pausar', async controle => {
-      const pode = confirmarSaida();
-      // Depois da pergunta, a tela pode já ter saído.
-      if (pode !== true && !(await pode && painel.contains(controle))) return;
+      if (temAudio()) {
+        const manter = gravador.gravando?.() ? 'Continuar gravando' : 'Voltar à gravação';
+        // Depois da pergunta, a tela pode já ter saído.
+        if (!(await ctx.perguntar({ ...descartarGravacao, manter }) && painel.contains(controle))) return;
+      }
       parar();
-      pararVoz();
-      montarVoz(etapa);
-      campo.value = '';
-      resposta.inert = pausando = true;
-      controle.setAttribute('aria-disabled', 'true');
-      const salvo = await salvar();
-      resposta.inert = pausando = false;
-      controle.setAttribute('aria-disabled', 'false');
-      if (salvo && !vida.signal.aborted) ctx.ir('inicio');
+      // Sem gravação pendente, o recado do gravador fica para a volta.
+      if (gravador.pendente()) {
+        pararVoz();
+        montarVoz(etapa);
+      }
+      mostrarPausa(etapa);
     }, 'simples guiada-pausar', 'pausa'));
     painel.append(turno, aviso);
     atualizarEscuta();
     montarVoz(etapa);
     if (escolha && !resposta.hidden) focarResposta();
     else foco(painel.querySelector('h1'));
+  }
+  function mostrarPausa(etapa) {
+    // A conversa sai inteira e volta sem remontar, com o texto, os recados e a ajuda como estavam.
+    const conversa = [...painel.children];
+    painel.replaceChildren();
+    painel.className = 'pratica conversa';
+    reporConversa = () => {
+      reporConversa = null;
+      painel.className = 'guiada conversa';
+      painel.replaceChildren(...conversa);
+    };
+    const titulo = criar('h1', 'Conversa em pausa');
+    montarMesa(painel, cena.arte).append(titulo,
+      criar('p', 'Sua conversa fica guardada. Você pode retomar agora ou voltar depois pelo Meu plano.'));
+    // A tela do resultado reaproveita o título da conversa, que volta ao painel antes do registro.
+    const concluir = tipo => () => {
+      reporConversa();
+      responder(etapa, tipo);
+    };
+    const escolhas = [botao('Retomar a conversa', retomar, 'principal'),
+      botao('Sair e continuar depois', () => sairDaPausa(escolhas))];
+    if (!resposta.hidden) escolhas.push(botao('Pular esta resposta', concluir('praticar')),
+      botao('Encerrar conversa', concluir('encerrar')));
+    const turno = criar('section', '', 'faixa-xadrez pratica-editor pratica-folha');
+    turno.append(aviso, ...escolhas);
+    painel.append(turno);
+    doc.defaultView.scrollTo?.(0, 0);
+    foco(titulo);
+  }
+  async function sairDaPausa(escolhas) {
+    // Da pergunta até a conta responder, nenhum botão da pausa age.
+    pausando = true;
+    if (await confirmarSaida()) {
+      if (vida.signal.aborted) return;
+      campo.value = '';
+      for (const no of escolhas) no.setAttribute('aria-disabled', 'true');
+      if (await salvar() && !vida.signal.aborted) ctx.ir('inicio');
+      for (const no of escolhas) no.setAttribute('aria-disabled', 'false');
+    }
+    pausando = false;
+  }
+  function retomar() {
+    reporConversa();
+    focarConversa();
+  }
+  function focarConversa() {
+    if (resposta.hidden) {
+      doc.defaultView.scrollTo?.(0, 0);
+      foco(cabecalho);
+    } else if (editor.hidden) focarResposta();
+    else {
+      campo.focus();
+      campo.scrollIntoView({ block: 'center' });
+    }
   }
   function focarResposta() {
     const titulo = resposta.querySelector('h2');
@@ -507,6 +571,7 @@ export function guiada(ctx, cena) {
   function desmontar() {
     if (vida.signal.aborted) return;
     vida.abort();
+    reporConversa = null;
     retornoOral?.remover();
     observacaoOral = retornoOral = null;
     parar(false);
@@ -516,15 +581,25 @@ export function guiada(ctx, cena) {
     painel.remove();
   }
   // Na espera do microfone ainda não há áudio a perder.
-  const confirmarSaida = () => !(campo?.value.trim() || (gravador?.pendente() && !gravador.esperando?.())) ||
-    ctx.perguntar(saida);
+  const temAudio = () => gravador?.pendente() && !gravador.esperando?.();
+  const confirmarSaida = () => !(campo?.value.trim() || temAudio()) || ctx.perguntar(saida).then(saiu => {
+    // Na pausa, “Continuar respondendo” volta à resposta.
+    if (!saiu && reporConversa) retomar();
+    return saiu;
+  });
   ctx.aoSair(confirmarSaida);
   ctx.aoVoltar(() => {
+    if (reporConversa) {
+      if (!pausando) retomar();
+      return true;
+    }
     if (!fecharDica) return false;
     fecharDica();
     foco(painel.querySelector('h1'));
     return true;
   });
+  // A navegação põe a página no alto depois do voltar do aparelho. Com a conversa fora da tela, a chamada não muda nada.
+  ctx.aoComecarNoAlto(focarConversa);
   ctx.aoConfirmarDados?.(conferir);
   signal.addEventListener('abort', desmontar, { signal: vida.signal });
   // Ao ocultar a página, o gravador descarta a captura e deixa o recado. Refazê-lo aqui apagaria esse recado.

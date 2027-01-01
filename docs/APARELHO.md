@@ -40,7 +40,8 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 2. Faça o gesto de voltar. A tela retorna ao convite e **Retomar meu tema** traz o texto.
 3. Com a conversa livre ligada, repita o gesto na etapa de escrever a resposta e em **Pausar**. Cada gesto volta uma etapa.
 4. No convite, faça o gesto mais uma vez. Se houver texto, aparece a pergunta “Sair da conversa?”. Repita o gesto: a pergunta fecha e o convite continua na tela. Se o aplicativo sair ou mudar de tela, marque FAIL. Volte por gesto de novo e toque em **Sair e descartar**. Abre a tela de onde você veio.
-5. No resultado de uma conversa guiada com dica, abra **Ver dica para sua fala** e volte por gesto. O resultado reaparece.
+5. Em uma conversa guiada, na vez de responder, toque em **Escrever**, digite uma frase e toque em **Pausar**. Na tela **Conversa em pausa**, volte por gesto. A conversa reaparece com a frase no campo à vista. Se o aplicativo sair da conversa, mostrar o alto da página ou perder a frase, marque FAIL.
+6. No resultado de uma conversa guiada com dica, abra **Ver dica para sua fala** e volte por gesto. O resultado reaparece.
 
 ## 5. Teclado virtual e celular deitado
 
@@ -67,7 +68,7 @@ Anote também o modelo do aparelho, a versão do Android, a do Chrome e a do apl
 
 ## 8. Voltar em outro dia
 
-1. Deixe uma conversa em **Pausar**. No dia seguinte, o plano oferece **Retomar a conversa** na etapa em que ela parou.
+1. Em uma conversa, toque em **Pausar** e depois em **Sair e continuar depois**. No dia seguinte, o plano oferece **Retomar a conversa** na etapa em que ela parou.
 2. Entre com a mesma conta em outro aparelho. O progresso e as frases são os mesmos.
 3. Entre com uma segunda conta de teste no primeiro aparelho. Nada da primeira conta aparece.
 

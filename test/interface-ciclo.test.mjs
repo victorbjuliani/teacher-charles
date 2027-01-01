@@ -48,6 +48,7 @@ function documentoGuiada() {
       this.texto = this.value = '';
       this.hidden = this.inert = false;
     }
+    get children() { return this.filhos; }
     get textContent() { return this.texto + this.filhos.map(filho => filho.textContent).join(''); }
     set textContent(texto) { this.replaceChildren(); this.texto = texto; }
     append(...filhos) {
@@ -1267,6 +1268,12 @@ async function abrirCena(t, etapa = 'confirmacao') {
   }
   return Object.assign(f, {
     ctx: f.atual.ctx, pendentes, botao,
+    // Sem a confirmação da conta, a pausa continua na tela e o novo toque é só o de sair.
+    async sair() {
+      if (!f.raiz.querySelector('.pratica-folha')) await botao('Pausar').onclick();
+      return botao('Sair e continuar depois').onclick();
+    },
+    retomar() { botao('Retomar a conversa').onclick(); },
     concluir() {
       botao('Escrever').onclick();
       f.raiz.querySelector('textarea').value = 'The aisle seat, please.';
@@ -1350,12 +1357,12 @@ test('Pausar após 503 aguarda o ACK do mesmo passo antes de voltar ao plano', a
   let agora = Date.now();
   t.mock.method(Date, 'now', () => agora);
   f.respostas.push(semServico);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'cena');
   assert.equal(f.ctx.confirmados.pendentes[cena.id].quando, 10);
   const primeira = f.chamadas.at(-1).body;
   agora += 50;
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.chamadas.at(-1).body, primeira);
   assert.deepEqual(JSON.parse(f.sessao.exportar()).pendentes, JSON.parse(primeira).dados.pendentes);
   assert.equal(f.estado.rota.nome, 'inicio');
@@ -1366,17 +1373,17 @@ test('Pausar recupera uma nova pausa do mesmo passo, mesmo com a confirmação a
   const f = await abrirCena(t);
   let agora = Date.now();
   t.mock.method(Date, 'now', () => agora);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   const primeira = f.atual.ctx.confirmados.pendentes[cena.id].quando;
   f.ciclo.ir('cena', cena.id);
   agora += 50;
   f.respostas.push(semServico);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   const corpo = f.chamadas.at(-1).body;
   const segundo = f.atual.ctx.dados.pendentes[cena.id].quando;
   assert.notEqual(segundo, primeira);
   agora += 50;
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'inicio');
   assert.equal(f.atual.ctx.confirmados.pendentes[cena.id].quando, segundo);
   assert.equal(f.chamadas.at(-1).body, corpo);
@@ -1386,18 +1393,18 @@ test('Pausar mantém a conversa aberta após ACK com o carimbo do passo anterior
   const f = await abrirCena(t);
   let agora = Date.now();
   t.mock.method(Date, 'now', () => agora);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   const anterior = f.atual.ctx.confirmados.pendentes[cena.id];
   f.ciclo.ir('cena', cena.id);
   agora += 50;
   f.respostas.push(semServico);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   f.respostas.push(async efetuar => {
     const novo = await (await efetuar()).json();
     novo.dados.pendentes[cena.id] = anterior;
     return Response.json(novo);
   });
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'cena');
   assert.equal(f.atual.ctx.confirmados.pendentes[cena.id].quando, anterior.quando);
 });
@@ -1418,7 +1425,8 @@ async function prepararPausa(t) {
   return Object.assign(f, { aviso });
 }
 
-const avisoDeGravacao = 'Ainda não foi salvo. Toque em Pausar para salvar o que você fez.';
+const avisoDeGravacao =
+  'Ainda não foi salvo. Para salvar o que você fez, toque em Pausar e escolha “Sair e continuar depois”.';
 
 for (const gravou of [false, true]) {
   test(`O reenvio global limpa o aviso da pausa ${gravou ? 'gravada sem ACK' : 'barrada pelo 503'}`, async t => {
@@ -1428,13 +1436,14 @@ for (const gravou of [false, true]) {
       if (gravou) assert.equal((await efetuar()).status, 200);
       return semServico();
     });
-    await f.botao('Pausar').onclick();
+    await f.sair();
     const corpo = f.chamadas.at(-1).body;
     const pausa = JSON.parse(corpo).dados.pendentes[cena.id];
     assert.notEqual(pausa.quando, antes.quando);
     assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
     assert.equal(f.aviso.textContent, avisoDeGravacao);
     assert.equal(f.estado.erro.repetivel, true);
+    f.retomar();
     f.botao('Escrever').onclick();
     const campo = f.raiz.querySelector('textarea');
     campo.value = 'Can I have an aisle seat?';
@@ -1456,10 +1465,11 @@ for (const gravou of [false, true]) {
 test('O reenvio da pausa anterior preserva o aviso de uma etapa mais recente ainda sem gravação', async t => {
   const f = await prepararPausa(t);
   f.respostas.push(semServico);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.aviso.textContent, avisoDeGravacao);
   const corpo = f.chamadas.at(-1).body;
   const chamadas = f.chamadas.length;
+  f.retomar();
   f.concluir();
   await setImmediate();
   assert.equal(f.chamadas.length, chamadas);
@@ -1502,7 +1512,7 @@ for (const gravou of [false, true]) {
     await setImmediate();
     assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
     const chamadas = f.chamadas.length;
-    await f.botao('Pausar').onclick();
+    await f.sair();
     assert.equal(f.chamadas.length, chamadas);
     assert.equal(aviso.textContent, avisoDeGravacao);
     assert.equal(await f.ciclo.repetir(), true);
@@ -1512,7 +1522,7 @@ for (const gravou of [false, true]) {
     assert.equal(f.estado.erro, undefined);
     assert.equal(f.estado.rota.nome, 'cena');
     assert.equal(aviso.textContent, avisoDeGravacao);
-    await f.botao('Pausar').onclick();
+    await f.sair();
     assert.equal(f.estado.rota.nome, 'inicio');
     assert.equal(f.ciclo.ir('cena', cena.id), true);
     assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
@@ -1526,7 +1536,7 @@ test('O aviso da pausa espera seu ACK mesmo que o reenvio confirme uma frase ant
   const espera = suspender(f);
   const frase = f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id });
   await espera.pronto;
-  const pausa = f.botao('Pausar').onclick();
+  const pausa = f.sair();
   espera.liberar(semServico());
   assert.equal(await frase, false);
   await pausa;
@@ -1549,7 +1559,7 @@ test('Um passo com o mesmo instante de uma pausa já salva não toma o ACK de um
   f.respostas.push(semServico);
   assert.equal(await f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }), false);
   const chamadas = f.chamadas.length;
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.chamadas.length, chamadas);
   assert.equal(f.aviso.textContent, avisoDeGravacao);
   assert.equal(await f.ciclo.repetir(), true);
@@ -1562,7 +1572,7 @@ async function reabrirComRelogioAtras(t, etapa) {
   const f = await abrirCena(t, etapa);
   let agora = Date.now();
   t.mock.method(Date, 'now', () => agora);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   const anterior = f.atual.ctx.confirmados.pendentes[cena.id];
   assert.equal(anterior.quando, agora);
   agora -= 60_000;
@@ -1579,14 +1589,14 @@ test('Com o relógio atrás, Pausar envia o passo atual depois do reenvio de out
   f.concluir();
   await setImmediate();
   assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'cena');
   assert.equal(f.chamadas.length, chamadas);
   assert.equal(aviso.textContent, avisoDeGravacao);
   assert.equal(await f.ciclo.repetir(), true);
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], f.anterior);
   assert.equal(aviso.textContent, avisoDeGravacao);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'inicio');
   assert.equal(f.chamadas.length, chamadas + 2);
   const enviada = JSON.parse(f.chamadas.at(-1).body).dados.pendentes[cena.id];
@@ -1598,12 +1608,12 @@ test('Com o relógio atrás, Pausar envia o passo atual depois do reenvio de out
 test('Com o relógio atrás, o segundo Pausar no mesmo passo reenvia a pausa sem confirmação', async t => {
   const f = await reabrirComRelogioAtras(t);
   f.respostas.push(semServico);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'cena');
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], f.anterior);
   const { body } = f.chamadas.at(-1);
   const chamadas = f.chamadas.length;
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'inicio');
   assert.equal(f.chamadas.length, chamadas + 1);
   assert.equal(f.chamadas.at(-1).body, body);
@@ -1614,7 +1624,7 @@ test('Com o relógio atrás, o segundo Pausar no mesmo passo reenvia a pausa sem
 test('Com o relógio atrás, reabrir a cena com uma pausa na fila ainda permite encerrar essa pausa', async t => {
   const f = await reabrirComRelogioAtras(t);
   f.respostas.push(semServico);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.ciclo.ir('inicio'), true);
   assert.equal(f.ciclo.ir('cena', cena.id), true);
   const { ctx } = f.atual;
@@ -1635,7 +1645,7 @@ test('A tarefa atual não usa a confirmação de uma pausa de outra versão', as
   const outraVersao = { ...dados.pendentes[cena.id], versao: 2 };
   f.respostas.push(semServico, semServico);
   assert.equal(await f.ctx.salvar({ ...dados, pendentes: { ...dados.pendentes, [cena.id]: outraVersao } }), false);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.aviso.textContent, avisoDeGravacao);
   assert.equal(await f.ciclo.repetir(), true);
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], outraVersao);
@@ -1669,6 +1679,7 @@ test('O reenvio do gabarito mantém o aviso de um resultado que ainda não entro
   f.botao('Ver a resposta e seguir').onclick();
   await falhou.promise;
   await setImmediate();
+  await f.botao('Pausar').onclick();
   f.botao('Encerrar conversa').onclick();
   await setImmediate();
   assert.equal(f.ctx.confirmados.pendentes[cena.id], undefined);
@@ -1688,6 +1699,7 @@ test('Pausar exige que o ACK confirme o passo inteiro, mesmo quando o instante c
   const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
   f.respostas.push(semServico);
   await f.raiz.querySelector('.guiada-pausar').onclick();
+  await [...f.raiz.nos()].find(no => no.textContent === 'Sair e continuar depois').onclick();
   assert.equal(f.chamadas.at(-1).method, 'PUT');
   const enviado = JSON.parse(f.chamadas.at(-1).body).dados.pendentes[cena.id];
   assert.equal(ctx.confirmados.pendentes, undefined);
@@ -1768,12 +1780,12 @@ test('Uma cena desmontada e a prática livre não começam o reenvio da cena pen
 
 test('Pausar não usa uma frase pendente como confirmação de um passo já gravado', async t => {
   const f = await abrirCena(t);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   f.ciclo.ir('cena', cena.id);
   f.respostas.push(semServico);
   assert.equal(await f.atual.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }), false);
   const chamadas = f.chamadas.length;
-  await f.botao('Pausar').onclick();
+  await f.sair();
   assert.equal(f.estado.rota.nome, 'cena');
   assert.equal(f.chamadas.length, chamadas);
   assert.equal(f.atual.ctx.confirmados.frases, undefined);
@@ -1825,8 +1837,9 @@ test('A cena recupera um resultado pendente mesmo sem ter gravado uma pausa ante
 test('Tentar salvar não confunde o resultado com uma pausa diferente da mesma cena', async t => {
   const f = await abrirCena(t);
   f.respostas.push(semServico);
-  await f.botao('Pausar').onclick();
+  await f.sair();
   const chamadas = f.chamadas.length;
+  f.retomar();
   f.concluir();
   await setImmediate();
   assert.equal(f.chamadas.length, chamadas);
@@ -2089,27 +2102,29 @@ test('volta à página sem resposta oferece “Tentar de novo” no prazo e devo
   assert.equal(relogio.armados, 0);
 });
 
-test('Pausar sem resposta volta a responder no prazo, com o recado, e o novo toque salva o mesmo passo', async t => {
+test('Sair sem resposta da conta fica na pausa no prazo, com o recado, e o novo toque salva o mesmo passo', async t => {
   const f = await prepararPausa(t);
   const relogio = simularRelogio(t);
   f.respostas.push(() => semResposta(f.chamadas.at(-1).signal));
-  const pausar = f.botao('Pausar');
-  const resposta = f.raiz.querySelector('.guiada-resposta');
-  const pausa = pausar.onclick();
+  await f.botao('Pausar').onclick();
+  const pausa = f.raiz.querySelector('.pratica-folha');
+  const sair = f.botao('Sair e continuar depois');
+  const saida = sair.onclick();
   await relogio.avancar(19_999);
-  assert.equal(pausar.getAttribute('aria-disabled'), 'true');
-  assert.equal(resposta.inert, true);
+  assert.equal(sair.getAttribute('aria-disabled'), 'true');
+  f.botao('Retomar a conversa').onclick();
+  assert.equal(f.raiz.querySelector('.pratica-folha'), pausa, 'Durante o salvamento, os botões da pausa não agem');
   assert.equal(f.aviso.textContent, '');
   await relogio.avancar(1);
-  assert.equal(pausar.getAttribute('aria-disabled'), 'false');
-  await pausa;
-  assert.equal(resposta.inert, false);
+  await saida;
+  assert.equal(sair.getAttribute('aria-disabled'), 'false');
+  assert.equal(f.raiz.querySelector('.pratica-folha'), pausa);
   assert.equal(f.aviso.textContent, avisoDeGravacao);
   assert.deepEqual(f.estado.erro, { mensagem: 'Ainda não foi salvo.', repetivel: true });
   assert.equal(f.estado.rota.nome, 'cena');
   const { body, method } = f.chamadas.at(-1);
   assert.equal(method, 'PUT');
-  await pausar.onclick();
+  await sair.onclick();
   await assentar();
   assert.equal(f.chamadas.at(-1).body, body);
   assert.equal(f.estado.rota.nome, 'inicio');
