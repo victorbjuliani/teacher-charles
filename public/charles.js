@@ -24,6 +24,7 @@ history.replaceState({ marca, posicao }, '');
 function mostrarFoco() {
   window.scrollTo(0, 0);
   document.activeElement.scrollIntoView({ block: 'nearest' });
+  ciclo.comecarNoAlto();
 }
 const atualizarLetra = () =>
   letra.setAttribute('aria-pressed', String(document.documentElement.classList.contains('large')));
@@ -93,7 +94,7 @@ window.addEventListener('popstate', ({ state }) => {
     return;
   }
   if (state.posicao === posicao) {
-    // O navegador repõe a rolagem antiga depois deste evento. A etapa aberta começa no alto, com o título à vista.
+    // O navegador repõe a rolagem antiga depois deste evento. A etapa aberta começa no alto, com o título à vista, e dali a tela pode descer.
     if (mudouEtapa) requestAnimationFrame(mostrarFoco);
     devolvendo = false;
     return;
