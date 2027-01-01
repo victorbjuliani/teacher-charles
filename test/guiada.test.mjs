@@ -363,6 +363,24 @@ test('trocar o ritmo cancela o som anterior sem aceitar a conclusão antiga', as
   assert.ok(tela.no('button', 'Janela no fundo'));
 });
 
+test('confirmar a resposta com a escuta da abertura tocando descarta o som antigo', async () => {
+  const tela = fixture();
+  await abrir(tela);
+  const repeticao = tela.clique('Ouvir novamente');
+  tela.vozes.at(-1).opcoes.aoConfirmar(frases.abertura, 'fala');
+  await setImmediate();
+  assert.equal(tela.no('h1').textContent, 'Mudança de planos');
+  assert.equal(tela.parado, 1);
+  assert.equal(classeDaOnda(tela), 'icone onda');
+  const escritas = tela.escritas.length, etapaNova = tela.visivel;
+  tela.audios.at(-1).resolve(true);
+  await assert.doesNotReject(repeticao);
+  assert.equal(tela.escritas.length, escritas);
+  assert.equal(tela.visivel, etapaNova);
+  assert.equal(tela.marcado.textContent, 'Mudança de planos');
+  assert.equal(tela.no('button', 'Gravar minha resposta'), undefined);
+});
+
 test('ao parar a repetição, voltam as alternativas da escuta completa anterior', async () => {
   const tela = fixture();
   await tela.tocar();
