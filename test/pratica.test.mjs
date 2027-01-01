@@ -1989,6 +1989,21 @@ test('reconectar e o envio que falha deixam a página onde está', async () => {
   }
 });
 
+test('o 503 que termina depois de “Voltar” deixa a página onde está', async () => {
+  const corpo = Promise.withResolvers();
+  const tela = await comecar({ geometria: true });
+  tela.escrever('Friday, please');
+  tela.clicar('Conferir antes de enviar');
+  tela.fila.POST.push({ ok: false, status: 503, json: () => corpo.promise });
+  const envio = tela.clicar('Enviar resposta');
+  await setImmediate();
+  tela.clicar('Voltar');
+  assert.ok(tela.botao('Escrever'));
+  assert.equal(tela.post().at(-1).signal.aborted, false);
+  assert.deepEqual(await movimentos(tela, () => { corpo.resolve({ erro: 'Falha sintética' }); return envio; }), []);
+  assert.equal(tela.status(), 'Falha sintética');
+});
+
 test('as outras etapas começam no alto da página, com o foco de sempre', async () => {
   const tela = await pronta({ geometria: true });
   const abre = async (acao, foco, caso) => {
