@@ -3017,6 +3017,85 @@ test('a volta não move a página por causa do recado fora do envio do resumo qu
   }
 });
 
+// Na etapa da falha, a volta não move a página nem com uma espera ligada por engano. Por isso os casos abaixo
+// seguem até o resumo: ali uma falha vista move a página, e a volta seguinte não tem o que trazer.
+async function semEsperaNoResumo(tela, caso) {
+  assert.ok(tela.botao(confirmar), `${caso}: a pessoa chegou ao resumo`);
+  medirRecado(tela, cortado);
+  assert.deepEqual(await falhar(tela, json({}, 502)), ateORecado, `${caso}: a falha vista move a página`);
+  assert.deepEqual(await reaparecer(tela), [], `${caso}: a volta não move a página`);
+}
+// Do tema ou da sexta resposta, já na conferência, até o resumo. `falha` é o que acontece no primeiro envio.
+async function falharAntesDoResumo(etapa, resposta, falha) {
+  const noTema = etapa === 'tema';
+  const tela = noTema ? await pronta({ inicial: hotel, geometria: true, respostas: [resposta] })
+    : await naSextaResposta({ respostas: [...Array(6).fill(professor), resposta] });
+  assert.ok(tela.botao(noTema ? 'Começar a conversa' : 'Enviar resposta'), etapa);
+  await falha(tela);
+  await tela.enviarTexto();
+  if (noTema) await completarRespostas(tela, 6);
+  return tela;
+}
+
+test('a falha que chega na pausa ou na dica não deixa o recado em espera para o resumo retomado', async () => {
+  for (const [abrir, voltar] of [['Pausar', 'Retomar a conversa'], ['Ver dica para sua fala', 'Voltar à conversa']]) {
+    const corpo = Promise.withResolvers();
+    const tela = await noResumo();
+    tela.fila.POST.push({ ok: false, status: 503, json: () => corpo.promise });
+    const envio = tela.clicar(confirmar);
+    await setImmediate();
+    await tela.clicar(abrir);
+    corpo.resolve({});
+    await envio;
+    await tela.clicar(voltar);
+    assert.equal(tela.status(), recusaPadrao, abrir);
+    assert.deepEqual(await reaparecer(tela), [], abrir);
+  }
+});
+
+test('a falha vista na conferência do tema ou da resposta não deixa o recado em espera para o resumo', async () => {
+  for (const etapa of ['tema', 'resposta']) {
+    const tela = await falharAntesDoResumo(etapa, json({}, 502), async tela => {
+      await tela.enviarTexto();
+      assert.equal(tela.status(), recusaPadrao, etapa);
+    });
+    await semEsperaNoResumo(tela, etapa);
+  }
+});
+
+test('o 503 do tema ou da resposta que termina depois de “Voltar” não deixa o recado em espera para o resumo', async () => {
+  for (const etapa of ['tema', 'resposta']) {
+    const corpo = Promise.withResolvers();
+    const tela = await falharAntesDoResumo(etapa, { ok: false, status: 503, json: () => corpo.promise }, async tela => {
+      const envio = tela.enviarTexto();
+      await setImmediate();
+      tela.clicar('Voltar');
+      corpo.resolve({});
+      await envio;
+      assert.equal(tela.status(), recusaPadrao, etapa);
+      await tela.clicar('Ler aviso e tentar reconectar');
+    });
+    await semEsperaNoResumo(tela, etapa);
+  }
+});
+
+test('o envio do resumo cancelado por “Pausar” não deixa o recado em espera para depois da retomada', async () => {
+  const pendente = Promise.withResolvers();
+  const tela = await noResumo();
+  tela.fila.POST.push(pendente.promise);
+  const envio = tela.clicar(confirmar);
+  await setImmediate();
+  assert.equal(tela.status(), 'Enviando…');
+  await tela.clicar('Pausar');
+  const { signal } = tela.post().at(-1);
+  assert.equal(signal.aborted, true);
+  pendente.reject(signal.reason);
+  await envio;
+  await tela.clicar('Retomar a conversa');
+  assert.equal(tela.status(), '');
+  await semEsperaNoResumo(tela, 'envio cancelado');
+});
+
 // “Encerrar” no resumo, com a pergunta aberta até o teste responder.
 function perguntarSaindo(tela) {
   const resposta = Promise.withResolvers();
