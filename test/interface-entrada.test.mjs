@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { criarCiclo } from '../public/ciclo-pagina.js';
@@ -716,6 +716,11 @@ test('a caixa de menu usa o cabeçalho como âncora e os avisos permanecem legí
   assert.doesNotMatch(css, /#menu\s*{[^}]*position:\s*relative/);
   assert.match(css, /\.mast:has\(#menu\[open\]\)\s*{\s*z-index: 3;/);
   assert.match(css, /\.menu-paginas\s*{[^}]*inset:\s*100% \.75rem auto auto[^}]*width: min\(14rem, calc\(100vw - 1\.5rem\)\)/);
+  // Só o painel do Menu sai da âncora de rolagem. Em `#menu` a regra não tem efeito, e no documento desligaria a âncora.
+  assert.ok(lerRegras('navegacao.css')('.menu-paginas').includes('overflow-anchor: none'));
+  const declaradas = readdirSync(pasta).filter(nome => nome.endsWith('.css')).flatMap(nome =>
+    [...fonte(nome).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/overflow-anchor/g)].map(() => nome));
+  assert.deepEqual(declaradas, ['navegacao.css']);
   assert.match(css, /\.avisos p:not\(:empty\):not\(\[hidden\]\)/);
 
   assert.match(css, /\.charles-app \.avisos\s*{\s*width: min\(100% - 2rem, 46rem\); margin-inline: auto;/);
