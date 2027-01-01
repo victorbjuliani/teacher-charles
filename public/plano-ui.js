@@ -1,4 +1,4 @@
-import { ilustrar, inserirIcone, montarMesa } from './mesa-ui.js';
+import { ilustrar, inserirIcone, montarMesa, trazerParaVista } from './mesa-ui.js';
 
 function elemento(pai, tag, texto = '', classe = '') {
   const no = pai.ownerDocument.createElement(tag);
@@ -120,7 +120,21 @@ function preferencias(ctx, primeira) {
   if (primeira) elemento(balao, 'p', 'Sou o Charles. Vamos praticar inglês juntos, no seu ritmo.');
   const estadoSom = elemento(balao, 'p', '', 'plano-estado');
   estadoSom.setAttribute('role', 'status');
-  let som;
+  let som, respostas;
+  function perguntarSeOuviu() {
+    estadoSom.textContent = 'Deu para ouvir?';
+    respostas = elemento(balao, 'div', '', 'acoes som-ouviu');
+    for (const [resposta, recado] of [
+      ['Ouvi', 'Som conferido.'],
+      ['Não ouvi', 'Toque em Testar o som e aumente o volume do celular enquanto ele toca. Se usar fone, confira se está conectado.']
+    ]) botao(respostas, resposta, 'apoio', () => {
+      estadoSom.textContent = recado;
+      ouvir.focus({ preventScroll: true });
+      respostas.remove();
+    });
+    ouvir.focus({ preventScroll: true });
+    trazerParaVista(titulo, salvar);
+  }
   function pararSom() {
     som = undefined;
     ctx.pararAudio();
@@ -129,6 +143,7 @@ function preferencias(ctx, primeira) {
   const ouvir = botao(balao, '', primeira ? 'principal' : 'apoio', async () => {
     if (som) return pararSom();
     estadoSom.textContent = '';
+    respostas?.remove();
     const teste = ctx.falar({ en: '', pt: '' }, false, '/audio/3.mp3').catch(() => false);
     som = teste;
     rotuloSom.textContent = 'Parar o som';
@@ -136,7 +151,8 @@ function preferencias(ctx, primeira) {
     if (som !== teste) return;
     som = undefined;
     rotuloSom.textContent = 'Testar o som';
-    estadoSom.textContent = tocou ? 'O teste terminou.' : 'O som não tocou. Você pode tentar de novo.';
+    if (tocou && primeira) perguntarSeOuviu();
+    else estadoSom.textContent = tocou ? 'O teste terminou.' : 'O som não tocou. Você pode tentar de novo.';
   });
   inserirIcone(ouvir, 'ondas');
   const rotuloSom = elemento(ouvir, 'span', 'Testar o som');
@@ -148,7 +164,7 @@ function preferencias(ctx, primeira) {
     atual.grande ? 'grande' : 'normal');
   const raiz = tela.ownerDocument.documentElement;
   letra.addEventListener('change', () => raiz.classList.toggle('large', letra.value === 'grande'));
-  const ajuda = escolha(campos, 'ajuda', 'Ajuda nas conversas',
+  const ajuda = primeira ? null : escolha(campos, 'ajuda', 'Ajuda nas conversas',
     [['normal', 'Quando eu pedir'], ['mais', 'Mais ajuda'], ['menos', 'Menos ajuda']], atual.ajuda ?? 'normal');
   const interesse = escolha(campos, 'interesse', 'O que você quer praticar?',
     [['', 'Deixar para depois'], ...ctx.habilidades.map(item => [item.id, item.titulo])], atual.interesse ?? '');
@@ -166,7 +182,9 @@ function preferencias(ctx, primeira) {
     campos.disabled = ajudaTela.disabled = true;
     estado.textContent = 'Salvando suas escolhas…';
     const dados = ctx.dados;
-    const prefs = { ...dados.preferencias, grande: letra.value === 'grande', ajuda: ajuda.value, boasVindas: true };
+    const prefs = { ...dados.preferencias, grande: letra.value === 'grande', boasVindas: true };
+    // Sem a lista na tela, fica o valor que a conta já tem.
+    prefs.ajuda = ajuda?.value ?? prefs.ajuda ?? 'normal';
     if (interesse.value) prefs.interesse = interesse.value;
     else delete prefs.interesse;
     const ok = await ctx.salvar({ ...dados, preferencias: prefs }).catch(() => false);
@@ -175,9 +193,16 @@ function preferencias(ctx, primeira) {
     salvar.removeAttribute('aria-disabled');
     campos.disabled = ajudaTela.disabled = false;
     if (ok) ctx.ir('inicio');
-    else estado.textContent = 'Não foi possível salvar suas escolhas. Tente de novo ou abra a Ajuda.';
+    else {
+      estado.textContent = 'Não foi possível salvar suas escolhas. Tente de novo ou abra a Ajuda.';
+      if (primeira) trazerParaVista(acoes, estado);
+    }
   });
   acoes.insertBefore(salvar, ajudaTela);
+  if (primeira) {
+    const ajuste = elemento(papel, 'p', 'Se quiser, ajuste agora. Estas opções também ficam em Ajustes.', 'plano-ajuste');
+    for (const no of [acoes, estado, ajuste]) papel.insertBefore(no, campos);
+  }
   const desmontar = montar(ctx, tela, titulo);
   return () => {
     if (som) pararSom();
