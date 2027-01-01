@@ -163,7 +163,7 @@ function mudar(campo, valor) {
 }
 
 // Posições em px do documento, com vizinhos diferentes para cada ponta da rolagem. `scrollTo` só anota:
-// com a página parada, uma segunda chamada da regra também aparece.
+// com a página parada, uma segunda chamada da regra também aparece. Com `raiz.hidden`, nada tem tamanho.
 function comGeometria(tela) {
   const rolagens = [];
   const janela = { innerHeight: 720, scrollY: 0, scrollTo(...alvo) { rolagens.push(alvo); } };
@@ -174,7 +174,8 @@ function comGeometria(tela) {
   for (const [no, topo, base] of [
     [tela.todos('h1')[0], 500, 530], [tela.buscar('button', 'Testar o som'), 560, 620], [recadoDoSom, 630, 650],
     [acoes, 850, 930], [acoes.children[0], 856, 912], [acoes.children[1], 862, 906], [recadoDaGravacao, 940, 990]
-  ]) no.getBoundingClientRect = () => ({ top: topo - janela.scrollY, bottom: base - janela.scrollY });
+  ]) no.getBoundingClientRect = () => tela.ctx.raiz.hidden ? { top: 0, bottom: 0 }
+    : { top: topo - janela.scrollY, bottom: base - janela.scrollY };
   return { janela, rolagens, recadoDoSom, recadoDaGravacao };
 }
 
@@ -463,6 +464,79 @@ test('só a falha do salvamento nas boas-vindas move a página, até as ações 
     const erro = 'Não foi possível salvar suas escolhas. Tente de novo ou abra a Ajuda.';
     if (!ok) assert.equal(recadoDaGravacao.textContent, erro, caso);
     if (esperadas.length) assert.equal(recadoAoRolar, erro, 'a página é medida com o erro já escrito');
+  }
+});
+
+// A tela que pede o aviso da volta ao aplicativo. Cada resposta da conta e cada volta devolvem as rolagens que causaram.
+function comVolta(abrir = inicio) {
+  const gravacoes = [];
+  const tela = fixture({}, { salvar() {
+    gravacoes.push(Promise.withResolvers());
+    return gravacoes.at(-1).promise;
+  } });
+  let reaparecer;
+  tela.ctx.aoReaparecer = fn => { reaparecer = fn; };
+  abrir(tela.ctx);
+  const { janela, rolagens, recadoDaGravacao: recado } = comGeometria(tela);
+  const botao = tela.todos('button').find(no => ['Ir para meu plano', 'Salvar e voltar ao plano'].includes(no.textContent));
+  return {
+    tela, recado, botao,
+    tocar() { tela.ctx.raiz.hidden = false; botao.focus(); botao.click(); },
+    async responder(ok, { escondido = false } = {}) {
+      tela.ctx.raiz.hidden = escondido;
+      gravacoes.at(-1).resolve(ok);
+      await setImmediate();
+      return rolagens.splice(0);
+    },
+    voltar(rolagem = 0) {
+      tela.ctx.raiz.hidden = false;
+      janela.scrollY = rolagem;
+      reaparecer?.();
+      return rolagens.splice(0);
+    }
+  };
+}
+
+test('a falha das boas-vindas que chega com o aplicativo escondido vem à janela na volta, uma vez, sem mudar o foco', async () => {
+  for (const [caso, rolagem, esperadas] of [
+    ['ações e recado abaixo da janela', 0, [[0, 282]]],
+    ['ações e recado acima da janela', 1000, [[0, 842]]],
+    ['só o recado cortado', 250, [[0, 282]]],
+    ['só as ações cortadas', 900, [[0, 842]]],
+    ['trecho inteiro na janela', 500, []]
+  ]) {
+    const { tela, recado, botao, tocar, responder, voltar } = comVolta();
+    tocar();
+    assert.deepEqual(await responder(false, { escondido: true }), [], `${caso}: escondida, a página fica parada`);
+    assert.equal(recado.textContent, 'Não foi possível salvar suas escolhas. Tente de novo ou abra a Ajuda.');
+    assert.deepEqual(voltar(rolagem), esperadas, caso);
+    assert.deepEqual(voltar(), [], `${caso}: a segunda volta não move a página`);
+    assert.equal(tela.documento.activeElement, botao, `${caso}: o foco fica no botão`);
+  }
+});
+
+test('o toque seguinte em “Ir para meu plano” desfaz a espera da falha anterior', async () => {
+  const { tocar, responder, voltar } = comVolta();
+  tocar();
+  await responder(false, { escondido: true });
+  tocar();
+  assert.deepEqual(voltar(), [], 'a página fica parada enquanto salva');
+  assert.deepEqual(await responder(false), [[0, 282]]);
+  assert.deepEqual(voltar(), []);
+});
+
+test('sem falha escondida nas boas-vindas, a volta não move a página', async () => {
+  for (const [caso, abrir, ok, escondido, naChegada] of [
+    ['falha vista antes de esconder', inicio, false, false, [[0, 282]]],
+    ['sucesso escondido', inicio, true, true, []],
+    ['falha escondida em Ajustes', ajustes, false, true, []],
+    ['falha à vista em Ajustes', ajustes, false, false, []]
+  ]) {
+    const { tela, tocar, responder, voltar } = comVolta(abrir);
+    tocar();
+    assert.deepEqual(await responder(ok, { escondido }), naChegada, caso);
+    assert.deepEqual(voltar(), [], caso);
+    assert.deepEqual(tela.chamadas.navegacao, ok ? [['inicio']] : [], caso);
   }
 });
 

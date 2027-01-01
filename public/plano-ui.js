@@ -187,11 +187,19 @@ function preferencias(ctx, primeira) {
   estado.setAttribute('role', 'status');
   const acoes = elemento(papel, 'div', '', 'acoes');
   const ajudaTela = botao(acoes, 'Ajuda', 'simples', () => ctx.ir('ajuda'));
-  let salvando = false;
+  let salvando = false, falhaEmEspera = false;
   ctx.aoSair(() => !salvando);
+  // Com o aplicativo escondido, as ações não têm tamanho, e a falha espera a volta para mover a página.
+  function verFalha() {
+    const { top, bottom } = acoes.getBoundingClientRect?.() ?? {};
+    falhaEmEspera = !(bottom > top);
+    trazerParaVista(acoes, estado);
+  }
+  ctx.aoReaparecer?.(() => { if (falhaEmEspera) verFalha(); });
   const salvar = botao(acoes, primeira ? 'Ir para meu plano' : 'Salvar e voltar ao plano', 'principal', async () => {
     if (salvando) return;
     salvando = true;
+    falhaEmEspera = false;
     salvar.setAttribute('aria-disabled', 'true');
     campos.disabled = ajudaTela.disabled = true;
     estado.textContent = 'Salvando suas escolhas…';
@@ -209,7 +217,7 @@ function preferencias(ctx, primeira) {
     if (ok) ctx.ir('inicio');
     else {
       estado.textContent = 'Não foi possível salvar suas escolhas. Tente de novo ou abra a Ajuda.';
-      if (primeira) trazerParaVista(acoes, estado);
+      if (primeira) verFalha();
     }
   });
   acoes.insertBefore(salvar, ajudaTela);

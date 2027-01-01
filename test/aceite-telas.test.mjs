@@ -733,6 +733,96 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  for (const [quando, antesDeConferir] of [['com a página escondida', false], ['antes de a conta ser conferida', true]]) {
+    await t.test(`a falha ao salvar das boas-vindas e da pausa que chega ${quando} vem à janela na volta, uma vez`, async t => {
+      const base = pacote.abrir(t, comServicos());
+      let gravacao, leitura;
+      const navegador = criarNavegador(t, {
+        pacote,
+        async requisitar(caminho, opcoes = {}) {
+          if (caminho === '/api/conta' && opcoes.method === 'PUT' && gravacao) {
+            gravacao.chegou.resolve();
+            await gravacao.soltar.promise;
+            return Response.json({ erro: 'Falha sintética' }, { status: 503 });
+          }
+          if (caminho === '/api/conta') await leitura?.promise;
+          return base.requisitar(caminho, opcoes);
+        }
+      });
+      const tela = await navegador.abrir();
+      const app = tela.doc.getElementById('app');
+      const { defaultView: janela } = tela.doc;
+      const elementos = Object.getPrototypeOf(tela.doc.body);
+      const pedidos = [], rolarPagina = janela.scrollTo;
+      const salvar = 'Ir para meu plano', sair = 'Sair e continuar depois';
+      const recusa = 'Não foi possível salvar suas escolhas. Tente de novo ou abra a Ajuda.';
+      const naoSalvo = 'Ainda não foi salvo. Toque em “Sair e continuar depois” para salvar.';
+      janela.innerHeight = 720;
+      janela.scrollTo = function (x, y) { pedidos.push(y); rolarPagina.call(this, x, y); };
+      // Com a página em 455, o começo do trecho está à vista e o fim passa 65 px da borda. Ele cabe em 1240 + 12 - 720.
+      elementos.getBoundingClientRect = function () {
+        const medidas = { [`${salvar}Ajuda`]: [1100, 1160], [recusa]: [1180, 1240], [naoSalvo]: [1100, 1140], [sair]: [1184, 1240] };
+        const [topo, fim] = (this.aVista() && medidas[this.textContent]) || [0, 0];
+        const rolagem = topo && janela.scrollY;
+        return { top: topo - rolagem, bottom: fim - rolagem, height: fim - topo };
+      };
+      t.after(() => { delete elementos.getBoundingClientRect; });
+
+      async function falharNaVolta(botao, recado) {
+        gravacao = { chegou: Promise.withResolvers(), soltar: Promise.withResolvers() };
+        t.after(() => { gravacao?.soltar.resolve(); leitura?.resolve(); });
+        tela.rolar(455);
+        await tela.tocar(botao);
+        await gravacao.chegou.promise;
+        pedidos.length = 0;
+        tela.alternar(true);
+        tela.rolar(0);
+        if (antesDeConferir) {
+          leitura = Promise.withResolvers();
+          tela.alternar(false);
+        }
+        gravacao.soltar.resolve();
+        gravacao = undefined;
+        await tela.ate(() => app.textContent.includes(recado), () => 'A falha não chegou');
+        assert.equal(app.hidden, true, 'A falha chega com a tela fechada');
+        if (antesDeConferir) {
+          leitura.resolve();
+          leitura = undefined;
+        } else {
+          await navegador.aquietar();
+          assert.deepEqual(pedidos, [], 'Escondida, a página fica parada');
+          tela.alternar(false);
+        }
+        await tela.ver(recado);
+        await navegador.aquietar();
+        assert.deepEqual(pedidos, [455, 532], 'A volta repõe a rolagem e traz o recado e o botão');
+        assert.equal(tela.foco.rotulo, botao);
+
+        pedidos.length = 0;
+        tela.rolar(300);
+        tela.alternar(true);
+        tela.rolar(0);
+        tela.alternar(false);
+        await tela.ver(recado);
+        await navegador.aquietar();
+        assert.deepEqual(pedidos, [300], 'A segunda volta só repõe a rolagem');
+      }
+
+      await falharNaVolta(salvar, recusa);
+      await tela.tocar('Tentar de novo');
+      await tela.ver('Seu plano de conversas');
+      const cafe = cenas.find(({ id }) => id === 'cafe');
+      await tela.tocar('Começar a conversa');
+      await tela.tocar('Ouvir o Charles');
+      await tela.tocar(cafe.escuta.opcoes[cafe.escuta.correta]);
+      await tela.ver('Sua vez');
+      await tela.tocar('Pausar');
+      await navegador.aquietar();
+      await falharNaVolta(sair, naoSalvo);
+      tela.fechar();
+    });
+  }
+
   await t.test('voltar sem nada mudar mantém a mesa e a rolagem nas telas com mesa', async t => {
     const base = pacote.abrir(t, comServicos());
     let reter = false, gravacao;

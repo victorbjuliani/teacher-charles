@@ -123,7 +123,7 @@ function avaliar(cena, etapa, texto) {
 
 function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, catalogo = [cenaAtual], signal,
   decidir, comCatalogo = true, persistidos = dados, conta = 'conta-sintetica', avaliarResposta = avaliar,
-  gravadorReal, comEspera } = {}) {
+  gravadorReal, comEspera, comVolta } = {}) {
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
   const observadores = new Set();
@@ -144,7 +144,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
   const raiz = doc.raiz = doc.createElement('main');
   const controle = new AbortController();
   const vozes = [], escritas = [], audios = [], avisos = [], rotas = [], confirmacoes = [], avaliacoes = [], agendas = [];
-  let confirmados = persistidos, politicaSair, voltar, comecarNoAlto, quandoConfirmar, expirou = 0, parado = 0;
+  let confirmados = persistidos, politicaSair, voltar, comecarNoAlto, reaparecer, quandoConfirmar, expirou = 0, parado = 0;
 
   const ctx = {
     raiz, conta, cenas: comCatalogo ? catalogo : undefined, signal: signal ?? controle.signal, registrar,
@@ -155,6 +155,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     aoSair(fn) { politicaSair = fn; },
     aoVoltar(fn) { voltar = fn; },
     aoComecarNoAlto(fn) { comecarNoAlto = fn; },
+    ...(comVolta && { aoReaparecer(fn) { reaparecer = fn; } }),
     aoConfirmarDados(fn) { quandoConfirmar = fn; },
     // Como no ciclo da página: sem nada a perder, sai na hora. Com pergunta, espera a resposta.
     ir(...args) {
@@ -265,6 +266,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     get parado() { return parado; },
     voltar: () => voltar(),
     comecarNoAlto: () => comecarNoAlto(),
+    reaparecer: () => reaparecer?.(),
     get expirou() { return expirou; }
   };
 }
@@ -4054,7 +4056,7 @@ const falhasDaConta = {
 // Abre a pausa com a conta em dia. Daí em diante, a resposta de cada salvamento fica com o teste.
 async function pausaComContaRetida(chegar = abrir) {
   let rede;
-  const tela = fixture({ salvar: () => rede?.promise ?? true });
+  const tela = fixture({ salvar: () => rede?.promise ?? true, comVolta: true });
   await chegar(tela);
   await tela.clique('Pausar');
   const pausa = comPausa(tela);
@@ -4179,6 +4181,130 @@ test('sem falha dentro da pausa aberta, a regra não é chamada', async t => {
     rede.resolve(false);
     await saida;
     assert.deepEqual([pausa.rolagens, pausa.focos, tela.rotas], [[], [], []]);
+  });
+});
+
+// Com `raiz.hidden`, como no aplicativo escondido, nada tem tamanho nem recebe foco. Quem chama a volta é o ciclo.
+async function falharEscondido({ tela, pausa, tocarEmSair }, responder = rede => rede.resolve(false)) {
+  const { rede, saida } = tocarEmSair();
+  tela.raiz.hidden = true;
+  responder(rede);
+  await saida;
+  assert.deepEqual([pausa.rolagens, pausa.focos], [[], []], 'Escondida, a página fica parada');
+}
+function reaparecer({ tela, pausa }, rolagem = 0) {
+  tela.raiz.hidden = false;
+  pausa.partirDe(rolagem);
+  tela.reaparecer();
+  assert.deepEqual(pausa.focos, [], 'A volta não muda o foco');
+  return [...pausa.rolagens];
+}
+
+test('a falha de “Sair e continuar depois” que chega com o aplicativo escondido vem à janela na volta, uma vez', async t => {
+  for (const [falha, [responder, texto]] of Object.entries(falhasDaConta)) {
+    for (const [ponto, rolagem, esperadas] of [
+      ['recado e botão abaixo da janela', 0, [248]],
+      ['recado e botão acima da janela', 1000, [592]],
+      ['só o botão cortado', 200, [248]],
+      ['só o recado cortado', 620, [592]],
+      ['trecho inteiro na janela', 300, []]
+    ]) await t.test(`${falha}, ${ponto}`, async () => {
+      const volta = await pausaComContaRetida();
+      await falharEscondido(volta, responder);
+      assert.equal(volta.pausa.recado.textContent, texto);
+      assert.deepEqual(reaparecer(volta, rolagem), esperadas);
+      assert.deepEqual(reaparecer(volta), [], 'A segunda volta não move a página');
+      assert.equal(volta.tela.marcado, volta.pausa.sair);
+      assert.deepEqual(volta.tela.rotas, []);
+    });
+  }
+});
+
+test('na volta, o Menu aberto deixa a página parada e encerra a espera', async t => {
+  await t.test('aberto na volta', async () => {
+    const volta = await pausaComContaRetida();
+    const { menu } = comMenu(volta.tela);
+    await falharEscondido(volta);
+    menu.open = true;
+    assert.deepEqual(reaparecer(volta), []);
+    menu.open = false;
+    assert.deepEqual(reaparecer(volta), []);
+  });
+
+  await t.test('aberto só quando a falha chega', async () => {
+    const volta = await pausaComContaRetida();
+    const { menu } = comMenu(volta.tela);
+    menu.open = true;
+    await falharEscondido(volta);
+    menu.open = false;
+    assert.deepEqual(reaparecer(volta), [248]);
+  });
+});
+
+test('a falha escondida que já não vale não move a página na volta', async t => {
+  await t.test('a pessoa retomou a conversa', async () => {
+    const volta = await pausaComContaRetida();
+    await falharEscondido(volta);
+    volta.tela.raiz.hidden = false;
+    volta.tela.clique('Retomar a conversa');
+    assert.equal(volta.pausa.recado.textContent, naoSalvoNaConversa);
+    assert.deepEqual(reaparecer(volta, 1000), []);
+  });
+
+  await t.test('a pessoa retomou e pausou de novo', async () => {
+    const { tela, ...volta } = await pausaComContaRetida();
+    await falharEscondido({ tela, ...volta });
+    tela.raiz.hidden = false;
+    tela.clique('Retomar a conversa');
+    await tela.clique('Pausar');
+    const pausa = comPausa(tela);
+    assert.equal(pausa.recado.textContent, naoSalvoNaPausa);
+    assert.deepEqual(reaparecer({ tela, pausa }, 1000), []);
+  });
+
+  await t.test('a conta confirmou o passo, e o recado saiu', async () => {
+    const volta = await pausaComContaRetida();
+    await falharEscondido(volta);
+    volta.tela.publicar();
+    assert.equal(volta.pausa.recado.textContent, '');
+    assert.deepEqual(reaparecer(volta), []);
+  });
+
+  for (const [caso, ok, naChegada, rotas] of [
+    ['o salvamento seguinte deu certo', true, [], [['inicio']]],
+    ['o salvamento seguinte falhou à vista', false, [248], []]
+  ]) await t.test(caso, async () => {
+    const volta = await pausaComContaRetida();
+    await falharEscondido(volta);
+    volta.tela.raiz.hidden = false;
+    const { rede, saida } = volta.tocarEmSair();
+    rede.resolve(ok);
+    await saida;
+    assert.deepEqual([volta.pausa.rolagens, volta.tela.rotas], [naChegada, rotas]);
+    assert.deepEqual(reaparecer(volta), []);
+  });
+});
+
+test('sem falha escondida na pausa, a volta não move a página', async t => {
+  for (const comMenuAberto of [false, true]) {
+    await t.test(`falha vista antes de esconder${comMenuAberto ? ', com o Menu aberto' : ''}`, async () => {
+      const volta = await pausaComContaRetida();
+      const { menu } = comMenu(volta.tela);
+      const { rede, saida } = volta.tocarEmSair();
+      menu.open = comMenuAberto;
+      rede.resolve(false);
+      await saida;
+      assert.deepEqual(volta.pausa.rolagens, comMenuAberto ? [] : [248]);
+      menu.open = false;
+      assert.deepEqual(reaparecer(volta), []);
+    });
+  }
+
+  await t.test('salvamento que dá certo escondido', async () => {
+    const volta = await pausaComContaRetida();
+    await falharEscondido(volta, rede => rede.resolve(true));
+    assert.deepEqual(volta.tela.rotas, [['inicio']]);
+    assert.deepEqual(reaparecer(volta), []);
   });
 });
 
