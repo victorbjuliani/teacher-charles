@@ -1,6 +1,6 @@
 import { orientacoesGuiadas } from './apoio.js';
 import { montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
-import { inserirOnda, montarMesa, rotular, trazerParaVista } from './mesa-ui.js';
+import { inserirOnda, menuAberto, montarMesa, rotular, trazerParaVista } from './mesa-ui.js';
 import { exemploDaEtapa } from './exemplos.js';
 import { recusaDaFrase } from './regras-conta.js';
 import {
@@ -174,7 +174,7 @@ export function guiada(ctx, cena) {
       erroAudio.textContent = completo ? '' : 'O áudio não tocou. Tente de novo ou leia a fala.';
       atualizarEscuta();
       // A escuta inteira leva a pergunta e as alternativas para a janela.
-      if (completo && parte === 'abertura' && !escolha.hidden) {
+      if (completo && parte === 'abertura' && !escolha.hidden && !menuAberto(doc)) {
         trazerParaVista(cabecalho, escolha);
         escolha.focus({ preventScroll: true });
       }

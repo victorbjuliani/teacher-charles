@@ -26,7 +26,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Recado da resposta não reconhecida sai ao gravar de novo, e a instrução da etapa volta | `guiada`, Chrome | PASS | Os outros recados continuam durante a gravação |
 | Reserva quando o modelo já foi visto e aviso ao esgotar as situações | `evolucao` | PASS | Sem IA |
 | Escuta e conversa registradas em separado, com o apoio usado | `guiada-evidencia`, Pacote, Telas | PASS | |
-| Quando a escuta termina inteira, a página traz a pergunta e as alternativas e leva o foco ao grupo delas | `guiada`, Telas, Chrome | PASS | Na primeira escuta, as três inteiras em 390 × 720, com a letra maior nas 24 situações, e a terceira inteira em 360 × 672 e 320 × 640. Depois de um erro o recado alonga o balão, e a terceira fica cortada em 390 × 720 com a letra maior e em 320 × 640 |
+| Quando a escuta termina inteira, a página traz a pergunta e as alternativas e leva o foco ao grupo delas | `guiada`, Telas, Chrome | PASS | Na primeira escuta, as três inteiras em 390 × 720, com a letra maior nas 24 situações, e a terceira inteira em 360 × 672 e 320 × 640. Depois de um erro o recado alonga o balão, e a terceira fica cortada em 390 × 720 com a letra maior e em 320 × 640. Com o Menu aberto quando o som termina, `guiada` e Telas mostram o foco e a página parados; a conferência desse caso no Chrome é da coordenação e fica na PR |
 | Fala, transcrição editada, escrita e ensaio distinguidos | `guiada-evidencia`, `voz`, Telas | PASS | |
 | Autonomia só com fala sem edição nem cópia, em situação inédita e revisão devida | `evolucao`, Pacote | PASS | Aeroporto e ônibus no pacote |
 | Revisão em 1, 3, 7 e 14 dias, sem alongar por repetição nem reduzir por falha técnica | `evolucao`, Pacote | PASS | Datas simuladas |
@@ -103,7 +103,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 
 | Requisito | Prova | Resultado | Alcance |
 | --- | --- | --- | --- |
-| Primeira visita com som, letra e interesse opcional | `interface-inicio`, Telas, Chrome | PASS | “Ir para meu plano” inteiro em 390 × 720 nas duas letras, ao chegar e com a pergunta “Deu para ouvir?”. Leitor de tela no aparelho é NOT_RUN |
+| Primeira visita com som, letra e interesse opcional | `interface-inicio`, Telas, Chrome | PASS | “Ir para meu plano” inteiro em 390 × 720 nas duas letras, ao chegar e com a pergunta “Deu para ouvir?”. Com o Menu aberto ou o foco em outro controle no fim do teste de som, `interface-inicio` mostra a pergunta com o foco e a página parados, e Telas cobre o Menu aberto; a conferência desses casos no Chrome é da coordenação e fica na PR. Leitor de tela no aparelho é NOT_RUN |
 | Catálogo por área, com foco na área escolhida | Telas, Chrome | PASS | |
 | Fala em inglês oculta até o pedido, na tela e na árvore de acessibilidade | Telas, Chrome | PASS | |
 | Caderno: guardar, ouvir, traduzir, usar, retirar e desfazer | Telas, Chrome | PASS | |

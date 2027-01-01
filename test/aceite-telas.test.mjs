@@ -197,6 +197,50 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('o Menu aberto com o som tocando continua aberto quando o som termina', async t => {
+    const { navegador } = preparar(t);
+    const tela = await navegador.abrir();
+    const menu = tela.doc.getElementById('menu');
+    // Segura o som para o toque no Menu acontecer antes do fim.
+    function segurarSom() {
+      const tocar = globalThis.Audio.prototype.play;
+      const fim = Promise.withResolvers();
+      globalThis.Audio.prototype.play = async function () { await fim.promise; return tocar.call(this); };
+      return () => { globalThis.Audio.prototype.play = tocar; fim.resolve(); };
+    }
+
+    await tela.ver('Boas-vindas!');
+    let terminar = segurarSom();
+    await tela.tocar('Testar o som');
+    await tela.tocar('Menu');
+    assert.equal(tela.texto().includes('Deu para ouvir?'), false);
+    terminar();
+    await tela.ver('Deu para ouvir?');
+    assert.deepEqual([menu.open, tela.foco.rotulo, tela.tem('Ouvi'), tela.tem('Não ouvi')], [true, 'Menu', true, true]);
+    await tela.tocar('Ir para meu plano');
+    await tela.ver('Seu plano de conversas');
+
+    const cafe = cenas.find(({ id }) => id === 'cafe');
+    const [alternativa] = cafe.escuta.opcoes;
+    await tela.tocar('Começar a conversa');
+    terminar = segurarSom();
+    await tela.tocar('Ouvir o Charles');
+    await tela.tocar('Menu');
+    assert.equal(tela.tem(alternativa), false);
+    terminar();
+    await tela.ver(alternativa);
+    assert.deepEqual([menu.open, tela.foco.rotulo], [true, 'Menu']);
+
+    await tela.tocar('Menu');
+    assert.deepEqual([menu.open, tela.foco.rotulo], [false, 'Menu'], 'Fechar o Menu não recupera o foco pulado');
+    await tela.tocar('Ajuda para ouvir');
+    await tela.tocar('Ouvir novamente');
+    await tela.ate(() => tela.foco.getAttribute('aria-label') === cafe.escuta.pergunta,
+      () => 'Com o Menu fechado, o grupo das alternativas recebe o foco');
+    assert.equal(menu.open, false);
+    tela.fechar();
+  });
+
   await t.test('conta sem resposta na abertura, na volta e ao pausar oferece “Tentar de novo” aos 20 s', async t => {
     const { navegador, mudos, conta } = preparar(t);
     const relogio = simularRelogio(t);

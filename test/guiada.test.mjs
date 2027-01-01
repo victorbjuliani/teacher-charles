@@ -424,6 +424,86 @@ for (const ritmo of ['Ouvir novamente', 'Devagar']) {
   });
 }
 
+// O Menu do cabeçalho fica fora da tela da conversa, e só estes testes o acrescentam à tela falsa.
+function comMenu(tela) {
+  const menu = { open: false };
+  const resumo = tela.doc.createElement('summary');
+  tela.doc.getElementById = id => id === 'menu' ? menu : null;
+  // Abrir o Menu é um toque no resumo dele, que leva o foco para lá.
+  function abrir() { menu.open = true; tela.doc.activeElement = resumo; }
+  return { menu, resumo, abrir };
+}
+
+test('com o Menu aberto quando a abertura termina, a tela não mexe no foco nem na rolagem', async () => {
+  const tela = fixture();
+  const geometria = comGeometria(tela);
+  const { resumo, abrir } = comMenu(tela);
+  const resposta = () => [...tela.raiz.nos()].find(no => no.className === 'guiada-resposta').parent;
+  const escuta = tela.clique('Ouvir o Charles');
+  assert.equal(geometria.grupo.hidden, true);
+  assert.equal(tela.no('button', 'Janela no fundo'), undefined);
+  const antes = tela.escritas.length;
+  abrir();
+  tela.audios[0].resolve(true);
+  await escuta;
+  await setImmediate();
+  semFocoNemRolagem(geometria);
+  assert.equal(tela.marcado, resumo);
+  assert.equal(geometria.grupo.hidden, false);
+  assert.ok(tela.no('button', 'Janela no fundo'));
+  assert.ok(tela.no('button', 'Ouvir novamente'));
+  assert.equal(resposta().inert, false);
+  // A abertura grava o passo ao começar e de novo ao terminar.
+  assert.equal(tela.escritas.length, antes + 1);
+});
+
+for (const ritmo of ['Ouvir novamente', 'Devagar']) {
+  test(`“${ritmo}” com as alternativas na tela e o Menu aberto no fim não mexe no foco nem na rolagem`, async () => {
+    const tela = fixture();
+    const geometria = comGeometria(tela);
+    const { resumo, abrir } = comMenu(tela);
+    await tela.tocar();
+    geometria.partirDe(600);
+    const repeticao = tela.clique(ritmo);
+    abrir();
+    tela.audios.at(-1).resolve(true);
+    await repeticao;
+    semFocoNemRolagem(geometria, ritmo);
+    assert.equal(tela.marcado, resumo);
+    assert.equal(geometria.grupo.hidden, false);
+  });
+}
+
+test('com o Menu fechado no fim, a pergunta vem para a janela e o grupo recebe o foco', async t => {
+  for (const [caso, preparar] of [
+    ['Menu fechado', tela => { comMenu(tela); }],
+    ['página sem o Menu', tela => { tela.doc.getElementById = () => null; }],
+    ['“Ajuda para ouvir” aberta', tela => { comMenu(tela); tela.alternar('Ajuda para ouvir'); }]
+  ]) await t.test(caso, async () => {
+    const tela = fixture();
+    const { grupo, rolagens, focos } = comGeometria(tela);
+    preparar(tela);
+    await tela.tocar();
+    assert.deepEqual(rolagens, [192]);
+    assert.deepEqual(focos, [[{ preventScroll: true }]]);
+    assert.equal(tela.marcado, grupo);
+  });
+});
+
+test('o Menu é lido no fim do som, e não no começo', async () => {
+  const tela = fixture();
+  const { grupo, rolagens, focos } = comGeometria(tela);
+  const { menu, abrir } = comMenu(tela);
+  abrir();
+  const escuta = tela.clique('Ouvir o Charles');
+  menu.open = false;
+  tela.audios[0].resolve(true);
+  await escuta;
+  assert.deepEqual(rolagens, [192]);
+  assert.deepEqual(focos, [[{ preventScroll: true }]]);
+  assert.equal(tela.marcado, grupo);
+});
+
 test('parar o som, ocultar a página e falha de áudio não rolam nem mudam o foco', async t => {
   for (const [caso, interromper] of [
     ['Parar', tela => tela.clique('Parar')],
