@@ -68,9 +68,11 @@ class Elemento extends EventTarget {
   }
   contains(no) { return no === this || this.filhos.some(filho => filho.contains(no)); }
   // Como no navegador, só um controle ou quem tem tabindex recebe o foco.
-  focus() {
+  focus(opcoes) {
+    this.ownerDocument.movimentos?.push(['foco', this.className || this.tag, opcoes]);
     if (['button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex !== undefined) this.ownerDocument.activeElement = this;
   }
+  getBoundingClientRect() { return this.ownerDocument.medir?.(this) ?? { top: 0, bottom: 0 }; }
   setAttribute(chave, valor) { this.atributos.set(chave, valor); }
   getAttribute(chave) { return this.atributos.get(chave); }
   clicar() {
@@ -104,10 +106,31 @@ const perguntas = {
 const opaca = 'conta-de-teste';
 const json = (dados, status) => Response.json(dados, { status });
 
+// Uma página com medidas. O gravador aumenta a linha de “Escrever”, e quem está fora da página mede zero.
+// `movimentos` guarda cada rolagem, com o gravador na linha ou não, e cada foco, com as opções.
+function medirPagina(doc, raiz) {
+  const janela = doc.defaultView;
+  const gravadorNaLinha = (no = raiz) => no.className === 'voz' || no.filhos.some(filho => gravadorNaLinha(filho));
+  doc.movimentos = [];
+  Object.assign(janela, {
+    innerHeight: 720, scrollY: 0,
+    scrollTo(x, y) {
+      doc.movimentos.push(['rola', y, gravadorNaLinha() ? 'com gravador' : 'sem gravador']);
+      janela.scrollY = y;
+    }
+  });
+  doc.medir = no => {
+    if (!raiz.contains(no)) return;
+    const [topo, base] = { 'pratica-meios': [760, gravadorNaLinha(no) ? 880 : 816], 'fala-contexto': [300, 330] }[no.className] ??
+      [350, 390];
+    return { top: topo - janela.scrollY, bottom: base - janela.scrollY };
+  };
+}
+
 function montar({
   avisos = [aviso], respostas = [], contas = [], inicial, preAbortado, contaDados, worker, conta = opaca,
   sugerirHabilidade = () => undefined, sugerirResumo = ({ contexto }) => contexto, gravadorSemPendencia = false,
-  falar = async () => true
+  falar = async () => true, geometria = false
 } = {}) {
   const requisicoes = [];
   const confirmacoes = [];
@@ -162,6 +185,7 @@ function montar({
     montarVoz: (local, opcoes) => {
       estados.voz.push(opcoes);
       estados.locaisVoz.push(local);
+      if (geometria) local.append(Object.assign(doc.createElement('section'), { className: 'voz' }));
       const desmontar = () => { estados.desmontouVoz++; estados.vozPendente = false; };
       if (!gravadorSemPendencia) {
         desmontar.pendente = () => estados.vozPendente === true;
@@ -179,6 +203,7 @@ function montar({
     aoVoltar: fn => { voltar = fn; },
     sessaoExpirada: () => { estados.expirou++; }
   };
+  if (geometria) medirPagina(doc, raiz);
   const sair = livre(ctx, inicial);
   function procurar(filtro, no = raiz) {
     if (filtro(no)) return no;
@@ -1879,11 +1904,9 @@ test('uma frase longa demais vinda do caderno abre a escrita com o limite à vis
   assert.equal(tela.botao('Começar a conversa'), undefined);
 });
 
-test('a onda acompanha a fala do Charles e cada etapa começa no alto da página', async () => {
-  const rolagens = [];
+test('a onda acompanha a fala do Charles', async () => {
   const tela = await comecar({ falar: () => som.promise });
   const som = Promise.withResolvers();
-  tela.doc.defaultView.scrollTo = (...alvo) => rolagens.push(alvo);
   const onda = () => tela.procurar(no => /\bonda\b/.test(no.getAttribute('class'))).getAttribute('class');
   assert.equal(onda(), 'icone onda');
   const escuta = tela.clicar('Ouvir');
@@ -1897,8 +1920,101 @@ test('a onda acompanha a fala do Charles e cada etapa começa no alto da página
   const ritmos = tela.botao('Devagar').pai;
   assert.deepEqual([ritmos.className, ritmos.getAttribute('role'), ritmos.getAttribute('aria-label')],
     ['fala-ritmos', 'group', 'Ritmos de escuta']);
+});
+
+// Da página rolada até o fim da ação, o que se moveu e quem recebeu o foco.
+async function movimentos(tela, acao) {
+  const { doc } = tela;
+  doc.movimentos.length = 0;
+  doc.defaultView.scrollY = 500;
+  await acao();
+  return [...doc.movimentos];
+}
+const semRolar = { preventScroll: true };
+const falaNova = [
+  ['rola', 0, 'sem gravador'], ['rola', 108, 'sem gravador'], ['foco', 'fala-contexto', semRolar],
+  ['rola', 172, 'com gravador']
+];
+const falaDeVolta = [
+  ['rola', 0, 'com gravador'], ['rola', 172, 'com gravador'], ['foco', 'fala-contexto', semRolar]
+];
+
+test('cada fala nova parte do alto e desce até “Escrever”, e de novo quando o gravador volta à linha', async () => {
+  const tela = await pronta({ inicial: hotel, geometria: true });
+  assert.deepEqual(await movimentos(tela, () => tela.enviarTexto()), falaNova, 'primeira fala');
+  tela.escrever('Friday, please');
+  tela.clicar('Conferir antes de enviar');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Enviar resposta')), falaNova, 'fala seguinte');
+  await completarRespostas(tela);
+  assert.ok(tela.botao('Confirmar resumo e continuar'));
+  assert.deepEqual(await movimentos(tela, () => tela.enviarTexto()), falaNova, 'depois do resumo');
+});
+
+test('retomar a conversa e voltar de escrever ou de conferir mostram a fala e “Escrever”', async () => {
+  const tela = await comecar({ geometria: true });
+  tela.clicar('Pausar');
+  await setImmediate();
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Retomar a conversa')), falaDeVolta, 'pausa');
   tela.clicar('Escrever');
-  assert.deepEqual(rolagens, [[0, 0]]);
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Voltar')), falaDeVolta, 'escrever');
+  tela.escrever('Friday, please');
+  tela.clicar('Conferir antes de enviar');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Voltar')), falaDeVolta, 'conferir');
+  tela.clicar('Bloquear novos envios');
+  tela.clicar('Escrever');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Voltar')), [
+    ['rola', 0, 'sem gravador'], ['rola', 108, 'sem gravador'], ['foco', 'fala-contexto', semRolar]
+  ], 'sem aviso de envio');
+});
+
+test('quando o trecho não cabe na janela, o contexto da fala fica à vista', async () => {
+  const tela = await pronta({ inicial: hotel, geometria: true });
+  tela.doc.defaultView.innerHeight = 500;
+  assert.deepEqual(await movimentos(tela, () => tela.enviarTexto()), [
+    ['rola', 0, 'sem gravador'], ['rola', 292, 'sem gravador'], ['foco', 'fala-contexto', semRolar]
+  ]);
+});
+
+test('reconectar e o envio que falha deixam a página onde está', async () => {
+  const tela = await comecar({ geometria: true });
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Bloquear novos envios')), [], 'bloquear');
+  assert.deepEqual(await movimentos(tela, () => tela.clicar('Ler aviso e tentar reconectar')), [], 'reconectar');
+  assert.ok(tela.botao('Bloquear novos envios'));
+  tela.fila.POST.push(json({ erro: 'Tente novamente' }, 502), new TypeError('Rede sintética'), json({}, 503));
+  tela.escrever('Friday, please');
+  tela.clicar('Conferir antes de enviar');
+  for (const caso of ['502', 'rede caída', '503']) {
+    assert.deepEqual(await movimentos(tela, () => tela.clicar('Enviar resposta')), [], caso);
+    assert.notEqual(tela.status(), '', caso);
+  }
+});
+
+test('as outras etapas começam no alto da página, com o foco de sempre', async () => {
+  const tela = await pronta({ geometria: true });
+  const abre = async (acao, foco, caso) => {
+    const passos = await movimentos(tela, acao);
+    assert.deepEqual(passos.map(([tipo, alvo, resto]) => tipo === 'rola' ? [tipo, alvo] : [tipo, alvo, resto]),
+      [['rola', 0], ['foco', foco, undefined]], caso);
+  };
+  await abre(() => tela.clicar('Escrever'), 'textarea', 'escrever o tema');
+  await abre(() => tela.clicar('Voltar'), 'h1', 'convite');
+  tela.escrever(hotel);
+  await abre(() => tela.clicar('Conferir antes de enviar'), 'h1', 'conferir o tema');
+  await tela.enviarTexto();
+  await abre(() => tela.clicar('Escrever'), 'textarea', 'escrever a resposta');
+  tela.escrever('Friday, please');
+  await abre(() => tela.clicar('Conferir antes de enviar'), 'h1', 'conferir a resposta');
+  tela.clicar('Voltar');
+  await abre(async () => { tela.clicar('Pausar'); await setImmediate(); }, 'h1', 'pausa');
+  tela.clicar('Retomar a conversa');
+  await completarRespostas(tela);
+  tela.estados.voz.at(-1).aoConfirmar(falaSexta, 'fala', dicaCaf);
+  await abre(() => tela.clicar('Enviar resposta'), 'fala-contexto', 'resumo');
+  await abre(() => tela.clicar('Ver dica para sua fala'), 'dica-trecho', 'dica');
+  await abre(() => tela.clicar('Voltar à conversa'), 'fala-contexto', 'volta ao resumo');
+  tela.clicar('Pausar');
+  await setImmediate();
+  await abre(() => tela.clicar('Mudar de assunto'), 'h1', 'tema novo');
 });
 
 test('uma rodada compreendida mostra o retorno depois do resumo, sem oferecer dica', async () => {
