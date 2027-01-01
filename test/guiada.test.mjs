@@ -3853,9 +3853,14 @@ test('o recado de falha ao salvar segue a tela: um texto na pausa, outro na conv
     rede = Promise.withResolvers();
     tela.alternar('Ver exemplo de resposta');
     await tela.clique('Pausar');
+    // O recado e o botão ficam abaixo da janela: se a regra agisse aqui, a página desceria.
+    const pausa = comPausa(tela);
+    assert.equal(tela.marcado.textContent, emPausa);
     rede.resolve(false);
     await setImmediate();
     assert.equal(textoDoAviso(tela), naoSalvoNaPausa);
+    assert.deepEqual([pausa.rolagens, pausa.focos], [[], []], 'Sem toque em “Sair e continuar depois”, nada se move');
+    assert.equal(tela.marcado.textContent, emPausa);
   });
 
   await t.test('outro recado não muda ao pausar nem ao voltar', async () => {
