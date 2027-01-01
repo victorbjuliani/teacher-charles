@@ -214,8 +214,10 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
       return desmontar;
     }
   };
-  function publicar(snapshot = dados) {
-    confirmados = snapshot;
+  // Na volta ao aplicativo, a conta conferida já está em `ctx.confirmados`, e a tela só é avisada depois.
+  function confirmar(snapshot = dados) { confirmados = snapshot; }
+  function publicar(snapshot) {
+    confirmar(snapshot);
     quandoConfirmar?.();
   }
   const desmontar = guiada(ctx, cenaAtual);
@@ -261,7 +263,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
   const encerrar = () => naPausa('Encerrar conversa');
   return {
     no, clique, publicar, alternar, apoiar, sair, pular, encerrar, tocar, texto, doc, raiz, controle, ctx, desmontar,
-    vozes, escritas, audios, avisos, rotas, confirmacoes, avaliacoes, agendas,
+    confirmar, vozes, escritas, audios, avisos, rotas, confirmacoes, avaliacoes, agendas,
     get marcado() { return doc.activeElement; },
     get visivel() { return [...raiz.nos()].filter(item => item.visivel).map(item => item.texto).join(' '); },
     get parado() { return parado; },
@@ -4255,6 +4257,7 @@ test('a volta que ainda não mostra a pausa guarda a falha para a seguinte', asy
   assert.deepEqual(reaparecer(volta), []);
 });
 
+// O aplicativo fecha o Menu quando esconde a tela. Os dois casos provam só a condição da pausa, sem o aplicativo.
 test('na volta, o Menu aberto deixa a página parada e encerra a espera', async t => {
   await t.test('aberto na volta', async () => {
     const volta = await pausaComContaRetida();
@@ -4300,9 +4303,15 @@ test('a falha escondida que já não vale não move a página na volta', async t
   await t.test('a conta confirmou o passo, e o recado saiu', async () => {
     const volta = await pausaComContaRetida();
     await falharEscondido(volta);
-    volta.tela.publicar();
-    assert.equal(volta.pausa.recado.textContent, '');
+    volta.tela.confirmar();
+    assert.equal(volta.pausa.recado.textContent, naoSalvoNaPausa, 'O recado ainda está na tela quando a volta começa');
     assert.deepEqual(reaparecer(volta), []);
+    assert.equal(volta.pausa.recado.textContent, '');
+    volta.tela.publicar();
+    assert.deepEqual([volta.pausa.rolagens, volta.pausa.recado.textContent], [[], ''], 'A confirmação depois não muda nada');
+    assert.deepEqual(reaparecer(volta), [], 'A segunda volta não move a página');
+    assert.equal(volta.tela.marcado, volta.pausa.sair);
+    assert.deepEqual(volta.tela.rotas, []);
   });
 
   for (const [caso, ok, naChegada, rotas] of [

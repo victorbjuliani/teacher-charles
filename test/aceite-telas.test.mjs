@@ -741,8 +741,10 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         pacote,
         async requisitar(caminho, opcoes = {}) {
           if (caminho === '/api/conta' && opcoes.method === 'PUT' && gravacao) {
-            gravacao.chegou.resolve();
-            await gravacao.soltar.promise;
+            const { gravou, chegou, soltar } = gravacao;
+            if (gravou) await base.requisitar(caminho, opcoes);
+            chegou.resolve();
+            await soltar.promise;
             return Response.json({ erro: 'Falha sintética' }, { status: 503 });
           }
           if (caminho === '/api/conta') await leitura?.promise;
@@ -768,8 +770,8 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       };
       t.after(() => { delete elementos.getBoundingClientRect; });
 
-      async function falharNaVolta(botao, recado) {
-        gravacao = { chegou: Promise.withResolvers(), soltar: Promise.withResolvers() };
+      async function falharEVoltar(botao, recado, gravou = false) {
+        gravacao = { gravou, chegou: Promise.withResolvers(), soltar: Promise.withResolvers() };
         t.after(() => { gravacao?.soltar.resolve(); leitura?.resolve(); });
         tela.rolar(455);
         await tela.tocar(botao);
@@ -793,19 +795,24 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
           assert.deepEqual(pedidos, [], 'Escondida, a página fica parada');
           tela.alternar(false);
         }
-        await tela.ver(recado);
-        await navegador.aquietar();
-        assert.deepEqual(pedidos, [455, 532], 'A volta repõe a rolagem e traz o recado e o botão');
-        assert.equal(tela.foco.rotulo, botao);
-
+      }
+      async function voltarDeNovo(texto) {
         pedidos.length = 0;
         tela.rolar(300);
         tela.alternar(true);
         tela.rolar(0);
         tela.alternar(false);
-        await tela.ver(recado);
+        await tela.ver(texto);
         await navegador.aquietar();
         assert.deepEqual(pedidos, [300], 'A segunda volta só repõe a rolagem');
+      }
+      async function falharNaVolta(botao, recado) {
+        await falharEVoltar(botao, recado);
+        await tela.ver(recado);
+        await navegador.aquietar();
+        assert.deepEqual(pedidos, [455, 532], 'A volta repõe a rolagem e traz o recado e o botão');
+        assert.equal(tela.foco.rotulo, botao);
+        await voltarDeNovo(recado);
       }
 
       await falharNaVolta(salvar, recusa);
@@ -819,6 +826,20 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       await tela.tocar('Pausar');
       await navegador.aquietar();
       await falharNaVolta(sair, naoSalvo);
+
+      await t.test('na pausa, com o passo gravado e só a resposta perdida, a volta não move a página', async () => {
+        // O passo anterior sai da fila antes, para o próximo toque enviar o seu.
+        await tela.tocar('Tentar de novo');
+        await navegador.aquietar();
+        assert.equal(app.textContent.includes(naoSalvo), false);
+        await falharEVoltar(sair, naoSalvo, true);
+        await tela.ver('Conversa em pausa');
+        await navegador.aquietar();
+        assert.deepEqual(pedidos, [455], 'A volta só repõe a rolagem');
+        assert.equal(app.textContent.includes(naoSalvo), false);
+        assert.equal(tela.foco.rotulo, sair);
+        await voltarDeNovo('Conversa em pausa');
+      });
       tela.fechar();
     });
   }

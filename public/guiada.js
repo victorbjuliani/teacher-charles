@@ -626,7 +626,8 @@ export function guiada(ctx, cena) {
   // A navegação põe a página no alto depois do voltar do aparelho. Com a conversa fora da tela, a chamada não muda nada.
   ctx.aoComecarNoAlto(focarConversa);
   ctx.aoConfirmarDados?.(conferir);
-  ctx.aoReaparecer?.(() => { if (falhaEmEspera) verFalha(falhaEmEspera); });
+  // O ciclo só chama `conferir` depois deste aviso, e o recado de um passo que a conta já tem moveria a página.
+  ctx.aoReaparecer?.(() => { if (falhaEmEspera) { conferir(); verFalha(falhaEmEspera); } });
   signal.addEventListener('abort', desmontar, { signal: vida.signal });
   // Ao ocultar a página, o gravador descarta a captura e deixa o recado. Refazê-lo aqui apagaria esse recado.
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) parar(); }, { signal: vida.signal });
