@@ -143,20 +143,28 @@ test('o grupo das alternativas recebe o foco sem contorno', () => {
 test('as folhas que a tela carrega só têm as declarações de contorno já conferidas', () => {
   const ler = nome => readFileSync(new URL('../public/' + nome, import.meta.url), 'utf8');
   const pagina = ler('index.html');
-  const folhas = [...pagina.matchAll(/<link\b[^>]*>/g)].filter(([tag]) => tag.includes('rel="stylesheet"'))
-    .map(([tag]) => tag.match(/href="([^"]+)"/)[1]);
+  const contar = (texto, expressao) => [...texto.matchAll(expressao)].length;
+  const folhas = [...pagina.matchAll(/<link rel="stylesheet" href="([\w-]+\.css)">/g)].map(([, nome]) => nome);
   assert.ok(folhas.includes('guiada.css'));
   const estilos = [...folhas.map(nome => [nome, ler(nome)]),
     ...[...pagina.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => ['index.html', css])];
+  // Folha ou bloco de estilo escrito de outra forma na página derruba o teste em vez de ficar fora do censo.
+  assert.equal(contar(pagina, /stylesheet|<style\b/gi), estilos.length, 'a página tem estilo que o censo não lê');
   const contornos = [];
   for (const [folha, css] of estilos) {
+    const limpo = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(limpo, /@import\b/i, `${folha}: @import traz folha que o censo não lê`);
+    assert.doesNotMatch(limpo, /(?:^|[{};])\s*[^@{};\s][^{};]*\{[^{}]*\{/, `${folha}: bloco aninhado em regra de estilo`);
+    const antes = contornos.length;
     // Só o bloco mais interno casa, então entram também as regras de dentro de `@media` e `@container`.
-    for (const [, seletor, corpo] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const [, seletor, corpo] of limpo.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       for (const declaracao of corpo.split(';').map(item => item.trim())) {
         if (!/^(outline(-style|-width|-color)?|all)\s*:/i.test(declaracao)) continue;
         contornos.push([folha, seletor.trim().replace(/\s+/g, ' '), declaracao]);
       }
     }
+    assert.equal(contar(limpo, /(?<=[{};\s])(?:outline(?:-style|-width|-color)?|all)\s*:/gi), contornos.length - antes,
+      `${folha}: declaração de contorno fora do bloco mais interno`);
   }
   assert.deepEqual(contornos, [
     ['charles.css', 'a:focus-visible,button:focus-visible', 'outline:3px solid var(--rust)'],
