@@ -2027,6 +2027,10 @@ test('fala conferida: na volta, o recado do descarte sem gravador sai e entra um
     await tela.clicar('Guardar frase');
     gancho(tela);
     assert.deepEqual(recados(tela), ['Frase guardada.']);
+    await tela.clicar('Pausar');
+    passar();
+    await tela.clicar('Mudar de assunto');
+    assert.deepEqual([tituloDe(tela), recados(tela)], ['O que vamos praticar?', ['']], 'nada fica guardado para outra etapa');
   });
 });
 
