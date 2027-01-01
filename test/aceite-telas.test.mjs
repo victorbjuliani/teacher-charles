@@ -564,9 +564,12 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     await tela.tocar('Meu progresso');
     await tela.ver('Entendeu de primeira.');
     assert.ok(tela.texto().includes(convite), 'O progresso repete o convite para falar');
-    for (const trecho of ['Combinar horários', 'Respondeu por escrito.', 'Resolveu a situação em inglês.', 'Rever em 3 dias.']) {
-      assert.ok(tela.texto().includes(trecho), trecho);
-    }
+    assert.ok(tela.texto().includes('Combinar horários'));
+    const eixos = tela.doc.getElementById('app').querySelectorAll('.perfil-evidencia');
+    assert.deepEqual(eixos.map(eixo => eixo.textoAVista().split('\n')), [
+      ['Escuta', 'Rever em 3 dias', 'Entendeu de primeira.'],
+      ['Conversa', 'Rever amanhã', 'Resolveu a situação em inglês.']
+    ]);
     assert.equal(tela.tem('Revisar: Usar transporte'), false, 'Só aparece o que a pessoa praticou');
 
     await tela.tocar('Frases');

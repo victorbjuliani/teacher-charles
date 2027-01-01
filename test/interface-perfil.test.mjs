@@ -149,6 +149,20 @@ function ambiente(iniciais = {}, opcoes = {}) {
   };
 }
 
+// Lê um eixo de Meu progresso e prende a estrutura: a linha do nome com a data e um resultado só.
+function lerEixo(pagina, parte, onde) {
+  const titulo = pagina.encontrar('h3', parte, onde);
+  const cabeca = titulo.pai, secao = cabeca.pai;
+  assert.deepEqual([secao.tagName, secao.className], ['section', 'perfil-evidencia']);
+  assert.deepEqual([cabeca.tagName, cabeca.className], ['div', 'perfil-eixo']);
+  assert.deepEqual(secao.children.map(no => no.tagName), ['div', 'p']);
+  assert.deepEqual(cabeca.children.map(no => [no.tagName, no.className]), [['h3', ''], ['p', 'perfil-data']]);
+  const data = cabeca.children[1], resultado = secao.children[1];
+  return [data.textContent, resultado.textContent, resultado.className];
+}
+
+const passosRetirados = /Confirmou a transcrição|Editou a transcrição|Respondeu por escrito|Usou apoio/;
+
 function visivel(no) {
   return !no.hidden && (!no.pai || visivel(no.pai));
 }
@@ -739,12 +753,14 @@ test('mostra só habilidades praticadas e separa evidências, apoio e revisão d
     habilidades.map(habilidade => [confirmados, cenas, habilidade.id]));
   assert.deepEqual(pagina.visiveis('h2').map(no => no.textContent), ['Usar transporte', 'Combinar horários']);
   const transporte = pagina.encontrar('h2', 'Usar transporte').pai;
-  assert.match(pagina.encontrar('h3', 'Escuta', transporte).pai.textContent, /Entendeu depois de ouvir de novo.*Rever amanhã/);
-  assert.match(pagina.encontrar('h3', 'Conversa', transporte).pai.textContent, /Confirmou a transcrição.*Resolveu a situação em inglês.*Rever em 3 dias/);
-  assert.doesNotMatch(transporte.textContent, /Usou apoio/);
+  assert.deepEqual(lerEixo(pagina, 'Escuta', transporte),
+    ['Rever amanhã', 'Entendeu depois de ouvir de novo.', 'perfil-resultado']);
+  assert.deepEqual(lerEixo(pagina, 'Conversa', transporte),
+    ['Rever em 3 dias', 'Resolveu a situação em inglês.', 'perfil-resultado']);
   const combinar = pagina.encontrar('h2', 'Combinar horários').pai;
-  assert.match(pagina.encontrar('h3', 'Escuta', combinar).pai.textContent, /Entendeu com ajuda do texto/);
-  assert.match(pagina.encontrar('h3', 'Conversa', combinar).pai.textContent, /Você praticou em voz alta.*Usou apoio/);
+  assert.deepEqual(lerEixo(pagina, 'Escuta', combinar).slice(1), ['Entendeu com ajuda do texto.', 'perfil-resultado']);
+  assert.deepEqual(lerEixo(pagina, 'Conversa', combinar).slice(1), ['Você praticou em voz alta.', 'perfil-resultado']);
+  assert.doesNotMatch(pagina.texto, passosRetirados);
   assert.doesNotMatch(combinar.textContent, /Resolveu a situação|sotaque|nota|nível/);
   assert.deepEqual(pagina.visiveis('button').filter(no => no.textContent === 'Revisar').map(no => no.getAttribute('aria-label')),
     ['Revisar: Usar transporte', 'Revisar: Combinar horários']);
@@ -766,14 +782,15 @@ test('progresso trata revisão vencida, escuta indisponível e evidência de aut
   }) });
   pagina.montar(progresso);
   const transporte = pagina.encontrar('h2', 'Usar transporte').pai;
-  assert.match(transporte.textContent, /O áudio falhou nesta tentativa.*Sem revisão marcada/);
-  assert.match(transporte.textContent, /Respondeu por escrito.*Usou apoio.*Rever hoje/);
+  assert.deepEqual(lerEixo(pagina, 'Escuta', transporte), ['Sem revisão marcada', 'O áudio falhou nesta tentativa.', '']);
+  assert.deepEqual(lerEixo(pagina, 'Conversa', transporte), ['Rever hoje', 'A conversa ficou sem confirmação.', '']);
   assert.match(transporte.textContent, /Resolveu em inglês e sem ajuda em situações diferentes/);
   const combinar = pagina.encontrar('h2', 'Combinar horários').pai;
   assert.match(combinar.textContent, /Escuta ainda sem registro nesta tentativa/);
-  assert.match(combinar.textContent, /Editou a transcrição/);
+  assert.deepEqual(lerEixo(pagina, 'Conversa', combinar), ['Rever hoje', 'A conversa ficou sem confirmação.', '']);
   assert.match(combinar.textContent, /Orientação da revisão/);
-  assert.doesNotMatch(combinar.textContent, /Usou apoio|Resolveu/);
+  assert.doesNotMatch(combinar.textContent, /Resolveu/);
+  assert.doesNotMatch(pagina.texto, passosRetirados);
 
   const semHistorico = ambiente({ legado: { tentativas: [{ id: aeroporto.id, fala: 2, escuta: true }] } });
   semHistorico.montar(progresso);
@@ -850,11 +867,10 @@ test('pausa e histórico distinguem ensaio e conversa sem confirmação após re
     assert.deepEqual(dados.pendentes, {});
     assert.doesNotMatch(fluxo.sessao.exportar(), /TOKEN|RESPOSTA|FEEDBACK|audio|transcri/i);
     const pagina = fluxo.abrir(progresso, { cenas: catalogo });
-    const secao = pagina.encontrar('h3', 'Conversa').pai;
     const texto = ensaiou ? 'Você praticou em voz alta.' : 'A conversa ficou sem confirmação.';
-    assert.match(secao.textContent, new RegExp(texto));
+    assert.equal(lerEixo(pagina, 'Conversa')[1], texto);
     assert.equal(pagina.texto.split(texto).length, 2);
-    assert.match(pagina.texto, /Entendeu de primeira.*Rever em 3 dias/);
+    assert.deepEqual(lerEixo(pagina, 'Escuta'), ['Rever em 3 dias', 'Entendeu de primeira.', 'perfil-resultado']);
     assert.match(pagina.texto, /Tente confirmar uma resposta em outra conversa/);
     assert.doesNotMatch(pagina.texto, ensaiou ? /sem confirmação|Resolveu/ : /voz alta|Resolveu/);
   }
@@ -877,16 +893,16 @@ test('histórico descreve gabarito sem áudio, falha de áudio e escuta recupera
   const ouviuDuasVezes = tocar(tocar(inicio, 1, 'completo'), 2, 'completo');
   const acertouAposRepetir = transitarGuiada(ouviuDuasVezes, { tipo: 'escuta', opcao: 0 });
   for (const [estado, mensagem] of [
-    [gabarito, /A escuta ficou sem acerto confirmado.*Rever amanhã/],
-    [falhou, /O áudio falhou nesta tentativa.*Sem revisão marcada/],
-    [acertou, /Entendeu de primeira.*Rever em 3 dias/],
-    [acertouAposRepetir, /Entendeu depois de ouvir de novo.*Rever amanhã/]
+    [gabarito, ['Rever amanhã', 'A escuta ficou sem acerto confirmado.', '']],
+    [falhou, ['Sem revisão marcada', 'O áudio falhou nesta tentativa.', '']],
+    [acertou, ['Rever em 3 dias', 'Entendeu de primeira.', 'perfil-resultado']],
+    [acertouAposRepetir, ['Rever amanhã', 'Entendeu depois de ouvir de novo.', 'perfil-resultado']]
   ]) {
     const final = transitarGuiada(estado, { tipo: 'encerrar', quando });
     const dados = registrarGuiada({}, final, { cenas: catalogo });
     const pagina = ambiente(dados, { cenas: catalogo });
     pagina.montar(progresso);
-    assert.match(pagina.encontrar('h3', 'Escuta').pai.textContent, mensagem);
+    assert.deepEqual(lerEixo(pagina, 'Escuta'), mensagem);
   }
 });
 
@@ -949,6 +965,9 @@ const regrasDoCaderno = [
   ['', '.perfil-conteudo', 'grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr))'],
   ['', '.perfil-conteudo > p', 'grid-column: 1 / -1'],
   ['', '.perfil-resultado', 'color: var(--green, #005b50)'],
+  ['', '.perfil-eixo', 'display: flex', 'flex-wrap: wrap', 'align-items: baseline', 'justify-content: space-between',
+    'column-gap: 1rem'],
+  ['', '.perfil-bloco .perfil-evidencia .perfil-data', 'margin: 0', 'color: var(--rust, #923616)', 'font-weight: 800'],
   ['', '.perfil-audio > button', 'flex: 1 1 auto', 'padding-inline: .375rem'],
   ['', '.perfil-acoes', 'gap: 0', 'margin: .35rem max(-.75em, -4vw) 0'],
   ['', '.perfil-frase[hidden] ~ .perfil-estado', 'display: inline-block'],
@@ -976,6 +995,9 @@ test('o caderno muda de composição pela largura e pela letra e mantém a leitu
   }
   const css = readFileSync(new URL('../public/perfil.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /white-space:\s*nowrap/);
+  // Sem o prefixo, a data perde para a margem de `.perfil-evidencia :is(h3, p) + p`.
+  assert.match(css, /^\.charles-app \.perfil-eixo \{/m);
+  assert.match(css, /^\.charles-app \.perfil-bloco \.perfil-evidencia \.perfil-data \{/m);
   assert.ok(css.indexOf(baixa) > css.indexOf(larga), 'A janela baixa vale também na tela larga');
 });
 
@@ -1046,7 +1068,7 @@ test('o resultado de cada parte fica em destaque e a revisão segue como texto',
     { resumir: (_, __, id) => ({ total: Number(id === 'combinar'), escuta: null, interacao: null, autonomia: true, orientacao: '' }) });
   pagina.montar(progresso);
   assert.deepEqual(pagina.visiveis('p').filter(no => no.className === 'perfil-resultado').map(no => no.textContent), [
-    'Entendeu de primeira.', 'Confirmou a transcrição.', 'Resolveu a situação em inglês.',
+    'Entendeu de primeira.', 'Resolveu a situação em inglês, com apoio.',
     'Resolveu em inglês e sem ajuda em situações diferentes.'
   ]);
 });
@@ -1056,8 +1078,8 @@ test('o verde marca só o que a pessoa conseguiu e o resto usa a tinta comum', (
   function resultado(parte, dados) {
     const pagina = ambiente({ progresso: [{ id: cafe.id, quando: Date.now(), ...dados }] }, { resumir: resumo });
     pagina.montar(progresso);
-    const no = pagina.encontrar('h3', parte).pai.children[1];
-    return [no.textContent, no.className];
+    assert.doesNotMatch(pagina.texto, passosRetirados);
+    return lerEixo(pagina, parte).slice(1);
   }
   for (const [escuta, texto, classe] of [
     ['primeira', 'Entendeu de primeira.', 'perfil-resultado'],
@@ -1068,14 +1090,86 @@ test('o verde marca só o que a pessoa conseguiu e o resto usa a tinta comum', (
     ['pendente', 'Escuta ainda sem registro nesta tentativa.', ''],
     [undefined, 'Escuta ainda sem registro.', '']
   ]) assert.deepEqual(resultado('Escuta', { escuta }), [texto, classe]);
-  for (const [dados, texto, classe] of [
-    [{ modo: 'fala' }, 'Confirmou a transcrição.', 'perfil-resultado'],
-    [{ modo: 'editada' }, 'Editou a transcrição.', 'perfil-resultado'],
-    [{ modo: 'escrita' }, 'Respondeu por escrito.', 'perfil-resultado'],
-    [{ modo: 'ensaio' }, 'Você praticou em voz alta.', 'perfil-resultado'],
-    [{ modo: 'ensaio', ensaiou: false }, 'A conversa ficou sem confirmação.', ''],
-    [{}, 'Conversa ainda sem registro.', '']
-  ]) assert.deepEqual(resultado('Conversa', dados), [texto, classe]);
+  const praticou = ['Você praticou em voz alta.', 'perfil-resultado'];
+  const resolveu = ['Resolveu a situação em inglês.', 'perfil-resultado'];
+  const comApoio = ['Resolveu a situação em inglês, com apoio.', 'perfil-resultado'];
+  const semConfirmacao = ['A conversa ficou sem confirmação.', ''];
+  const semRegistro = ['Conversa ainda sem registro.', ''];
+  for (const [dados, esperado] of [
+    [{}, semRegistro],
+    [{ resolveu: true, apoio: true }, semRegistro],
+    [{ modo: 'ensaio' }, praticou],
+    [{ modo: 'ensaio', ensaiou: true, apoio: true }, praticou],
+    [{ modo: 'ensaio', resolveu: true }, praticou],
+    [{ modo: 'ensaio', ensaiou: false }, semConfirmacao],
+    [{ modo: 'ensaio', ensaiou: false, resolveu: true }, semConfirmacao],
+    ...['fala', 'editada', 'escrita'].flatMap(modo => [
+      [{ modo }, semConfirmacao],
+      [{ modo, resolveu: false, apoio: true, copia: true }, semConfirmacao],
+      [{ modo, resolveu: true, apoio: false, copia: false }, resolveu],
+      [{ modo, resolveu: true, apoio: true, copia: false }, comApoio],
+      [{ modo, resolveu: true, apoio: false, copia: true }, comApoio]
+    ]),
+    [{ modo: 'fala', resolveu: true, ensaiou: false }, resolveu]
+  ]) assert.deepEqual(resultado('Conversa', dados), esperado, JSON.stringify(dados));
+});
+
+test('a data da revisão fica na linha do nome, sem ponto final, em todos os formatos', t => {
+  const hoje = new Date(2026, 11, 28, 14);
+  t.mock.method(Date, 'now', () => +hoje);
+  const emDias = dias => dias === null ? null : +new Date(2026, 11, 28 + dias, 9);
+  for (const [dias, esperado] of [
+    [-2, 'Rever hoje'], [0, 'Rever hoje'], [1, 'Rever amanhã'], [2, 'Rever depois de amanhã'],
+    [3, 'Rever em 3 dias'], [14, 'Rever em 14 dias'], [null, 'Sem revisão marcada']
+  ]) {
+    const pagina = ambiente({ progresso: [{ id: cafe.id, quando: +hoje }] }, { resumir: (_, __, id) => ({
+      total: Number(id === 'combinar'), escuta: emDias(dias), interacao: emDias(dias), orientacao: ''
+    }) });
+    pagina.montar(progresso);
+    for (const parte of ['Escuta', 'Conversa']) assert.equal(lerEixo(pagina, parte)[0], esperado, parte);
+  }
+});
+
+test('habilidade contada pelo resumo sem registro lido mostra os dois eixos sem resultado', () => {
+  const pagina = ambiente({ progresso: [] }, { resumir: (_, __, id) => ({
+    total: Number(id === 'combinar'), escuta: null, interacao: null, orientacao: ''
+  }) });
+  pagina.montar(progresso);
+  assert.deepEqual(lerEixo(pagina, 'Escuta'), ['Sem revisão marcada', 'Escuta ainda sem registro.', '']);
+  assert.deepEqual(lerEixo(pagina, 'Conversa'), ['Sem revisão marcada', 'Conversa ainda sem registro.', '']);
+});
+
+test('montar Meu progresso não altera os registros recebidos', () => {
+  const quando = Date.now();
+  const congelado = valor => {
+    if (valor && typeof valor === 'object') Object.values(valor).forEach(congelado);
+    return Object.freeze(valor);
+  };
+  const dados = { progresso: [
+    { id: aeroporto.id, versao: 1, quando, escuta: 'primeira', modo: 'editada', resolveu: true, apoio: true,
+      estrategia: false, copia: true, inedita: true },
+    { id: cafe.id, versao: 1, quando, escuta: 'texto', modo: 'ensaio', ensaiou: false, resolveu: false, apoio: false,
+      estrategia: false, copia: false, inedita: true }
+  ] };
+  const antes = structuredClone(dados);
+  congelado(dados);
+  const pagina = ambiente(dados);
+  // O ambiente entrega cópias. Aqui a tela recebe os próprios registros.
+  Object.defineProperty(pagina.ctx, 'confirmados', { get: () => dados });
+  pagina.montar(progresso);
+  assert.equal(pagina.visiveis('h3').length, 4);
+  assert.deepEqual(dados, antes);
+});
+
+test('Meu progresso mostra o conselho de quem entendeu de primeira e confirmou sem ajuda', () => {
+  const dados = { progresso: [{
+    id: cafe.id, versao: 1, quando: Date.now(), escuta: 'primeira', modo: 'fala', resolveu: true, apoio: false, copia: false
+  }] };
+  const pagina = ambiente(dados, { cenas: [...cenas, { id: 'parque', habilidade: 'combinar', versao: 1 }] });
+  pagina.montar(progresso);
+  const secao = pagina.encontrar('h2', 'Combinar horários').pai;
+  pagina.encontrar('p', 'Na próxima revisão, tente de novo entender de primeira e confirmar o combinado.', secao);
+  assert.doesNotMatch(pagina.texto, /confirmar o combinado outra vez/);
 });
 
 test('as ações da frase ficam em texto e só os dois ritmos em menta', () => {
@@ -1250,7 +1344,10 @@ test('Meu progresso aberto lê o ACK de evidência sem mover o foco', async t =>
   ack.liberar();
   assert.equal(await gravacao, true);
   const transporte = pagina.encontrar('h2', 'Usar transporte').pai;
-  assert.match(transporte.textContent, /Entendeu depois de ouvir de novo.*Respondeu por escrito/);
+  assert.deepEqual(lerEixo(pagina, 'Escuta', transporte).slice(1),
+    ['Entendeu depois de ouvir de novo.', 'perfil-resultado']);
+  assert.deepEqual(lerEixo(pagina, 'Conversa', transporte).slice(1),
+    ['Resolveu a situação em inglês.', 'perfil-resultado']);
   assert.deepEqual(pagina.visiveis('h2').map(no => no.textContent), ['Usar transporte']);
   assert.equal(pagina.visiveis('p').some(no => no.textContent.includes('Quando concluir')), false);
   assert.equal(pagina.doc.activeElement, voltar);

@@ -759,6 +759,17 @@ test('continuar por escrito sem avaliação preserva as datas e a dica sem afirm
   for (const dia of [calendario.escuta, calendario.interacao]) assert.ok(tela.no('p', `Rever em ${formato.format(dia)}.`));
 });
 
+test('quem entende de primeira e confirma falando sem ajuda lê no fim o conselho de entender de novo', async () => {
+  const tela = fixture({ catalogo: catalogoComReserva });
+  await virar(tela, etapa => confirmarFalaGuiada(tela, etapa));
+  await confirmarFalaGuiada(tela, 'confirmacao');
+  const [resultado] = tela.ctx.confirmados.progresso;
+  assert.deepEqual([resultado.escuta, resultado.modo, resultado.resolveu, resultado.apoio, resultado.copia],
+    ['primeira', 'fala', true, false, false]);
+  assert.ok(tela.no('p', 'Na próxima revisão, tente de novo entender de primeira e confirmar o combinado.'));
+  assert.doesNotMatch(tela.visivel, /confirmar o combinado outra vez/);
+});
+
 test('exibe a confirmação em aberto uma vez e mantém o próximo passo do resumo atualizado', async () => {
   const tela = fixture({ catalogo: catalogoComReserva });
   const resumoOriginal = tela.ctx.resumir;
