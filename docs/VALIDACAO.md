@@ -25,14 +25,14 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | Paráfrase, contradição, omissão, ambiguidade, cópia e correção | `cenas`, `parafrases`, `contracoes`, `ofertas`, `onibus` | PASS | Casos de referência |
 | Recado da resposta não reconhecida sai ao gravar de novo, e a instrução da etapa volta | `guiada`, Chrome | PASS | Os outros recados continuam durante a gravação |
 | Reserva quando o modelo já foi visto e aviso ao esgotar as situações | `evolucao` | PASS | Sem IA |
-| Escuta e conversa registradas em separado, com o apoio usado | `guiada-evidencia`, Pacote, Telas | PASS | |
+| Escuta e conversa registradas em separado, com o apoio usado | `guiada-evidencia`, `interface-perfil`, Pacote, Telas | PASS | Em Meu progresso, o apoio e a cópia do exemplo aparecem na linha de quem resolveu a situação |
 | Quando a escuta termina inteira, a página traz a pergunta e as alternativas e leva o foco ao grupo delas | `guiada`, Telas, Chrome | PASS | Na primeira escuta, as três inteiras em 390 × 720, com a letra maior nas 24 situações, e a terceira inteira em 360 × 672 e 320 × 640. Depois de um erro o recado alonga o balão, e a terceira fica cortada em 390 × 720 com a letra maior e em 320 × 640. Com o Menu aberto quando o som termina, `guiada` mostra o foco e a página parados, e Telas mostra o Menu aberto com o foco nele; a conferência desse caso no Chrome é da coordenação e fica na PR |
-| Fala, transcrição editada, escrita e ensaio distinguidos | `guiada-evidencia`, `voz`, Telas | PASS | |
+| Fala, transcrição editada, escrita e ensaio distinguidos | `guiada-evidencia`, `voz`, Telas | PASS | No registro e no fim da conversa. Meu progresso não mostra o modo da resposta, e o ensaio tem linha própria |
 | Autonomia só com fala sem edição nem cópia, em situação inédita e revisão devida | `evolucao`, Pacote | PASS | Aeroporto e ônibus no pacote |
 | Revisão em 1, 3, 7 e 14 dias, sem alongar por repetição nem reduzir por falha técnica | `evolucao`, Pacote | PASS | Datas simuladas |
 | Pedir repetição conta como estratégia | Pacote, `cenas` | PASS | |
 | Ajuda ajustada em escuta e resposta, pela preferência e pelo histórico | `guiada` | PASS | |
-| Orientação coerente depois de resolver sem ajuda, por escrito ou com a transcrição editada | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | Convida a falar na próxima revisão. No pacote, o caso por escrito; a transcrição editada, na suíte |
+| Orientação coerente depois de resolver sem ajuda, por voz, por escrito ou com a transcrição editada | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | Quem escreveu ou editou é convidado a falar. Quem falou e entendeu de primeira lê que deve tentar as duas coisas de novo. No pacote, o caso por escrito; os outros, na suíte |
 | Revisão bilíngue das situações e escuta das 144 gravações nos dois ritmos | Pessoa | NOT_RUN | O pacote confere bytes e endereços, sem julgar o som |
 
 ## Prática livre
@@ -138,6 +138,7 @@ Para repetir as quatro primeiras, veja [Verificar](../README.md#verificar). O qu
 | #81 Voltar uma etapa por vez | `pratica`, `interface-ciclo`, Telas, Chrome | PASS | Voltar do navegador. O gesto do Android é NOT_RUN |
 | #85 Orientar para a fala quem resolveu por escrito ou editando | Telas, `evolucao`, `guiada`, `interface-perfil` | PASS | No resultado e no progresso |
 | #89 Recado e lugar ao voltar, e “Parar gravação” com o celular deitado | Chrome, Telas, `guiada`, `interface-ciclo`, `interface-conversa` | PASS | Alcance nas linhas de voz e de interface. No aparelho é NOT_RUN |
+| #129 Uma linha de resultado por eixo em Meu progresso, com a data na linha do nome | `interface-perfil`, `evolucao`, `guiada`, Telas | PASS | Estrutura, textos, ordem de leitura e regras de estilo. A suíte não mede largura nem contraste |
 
 As #69, #76, #78, #79, #80, #82, #83, #84, #86, #87 e #90 são as entregas dessas issues e do polimento anterior.
 

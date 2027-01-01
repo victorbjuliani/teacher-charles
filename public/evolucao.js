@@ -115,7 +115,7 @@ function orientacao(estado, esgotou, agora) {
     return resultado + ' Tente confirmar uma resposta em outra conversa.';
   }
   if (classificarEscuta(estado.ultima) === true && classificarInteracao(estado.ultima) === true) {
-    return 'Na próxima revisão, tente entender de primeira e confirmar o combinado outra vez.';
+    return 'Na próxima revisão, tente de novo entender de primeira e confirmar o combinado.';
   }
   if (estado.escuta !== null && estado.escuta <= (estado.interacao ?? Infinity)) return praticarEscuta;
   if (estado.contextosComFala.size > 0 && !estado.autonomia && estado.interacao > agora) {
