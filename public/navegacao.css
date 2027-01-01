@@ -48,6 +48,8 @@
 }
 .charles-app #menu summary::-webkit-details-marker { display: none; }
 .charles-app .menu-paginas {
+  /* Se o painel virar a âncora de rolagem, fechar o Menu depois de uma troca de tela move a página. */
+  overflow-anchor: none;
   position: absolute;
   inset: 100% .75rem auto auto;
   display: grid;

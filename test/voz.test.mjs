@@ -2210,6 +2210,49 @@ test('aviso à vista: com o Menu aberto na chegada, a tela troca sem mexer no fo
   });
 });
 
+test('aviso à vista: com o Menu aberto, o atalho acionado sem foco no botão foca o título e pede o trecho', async t => {
+  const tela = navegador(t, { fetch: () => resposta(comClareza) });
+  const menu = tela.doc.createElement('details');
+  const itemDoMenu = tela.doc.createElement('button');
+  tela.doc.getElementById = id => id === 'menu' ? menu : null;
+  const { janela, rolagens, focos, posicoes } = comResposta(t, tela);
+  Object.assign(posicoes, lugaresDaEscolha);
+  await lerAvisos(tela);
+  for (const [atalho, titulo, alvo] of [
+    [atalhoSoTexto, 'Só transcrever', 352],
+    ['Quero conferir a clareza', 'Transcrever e conferir a clareza', 232]
+  ]) {
+    menu.open = true;
+    itemDoMenu.focus();
+    rolagens.length = janela.scrollY = 0;
+    // O `click()` da tela falsa leva o foco ao botão. No acionamento sem foco, só a ação roda.
+    tela.botao(atalho).onclick();
+    assert.deepEqual(rolagens, [alvo], titulo);
+    conferirFocoNoTitulo(tela, focos, titulo);
+  }
+});
+
+test('aviso à vista: o Menu é lido uma vez, antes de a tela trocar, e os atalhos não o leem', async t => {
+  for (const [caso, oferecido] of [['com clareza', comClareza], ['sem clareza', aviso]]) await t.test(caso, async t => {
+    const tela = navegador(t, { fetch: () => resposta(oferecido) });
+    const menu = tela.doc.createElement('details');
+    const leituras = [];
+    tela.doc.getElementById = id => {
+      if (id !== 'menu') return null;
+      leituras.push(tela.status());
+      return menu;
+    };
+    montar(tela);
+    await lerAvisos(tela);
+    assert.equal(tela.status(), recadoDoAviso);
+    assert.deepEqual(leituras, ['Consultando o aviso de transcrição…']);
+    if (oferecido !== comClareza) return;
+    await tela.clicar(atalhoSoTexto);
+    await tela.clicar('Quero conferir a clareza');
+    assert.equal(leituras.length, 1);
+  });
+});
+
 test('clareza: descartar ou escrever em cada aviso encerra a gravação sem enviar', async t => {
   for (const [titulo, envio] of [
     ['Transcrever e conferir a clareza', enviarAnalise], ['Só transcrever', enviarSoTexto]
