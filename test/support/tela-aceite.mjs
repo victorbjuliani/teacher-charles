@@ -284,6 +284,17 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
       await setImmediate();
     } while (emCurso.size);
   }
+  // Contar envios pede a tela quieta: a sessão manda um por vez, e o da fila só sai depois da resposta do anterior.
+  async function aquietar() {
+    const fim = Date.now() + espera;
+    let quietas = 0, saidas;
+    while (quietas < 30) {
+      assert.ok(Date.now() < fim, 'A tela não ficou quieta: há pedido sem resposta ou saída nova');
+      await setImmediate();
+      quietas = emCurso.size || navegador.pedidos.length !== saidas ? 0 : quietas + 1;
+      saidas = navegador.pedidos.length;
+    }
+  }
   t.after(async () => {
     await assentar();
     for (const [nome, descritor] of originais) {
@@ -298,6 +309,7 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
   };
   const enviados = rota => navegador.pedidos.filter(({ metodo, url }) => metodo !== 'GET' && url.startsWith(rota));
   navegador.enviados = enviados;
+  navegador.aquietar = aquietar;
 
   async function abrir() {
     const { html, classicos, entrada } = pacote.novaAba();
