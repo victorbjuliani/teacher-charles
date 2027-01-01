@@ -47,7 +47,7 @@ export function guiada(ctx, cena) {
   let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada, cabecalho;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
-  let passoComAviso, fecharDica, suaVez, seguir, reporConversa;
+  let passoComAviso, fecharDica, suaVez, seguir, reporConversa, pausar;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -178,11 +178,18 @@ export function guiada(ctx, cena) {
       podeInteragir ||= completo;
       aplicar('audio-terminar', { token, resultado: completo ? 'completo' : 'falha' });
       erroAudio.textContent = completo ? '' : 'O áudio não tocou. Tente de novo ou leia a fala.';
+      const semVez = resposta.hidden;
       atualizarEscuta();
       // A escuta inteira leva a pergunta e as alternativas para a janela.
       if (completo && parte === 'abertura' && !escolha.hidden && !menuAberto(doc)) {
         trazerParaVista(cabecalho, escolha);
         escolha.focus({ preventScroll: true });
+      }
+      // A escuta que faz a vez de responder aparecer traz de “Sua vez” a “Pausar”.
+      if (semVez && !resposta.hidden && !menuAberto(doc)) {
+        trazerParaVista(suaVez, pausar);
+        suaVez.tabIndex = -1;
+        suaVez.focus({ preventScroll: true });
       }
       if (parte === 'abertura') void salvar();
     } else if (!completo) ctx.avisar('O áudio do exemplo não tocou. Você pode ler a frase.');
@@ -443,7 +450,7 @@ export function guiada(ctx, cena) {
     turno.append(previa);
     if (etapa === 'abertura') prepararEscuta(turno);
     prepararResposta(etapa);
-    turno.append(resposta, botao('Pausar', async controle => {
+    turno.append(resposta, pausar = botao('Pausar', async controle => {
       if (temAudio()) {
         const manter = gravador.gravando?.() ? 'Continuar gravando' : 'Voltar à gravação';
         // Depois da pergunta, a tela pode já ter saído.
@@ -501,6 +508,8 @@ export function guiada(ctx, cena) {
       campo.value = '';
       for (const no of escolhas) no.setAttribute('aria-disabled', 'true');
       if (await salvar() && !vida.signal.aborted) ctx.ir('inicio');
+      // Só o salvamento sem sucesso deixa recado. Ele e o botão vêm à janela, e o foco continua no botão.
+      if (aviso.textContent && !menuAberto(doc)) trazerParaVista(aviso, escolhas[1]);
       for (const no of escolhas) no.setAttribute('aria-disabled', 'false');
     }
     pausando = false;

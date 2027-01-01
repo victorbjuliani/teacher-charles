@@ -439,7 +439,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     return detalhes;
   }
 
-  function mostrarEscolha(aviso, analise, comAnalise) {
+  function mostrarEscolha(aviso, analise, comAnalise, livre = true) {
     const opcao = comAnalise ? {
       dados: analise, titulo: 'Transcrever e conferir a clareza',
       envio: 'Enviar áudio para transcrever e conferir a clareza', alternativa: 'Quero só transcrever'
@@ -459,7 +459,6 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     enviar.setAttribute('aria-describedby', detalhes.id);
     const versao = criar('details');
     versao.append(criar('summary', 'Versão do aviso'), criar('p', opcao.dados.versaoAviso));
-    const livre = !menuAberto(doc);
     mostrar('Confira como o áudio será usado antes de enviar.', [
       titulo, atalhos, detalhes, enviar, versao, descartar(), ...escrever()
     ], livre ? titulo : null, { preventScroll: true });
@@ -471,12 +470,13 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       return local('A transcrição está indisponível. Você pode continuar por escrito ou se ouvir.');
     }
     const analise = aviso.pronuncia;
+    // Só a chegada do aviso respeita o Menu aberto, lido antes de a tela trocar. Os atalhos sempre pedem foco e rolagem.
+    const livre = !menuAberto(doc);
     if (aceitarAnalise && avisoValido(analise) && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(analise.versaoAviso) &&
         analise.versaoAviso !== aviso.versaoAviso) {
-      return mostrarEscolha(aviso, analise, true);
+      return mostrarEscolha(aviso, analise, true, livre);
     }
     const cancelar = botao('Voltar à gravação', () => local());
-    const livre = !menuAberto(doc);
     mostrar('Confira como o áudio será usado antes de enviar.', [
       detalhesAviso(aviso), botao('Enviar áudio para transcrever', () => transcrever(aviso), 'principal'),
       cancelar, descartar(), ...escrever()
