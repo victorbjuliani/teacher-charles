@@ -769,6 +769,67 @@ test('a linha não passa de “0:30 de 0:30” quando o disparo atrasa além do 
   assert.equal(tempo().textContent, '0:30 de 0:30');
 });
 
+// O navegador corta a casa decimal do atraso, e o de 0 ms ainda roda numa tarefa posterior: aqui, no milissegundo
+// seguinte. Cada rearme da contagem fica anotado com o atraso pedido, antes do corte.
+function cortarAtraso(t) {
+  const armar = globalThis.setTimeout, partida = performance.now(), rearmes = [];
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    if (fn.name === 'contar') rearmes.push({ passado: performance.now() - partida, ms });
+    return armar(fn, Math.max(1, Math.trunc(ms)));
+  });
+  return rearmes;
+}
+
+// O atraso é um inteiro de 1 a 1000 ms, e o disparo pedido nunca cai antes da virada do segundo seguinte.
+function conferirRearmes(rearmes) {
+  for (const { passado, ms } of rearmes) {
+    const virada = (Math.floor(passado / 1000) + 1) * 1000;
+    assert.ok(Number.isInteger(ms) && ms >= 1 && ms <= 1000 && passado + ms >= virada,
+      `rearme aos ${passado} ms pediu ${ms} ms`);
+  }
+}
+
+// Anota tudo o que a linha do tempo escreve, desde antes de ela entrar na tela.
+function escritasDaLinha(tela) {
+  const criar = tela.doc.createElement, escritas = [];
+  tela.doc.createElement = tag => {
+    const el = criar(tag);
+    const { get, set } = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'textContent');
+    return Object.defineProperty(el, 'textContent', { get, set(valor) {
+      if (this.className === 'voz-tempo') escritas.push(valor);
+      set.call(this, valor);
+    } });
+  };
+  return escritas;
+}
+
+test('uma gravação de 30 s escreve cada segundo uma vez só, com o atraso cortado como o navegador corta', async t => {
+  const { tela, tempo, atrasar, passar } = comTempo(t);
+  const escritas = escritasDaLinha(tela), rearmes = cortarAtraso(t);
+  await tela.clicar('Gravar minha resposta');
+  // Todo disparo chega um quarto de milissegundo depois do pedido, como no navegador.
+  atrasar(.25);
+  for (let ms = 0; ms < 30_000; ms++) passar(1);
+  await setImmediate();
+  assert.deepEqual(escritas, Array.from({ length: 30 }, (_, s) => `0:${String(s).padStart(2, '0')} de 0:30`));
+  assert.equal(tempo(), undefined);
+  assert.equal(rearmes.length, 30);
+  conferirRearmes(rearmes);
+});
+
+test('um disparo um quarto de milissegundo antes da virada pede 1 ms, e o segundo vira no disparo seguinte', async t => {
+  const { tela, tempo, atrasar, passar } = comTempo(t);
+  const rearmes = cortarAtraso(t);
+  await tela.clicar('Gravar minha resposta');
+  atrasar(999.75);
+  t.mock.timers.tick(1_000);
+  assert.equal(tempo().textContent, '0:00 de 0:30');
+  assert.deepEqual(rearmes.at(-1), { passado: 999.75, ms: 1 });
+  passar(1);
+  assert.equal(tempo().textContent, '0:01 de 0:30');
+  conferirRearmes(rearmes);
+});
+
 test('a contagem e o limite ficam desarmados em todo caminho que encerra a captura', async t => {
   for (const [caminho, encerrar, opcoes] of [
     ['parar pelo botão', ({ tela }) => tela.botao('Parar gravação').click()],

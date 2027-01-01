@@ -3384,17 +3384,25 @@ test('o limite do gravador de verdade diz por que parou, e a linha do tempo não
   const voz = aparelho(t);
   const tela = fixture({ gravadorReal: true });
   await abrir(tela);
+  // O gravador acha o botão que recebe o foco pelo tagName, que o navegador entrega em maiúsculas.
+  const criar = tela.doc.createElement;
+  tela.doc.createElement = tag => Object.assign(criar(tag), tag === 'button' ? { tagName: 'BUTTON' } : {});
   await acionar(tela, 'Gravar minha resposta');
+  // Só os botões do gravador aberto. Os seguintes voltam ao nome que o resto do teste procura.
+  tela.doc.createElement = criar;
+  const parada = tela.raiz.querySelector('.voz-parar');
+  assert.equal(parada.textContent, 'Parar gravação');
+  assert.ok(tela.marcado === parada, 'foco esperado ao abrir o gravador');
   const tempo = tela.raiz.querySelector('.voz-tempo');
   assert.equal(tempo.textContent, '0:00 de 0:30');
   // Tudo o que está à vista, menos o tempo, que é o único texto que pode mudar.
   const semTempo = () => tela.visivel.replace(tempo.textContent, '');
-  const antes = semTempo(), foco = tela.marcado, escritas = tela.escritas.length;
+  const antes = semTempo(), escritas = tela.escritas.length;
   for (let segundo = 1; segundo < 30; segundo++) {
     await passarUmSegundo();
     assert.equal(tempo.textContent, `0:${String(segundo).padStart(2, '0')} de 0:30`);
     assert.equal(semTempo(), antes);
-    assert.equal(tela.marcado, foco);
+    assert.ok(tela.marcado === parada, `foco esperado aos ${segundo} s`);
   }
   assert.equal(tela.escritas.length, escritas);
 
