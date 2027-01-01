@@ -89,6 +89,9 @@ const segunda = { id: 'b', origem: 'legado', en: 'Would you like tea?', pt: 'Voc
 function ambiente(iniciais = {}, opcoes = {}) {
   const doc = new EventTarget();
   doc.createElement = tag => new No(tag, doc);
+  // Como no ciclo da página, esconder chama o que a tela registrou.
+  const saida = new EventTarget(), registros = [];
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) saida.dispatchEvent(new Event('ocultar')); });
   const raiz = doc.createElement('main');
   const controle = new AbortController();
   const chamadas = { audio: [], parar: 0, writes: [], navega: [], resumos: [] };
@@ -106,6 +109,10 @@ function ambiente(iniciais = {}, opcoes = {}) {
     get dados() { return structuredClone(dados); },
     get confirmados() { return structuredClone(confirmados); },
     aoConfirmarDados(fn) { aoConfirmar = fn; },
+    aoOcultar(fn, signal) {
+      registros.push(signal);
+      saida.addEventListener('ocultar', () => fn(), { signal });
+    },
     ir(...args) { chamadas.navega.push(args); },
     resumir(...args) {
       chamadas.resumos.push(args);
@@ -145,6 +152,7 @@ function ambiente(iniciais = {}, opcoes = {}) {
     atualizarFila: atual => { dados = atual; },
     montar(tela) { desmontar = tela(ctx); },
     desmontar() { desmontar(); },
+    get registros() { return registros.filter(signal => !signal?.aborted).length; },
     get texto() { return raiz.textContent; }
   };
 }
@@ -366,6 +374,14 @@ test('som continua ao focar e ao revelar a página, para ao ocultar e ao desmont
   resolucoes[2].resolve(false);
   await setImmediate();
   assert.equal(pagina.texto, '');
+});
+
+test('o caderno deixa de ser avisado da saída do aplicativo quando sai da tela', () => {
+  const pagina = ambiente({ frases: [primeira] });
+  pagina.montar(frases);
+  assert.equal(pagina.registros, 1);
+  pagina.desmontar();
+  assert.equal(pagina.registros, 0);
 });
 
 test('retirar e desfazer compõem a fila, esperam o servidor e evitam ação duplicada', async () => {

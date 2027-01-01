@@ -226,9 +226,7 @@ export function frases(ctx) {
   ctx.aoConfirmarDados?.(() => {
     if (!signal.aborted) confirmar();
   });
-  doc.addEventListener('visibilitychange', () => {
-    if (doc.hidden) parar();
-  }, { signal });
+  ctx.aoOcultar(parar, signal);
 
   function desmontar() {
     controle.abort();

@@ -774,6 +774,46 @@ test('o aviso da volta é só da página montada, e a tela que não o pede volta
   await voltarSemAviso('a mesma tela, montada de novo');
 });
 
+test('esconder o aplicativo chama todos os registros, com a tela já fora da vista e antes de parar o áudio', async t => {
+  const { f, janela, tela } = await noMeioDaTela(t);
+  const { ctx, campo } = tela, chamadas = [];
+  const { signal } = new AbortController();
+  for (const nome of ['tela', 'componente']) {
+    ctx.aoOcultar((...argumentos) => {
+      chamadas.push([nome, argumentos.length, f.estado.liberada, ctx.conta, f.paradas]);
+    }, signal);
+  }
+  for (let vez = 0; vez < 2; vez++) {
+    campo.focus();
+    janela.scrollY = 640;
+    const { paradas } = f;
+    f.ciclo.visibilidade(true);
+    assert.deepEqual(chamadas.splice(0), [['tela', 0, false, undefined, paradas], ['componente', 0, false, undefined, paradas]]);
+    assert.equal(f.paradas, paradas + 1, 'O ciclo para o áudio depois');
+    assert.equal(await f.ciclo.visibilidade(false), true);
+    assert.deepEqual(chamadas, [], 'A volta não chama');
+    assert.deepEqual([janela.scrollY, f.documento.activeElement === campo], [640, true]);
+  }
+});
+
+test('o registro da saída acaba com o componente ou com a página', async t => {
+  const { f, tela } = await noMeioDaTela(t);
+  const chamadas = [], componente = new AbortController(), vizinho = new AbortController(), pagina = new AbortController();
+  tela.ctx.aoOcultar(() => chamadas.push('componente'), componente.signal);
+  // Sair de uma etapa ao esconder pode levar junto um componente que ainda não foi avisado.
+  tela.ctx.aoOcultar(() => { chamadas.push('tela'); vizinho.abort(); }, pagina.signal);
+  tela.ctx.aoOcultar(() => chamadas.push('vizinho'), vizinho.signal);
+  componente.abort();
+  f.ciclo.visibilidade(true);
+  assert.deepEqual(chamadas.splice(0), ['tela']);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+
+  f.ciclo.ir('ajuda');
+  tela.ctx.aoOcultar(() => chamadas.push('pedido atrasado'), pagina.signal);
+  f.ciclo.visibilidade(true);
+  assert.deepEqual(chamadas, [], 'Só a página aberta é avisada');
+});
+
 test('a tela sem mesa retoma a rolagem', async t => {
   const { f, janela, tela } = await noMeioDaTela(t);
   mesaDaTela(f);

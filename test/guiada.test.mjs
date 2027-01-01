@@ -142,6 +142,10 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
   // Como no navegador, o nome de um elemento HTML vem em maiúsculas. Os de `createElementNS` ficam como foram pedidos.
   doc.createElement = tag => new No(tag.toUpperCase(), doc);
   doc.createElementNS = (_, tag) => new No(tag, doc);
+  // Como no ciclo da página: os dois eventos chamam o que a tela registrou, antes dos ouvintes do gravador.
+  const registros = [], saida = new EventTarget(), esconder = () => saida.dispatchEvent(new Event('ocultar'));
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) esconder(); });
+  doc.defaultView.addEventListener('pagehide', esconder);
   const raiz = doc.raiz = doc.createElement('main');
   const controle = new AbortController();
   const vozes = [], escritas = [], audios = [], avisos = [], rotas = [], confirmacoes = [], avaliacoes = [], agendas = [];
@@ -157,6 +161,10 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     aoVoltar(fn) { voltar = fn; },
     aoComecarNoAlto(fn) { comecarNoAlto = fn; },
     ...(comVolta && { aoReaparecer(fn) { reaparecer = fn; } }),
+    aoOcultar(fn, signal) {
+      registros.push(signal);
+      saida.addEventListener('ocultar', () => fn(), { signal });
+    },
     aoConfirmarDados(fn) { quandoConfirmar = fn; },
     // Como no ciclo da página: sem nada a perder, sai na hora. Com pergunta, espera a resposta.
     ir(...args) {
@@ -270,6 +278,7 @@ function fixture({ dados = {}, guardar, salvar, registrar, cenaAtual = cena, cat
     voltar: () => voltar(),
     comecarNoAlto: () => comecarNoAlto(),
     reaparecer: () => reaparecer?.(),
+    registros: () => registros.filter(signal => !signal?.aborted).length,
     get expirou() { return expirou; }
   };
 }
@@ -3026,6 +3035,18 @@ async function abrirDica(tela) {
   await confirmarFalaGuiada(tela, 'confirmacao', dicaCorredor);
   tela.clique('Ver dica para sua fala');
 }
+
+test('a conversa e a dica deixam de ser avisadas da saída do aplicativo quando saem da tela', async () => {
+  const tela = fixture();
+  await abrirDica(tela);
+  assert.equal(tela.registros(), 2);
+  tela.clique('Voltar ao resultado');
+  assert.equal(tela.registros(), 1);
+  tela.clique('Ver dica para sua fala');
+  assert.equal(tela.registros(), 2);
+  tela.desmontar();
+  assert.equal(tela.registros(), 0);
+});
 
 test('retorno oral guiado descarta o ensaio ao voltar ao resultado', async () => {
   const tela = fixture();

@@ -171,6 +171,10 @@ function montar({
       return json(item);
     }
   });
+  // Como no ciclo da página: os dois eventos chamam o que a tela registrou, antes dos ouvintes do gravador.
+  const registros = [], saida = new EventTarget(), esconder = () => saida.dispatchEvent(new Event('ocultar'));
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) esconder(); });
+  doc.defaultView.addEventListener('pagehide', esconder);
   const ctrl = new AbortController();
   if (preAbortado) ctrl.abort();
   let aoSair, voltar, comecarNoAlto, reaparecer;
@@ -216,6 +220,10 @@ function montar({
     aoVoltar: fn => { voltar = fn; },
     aoComecarNoAlto: fn => { comecarNoAlto = fn; },
     aoReaparecer: fn => { reaparecer = fn; },
+    aoOcultar(fn, signal) {
+      registros.push(signal);
+      saida.addEventListener('ocultar', () => fn(), { signal });
+    },
     sessaoExpirada: () => { estados.expirou++; }
   };
   if (geometria) medirPagina(doc, raiz);
@@ -262,7 +270,7 @@ function montar({
     return no.getAttribute('role') === 'status' ? no.textContent : no.filhos.map(filho => status(filho)).join('');
   }
   return { raiz, doc, ctrl, ctx, sair, escolhas, confirmacoes, consultarSaida: () => aoSair(), voltar: () => voltar(), comecarNoAlto: () => comecarNoAlto(),
-    reaparecer: () => reaparecer(),
+    reaparecer: () => reaparecer(), registros: () => registros.filter(signal => !signal?.aborted).length,
     estados, navegar: navegacoes,
     recomendacoes, requisicoes, botao, clicar, campo, post, status, procurar, visivel, texto, escrever, enviarTexto, fila };
 }
@@ -1479,6 +1487,19 @@ test('retorno oral livre mantém o aviso visível, mas descarta o áudio anterio
   assert.equal(tela.texto(), falaSexta);
   await tela.enviarTexto();
   assert.ok(!tela.botao('Ver dica para sua fala'));
+});
+
+test('a prática livre e a dica deixam de ser avisadas da saída do aplicativo quando saem da tela', async () => {
+  const tela = await comecar();
+  assert.equal(tela.registros(), 1);
+  await completarRespostas(tela);
+  await responderComAudio(tela, falaSexta, dicaCaf);
+  tela.clicar('Ver dica para sua fala');
+  assert.equal(tela.registros(), 2);
+  tela.clicar('Voltar à conversa');
+  assert.equal(tela.registros(), 1);
+  tela.sair();
+  assert.equal(tela.registros(), 0);
 });
 
 test('retorno oral livre interrompe o trecho ao tocar a fala ou escolher Parar', async () => {

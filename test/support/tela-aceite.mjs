@@ -33,6 +33,17 @@ export class Alvo {
     }
     if (!captura) this['on' + evento.type]?.(evento);
   }
+  // Como o navegador entrega um evento: as microtarefas de cada ouvinte terminam antes do seguinte.
+  // O `dispatchEvent` chama todos em sequência, e o que um deles deixou em `await` só continua depois do último.
+  async entregar(evento) {
+    const ouvintes = this.#ouvintes.filter(({ tipo }) => tipo === evento.type);
+    for (const ouvinte of [...ouvintes.filter(({ capture }) => capture), ...ouvintes.filter(({ capture }) => !capture)]) {
+      if (!this.#ouvintes.includes(ouvinte)) continue;
+      if (ouvinte.once) this.#retirar(ouvinte);
+      ouvinte.fn.call(this, evento);
+      await setImmediate();
+    }
+  }
   caminho() { return [this]; }
   dispatchEvent(evento) {
     Object.defineProperty(evento, 'target', { value: this, configurable: true });
@@ -465,6 +476,17 @@ export function criarNavegador(t, { pacote, requisitar, provedor }) {
         doc.hidden = oculta;
         doc.dispatchEvent(new Event('visibilitychange'));
         // O navegador tira o foco do que deixa de ser exibido.
+        if (oculta) doc.focado = undefined;
+      },
+      // A troca de `alternar`, com um ouvinte por vez. Com `pagina`, a saída é o `pagehide`, e a volta é o `pageshow`
+      // de uma página que o navegador guardou.
+      async trocarDeAplicativo(oculta, pagina = false) {
+        if (pagina) {
+          await janela.entregar(Object.assign(new Event(oculta ? 'pagehide' : 'pageshow'), { persisted: true }));
+        } else {
+          doc.hidden = oculta;
+          await doc.entregar(new Event('visibilitychange'));
+        }
         if (oculta) doc.focado = undefined;
       },
       focar(rotulo) {
