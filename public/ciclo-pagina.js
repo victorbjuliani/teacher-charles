@@ -75,6 +75,8 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
       aoVoltar: fn => { atual.voltar = fn; },
       // Roda depois que a navegação põe no alto uma etapa recém-aberta.
       aoComecarNoAlto: fn => { atual.comecarNoAlto = fn; },
+      // Roda na volta ao aplicativo, com a tela à vista e depois de repostos a rolagem e o foco.
+      aoReaparecer: fn => { atual.reaparecer = fn; },
       aoConfirmarDados: fn => { atual.confirmar = fn; },
       avisar: texto => { if (disponivel()) avisar(texto); },
       sessaoExpirada: () => { if (vigente()) expirar(); },
@@ -143,6 +145,7 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
     foco?.focus({ preventScroll: true });
     if (documento.activeElement !== foco) focarTitulo();
     if (!mesmaEtapa) pagina.comecarNoAlto?.();
+    pagina.reaparecer?.();
     // O leitor de tela só anuncia o que muda numa região já exposta. Por isso o recado entra depois da tela.
     if (novo) setTimeout(() => {
       if (status.textContent) return;

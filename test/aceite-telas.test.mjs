@@ -599,6 +599,140 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     tela.fechar();
   });
 
+  await t.test('a falha do envio do resumo que chega escondida ou atrás de “Sair da conversa?” vem à janela depois', async t => {
+    const base = pacote.abrir(t, comServicos());
+    let retido, contaFora = false;
+    const navegador = criarNavegador(t, {
+      pacote,
+      requisitar(caminho, opcoes = {}) {
+        if (!contaFora || caminho !== '/api/conta') return base.requisitar(caminho, opcoes);
+        contaFora = false;
+        return Response.json({ erro: 'Falha sintética' }, { status: 503 });
+      },
+      async provedor() {
+        if (!retido) return modeloCharles();
+        retido.chegou.resolve();
+        await retido.soltar.promise;
+        return Response.json({ error: { message: 'falha sintética' } }, { status: 500 });
+      }
+    });
+    const tela = await entrar(navegador);
+    const app = tela.doc.getElementById('app'), recusa = 'Não consegui responder agora.';
+    // Com a página em 455, o recado passa 65 px da borda. Ele fica inteiro, com a folga, em 1240 + 12 - 720.
+    const { defaultView: janela } = tela.doc;
+    const elementos = Object.getPrototypeOf(tela.doc.body);
+    const pedidos = [], rolarPagina = janela.scrollTo;
+    janela.innerHeight = 720;
+    janela.scrollTo = function (x, y) { pedidos.push(y); rolarPagina.call(this, x, y); };
+    elementos.getBoundingClientRect = function () {
+      const recado = this.getAttribute('role') === 'status' && this.textContent.startsWith(recusa);
+      const medidas = { 'H2 Conferir e continuar': [717, 741], 'BUTTON Encerrar': [1260, 1304] };
+      const [topo, fim] = (this.aVista() && (recado ? [1180, 1240] : medidas[`${this.tagName} ${this.textContent}`])) || [0, 0];
+      const rolagem = topo && janela.scrollY;
+      return { top: topo - rolagem, bottom: fim - rolagem, height: fim - topo };
+    };
+    t.after(() => { delete elementos.getBoundingClientRect; });
+
+    await tela.tocar('Prática livre');
+    await tela.tocar('No hotel Trocar de quarto');
+    await tela.tocar('Começar a conversa');
+    for (let turno = 1; turno <= 6; turno++) {
+      await tela.ver('Sua vez');
+      await tela.tocar('Escrever');
+      await tela.escrever('Tomorrow is fine.');
+      await tela.tocar('Conferir antes de enviar');
+      await tela.tocar('Enviar resposta');
+    }
+    await tela.ver('Conferir e continuar');
+
+    async function confirmar() {
+      retido = { chegou: Promise.withResolvers(), soltar: Promise.withResolvers() };
+      t.after(() => retido?.soltar.resolve());
+      tela.rolar(455);
+      await tela.tocar('Confirmar resumo e continuar');
+      await retido.chegou.promise;
+      assert.ok(app.textContent.includes('Enviando…'));
+      pedidos.length = 0;
+    }
+    async function falhar() {
+      retido.soltar.resolve();
+      retido = undefined;
+      await tela.ate(() => app.textContent.includes(recusa), () => 'A falha não chegou');
+      await navegador.aquietar();
+    }
+    function ocultar() {
+      tela.alternar(true);
+      tela.rolar(0);
+    }
+    async function voltar() {
+      tela.alternar(false);
+      await tela.ver('Conferir e continuar');
+      await navegador.aquietar();
+    }
+
+    await confirmar();
+    ocultar();
+    await falhar();
+    await voltar();
+    assert.deepEqual(pedidos, [455, 532], 'A volta repõe a rolagem e traz o recado');
+    assert.equal(tela.foco.rotulo, 'Confirmar resumo e continuar');
+    tela.rolar(300);
+    ocultar();
+    await voltar();
+    assert.equal(tela.rolagem, 300, 'A segunda volta só repõe a rolagem');
+
+    await confirmar();
+    ocultar();
+    contaFora = true;
+    tela.alternar(false);
+    await tela.ver('Tentar de novo');
+    await falhar();
+    assert.deepEqual(pedidos, [], 'A falha chega com o app à vista e a tela ainda fechada');
+    await tela.tocar('Tentar de novo');
+    await tela.ver('Conferir e continuar');
+    await navegador.aquietar();
+    assert.deepEqual(pedidos, [455, 532], 'A tela reaparece depois de “Tentar de novo”');
+    assert.equal(tela.foco.rotulo, 'Confirmar resumo e continuar');
+
+    async function falharPerguntando() {
+      await confirmar();
+      await tela.tocar('Encerrar');
+      assert.deepEqual(tela.pergunta, perguntas.livre);
+      await falhar();
+      assert.deepEqual(pedidos, [], 'A página fica parada atrás da pergunta');
+      assert.equal(tela.foco.rotulo, 'Continuar a conversa');
+    }
+    const fechamentos = {
+      'Continuar a conversa': () => tela.tocar('Continuar a conversa'),
+      Esc: () => tela.doc.pedirFechamento(),
+      'voltar do aparelho': () => tela.doc.pedirFechamento({ comCancel: false })
+    };
+    for (const [caso, fechar] of Object.entries(fechamentos)) {
+      await falharPerguntando();
+      await fechar();
+      await navegador.aquietar();
+      assert.equal(tela.pergunta, undefined, caso);
+      assert.deepEqual(pedidos, [532], caso);
+      assert.equal(tela.foco.rotulo, 'Encerrar', caso);
+    }
+
+    await falharPerguntando();
+    ocultar();
+    await navegador.aquietar();
+    assert.deepEqual(pedidos, [], 'Esconder o app fecha a pergunta, e o recado espera a volta');
+    await voltar();
+    assert.equal(tela.pergunta, undefined);
+    assert.deepEqual(pedidos, [455, 532]);
+    assert.equal(tela.foco.rotulo, 'Encerrar');
+
+    await falharPerguntando();
+    await tela.tocar('Sair e descartar');
+    await tela.ver('Seu plano de conversas');
+    await navegador.aquietar();
+    assert.ok(!pedidos.includes(532), 'A saída não traz o recado');
+    tela.fechar();
+  });
+
   await t.test('voltar sem nada mudar mantém a mesa e a rolagem nas telas com mesa', async t => {
     const base = pacote.abrir(t, comServicos());
     let reter = false, gravacao;
