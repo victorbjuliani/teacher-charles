@@ -1,6 +1,6 @@
 import { orientacoesGuiadas } from './apoio.js';
 import { montarRetornoOral, preferirRetornoOral, validarRetornoOral } from './retorno-oral.js';
-import { inserirOnda, montarMesa, rotular } from './mesa-ui.js';
+import { inserirOnda, montarMesa, rotular, trazerParaVista } from './mesa-ui.js';
 import { exemploDaEtapa } from './exemplos.js';
 import { recusaDaFrase } from './regras-conta.js';
 import {
@@ -38,7 +38,7 @@ export function guiada(ctx, cena) {
   // O instante da pausa só cresce, mesmo com o relógio do aparelho atrás. A fila pode ter uma pausa ainda sem ACK.
   let relogio = pausaDaVersao(ctx.dados, cena)?.quando ?? 0;
   let campo, editor, voz, opcoes, gravador, vez, tocador, resposta, escolha, podeInteragir;
-  let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada;
+  let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada, cabecalho;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
   let passoComAviso, fecharDica, suaVez;
@@ -173,6 +173,11 @@ export function guiada(ctx, cena) {
       aplicar('audio-terminar', { token, resultado: completo ? 'completo' : 'falha' });
       erroAudio.textContent = completo ? '' : 'O áudio não tocou. Tente de novo ou leia a fala.';
       atualizarEscuta();
+      // A escuta inteira leva a pergunta e as alternativas para a janela.
+      if (completo && parte === 'abertura' && !escolha.hidden) {
+        trazerParaVista(cabecalho, escolha);
+        escolha.focus({ preventScroll: true });
+      }
       if (parte === 'abertura') void salvar();
     } else if (!completo) ctx.avisar('O áudio do exemplo não tocou. Você pode ler a frase.');
   }
@@ -270,6 +275,8 @@ export function guiada(ctx, cena) {
     escolha.className = 'guiada-escolhas';
     escolha.setAttribute('role', 'group');
     escolha.setAttribute('aria-label', pergunta);
+    // Recebe o foco pelo código e fica fora da ordem do Tab.
+    escolha.tabIndex = -1;
     const gabarito = Object.assign(criar('p', alternativas[correta]), { hidden: true });
     prosseguir = botao('Ver a resposta e seguir', () => {
       parar();
@@ -392,7 +399,7 @@ export function guiada(ctx, cena) {
     const { etapa } = estado, fala = cena[etapa];
     escolha = podeInteragir = null;
     const titulo = { abertura: cena.escuta.pergunta, virada: 'Mudança de planos', confirmacao: 'Confirme o combinado' };
-    const balao = mesa(criar('h1', titulo[etapa]));
+    const balao = mesa(cabecalho = criar('h1', titulo[etapa]));
     onda = inserirOnda(balao);
     const texto = Object.assign(ingles('p', fala.en), { hidden: true });
     const traducao = Object.assign(criar('p', fala.pt), { hidden: true });

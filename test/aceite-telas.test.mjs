@@ -102,11 +102,15 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     assert.equal(tela.tem('Gravar minha resposta'), false, 'A resposta vem depois da escuta');
     await tela.tocar('Ouvir o Charles');
     await tela.ver(cena.escuta.opcoes[0]);
+    // A tela falsa só aceita o foco em quem tem tabindex, como o navegador.
+    assert.equal(tela.foco.getAttribute('aria-label'), cena.escuta.pergunta, 'O grupo das alternativas recebe o foco');
     const errada = cena.escuta.opcoes.find((_, i) => i !== cena.escuta.correta);
     await tela.tocar(errada);
     await tela.ver('Ainda não. Ouça ou leia de novo');
+    assert.equal(tela.foco.textContent, 'Ouvir novamente');
     await tela.tocar('Devagar');
     await tela.ver(cena.escuta.opcoes[0]);
+    assert.equal(tela.foco.getAttribute('aria-label'), cena.escuta.pergunta);
     await tela.tocar(cena.escuta.opcoes[cena.escuta.correta]);
     await tela.ver('Sua vez');
     assert.deepEqual(navegador.tocados.slice(1),

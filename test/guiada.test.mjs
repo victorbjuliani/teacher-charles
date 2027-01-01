@@ -377,6 +377,141 @@ test('ao parar a repetição, voltam as alternativas da escuta completa anterior
   assert.equal(tela.ctx.dados.pendentes.terminal.escuta, 'repetida');
 });
 
+// Sem geometria a regra de rolagem sai calada. Aqui a pergunta e o grupo ganham posição em px do documento,
+// a janela de 720 px anota as rolagens e o grupo anota os focos. Escondido, o nó mede zero, como no navegador.
+function comGeometria(tela) {
+  const janela = tela.doc.defaultView;
+  const rolagens = [], focos = [];
+  Object.assign(janela, { innerHeight: 720, scrollY: 0, scrollTo(_, topo) { rolagens.push(topo); janela.scrollY = topo; } });
+  const grupo = [...tela.raiz.nos()].find(no => no.className === 'guiada-escolhas');
+  for (const [no, topo, base] of [[tela.no('h1'), 300, 340], [grupo, 700, 900]]) {
+    no.getBoundingClientRect = () => no.visivel
+      ? { top: topo - janela.scrollY, bottom: base - janela.scrollY } : { top: 0, bottom: 0 };
+  }
+  const focar = grupo.focus;
+  grupo.focus = (...args) => { focos.push(args); focar.call(grupo); };
+  // Zera o que já foi anotado e escolhe onde a página está.
+  function partirDe(rolagem) { rolagens.length = focos.length = 0; janela.scrollY = rolagem; }
+  return { grupo, rolagens, focos, partirDe };
+}
+
+const semFocoNemRolagem = ({ rolagens, focos }, caso) => assert.deepEqual({ rolagens, focos }, { rolagens: [], focos: [] }, caso);
+
+test('a primeira escuta inteira traz a pergunta e as alternativas para a janela e dá o foco ao grupo', async () => {
+  const tela = fixture();
+  const { grupo, rolagens, focos } = comGeometria(tela);
+  assert.equal(grupo.tabIndex, -1);
+  await tela.tocar();
+  // O grupo termina em 900. Com 12 px de folga, a página desce 192.
+  assert.deepEqual(rolagens, [192]);
+  assert.deepEqual(focos, [[{ preventScroll: true }]]);
+  assert.equal(tela.marcado, grupo);
+});
+
+for (const ritmo of ['Ouvir novamente', 'Devagar']) {
+  test(`“${ritmo}” com as alternativas na tela repete a rolagem e o foco no grupo`, async () => {
+    const tela = fixture();
+    const { grupo, rolagens, focos, partirDe } = comGeometria(tela);
+    await tela.tocar();
+    partirDe(600);
+    await tela.tocar(ritmo);
+    // A pergunta começa em 300 e ficou acima da janela. A página sobe até ela parar 8 px abaixo do topo.
+    assert.deepEqual(rolagens, [292]);
+    assert.deepEqual(focos, [[{ preventScroll: true }]]);
+    assert.equal(tela.marcado, grupo);
+  });
+}
+
+test('parar o som, ocultar a página e falha de áudio não rolam nem mudam o foco', async t => {
+  for (const [caso, interromper] of [
+    ['Parar', tela => tela.clique('Parar')],
+    ['página oculta', tela => tela.doc.defaultView.dispatchEvent(new Event('pagehide'))]
+  ]) await t.test(caso, async () => {
+    const tela = fixture();
+    const geometria = comGeometria(tela);
+    await tela.tocar();
+    geometria.partirDe(600);
+    const repeticao = tela.clique('Ouvir novamente');
+    const marcado = tela.marcado;
+    interromper(tela);
+    tela.audios.at(-1).resolve(true);
+    await repeticao;
+    assert.equal(geometria.grupo.hidden, false);
+    assert.equal(tela.marcado, marcado);
+    semFocoNemRolagem(geometria, caso);
+  });
+
+  for (const [caso, antes, rotulo] of [
+    ['falha na primeira escuta, com as alternativas abertas pelo texto', tela => tela.clique('Ver texto'), 'Ouvir o Charles'],
+    ['falha na repetição', tela => tela.tocar(), 'Ouvir novamente']
+  ]) await t.test(caso, async () => {
+    const tela = fixture();
+    const geometria = comGeometria(tela);
+    await antes(tela);
+    geometria.partirDe(600);
+    await tela.tocar(rotulo, false);
+    assert.match(tela.visivel, /O áudio não tocou/);
+    assert.equal(geometria.grupo.hidden, false);
+    assert.equal(tela.marcado.textContent, rotulo);
+    semFocoNemRolagem(geometria, caso);
+  });
+});
+
+test('“Ver texto” e “Traduzir” mostram as alternativas sem rolar nem mudar o foco', async t => {
+  for (const ferramenta of ['Ver texto', 'Traduzir']) await t.test(ferramenta, () => {
+    const tela = fixture();
+    const geometria = comGeometria(tela);
+    geometria.partirDe(600);
+    tela.clique(ferramenta);
+    assert.equal(geometria.grupo.hidden, false);
+    assert.equal(tela.marcado.textContent, ferramenta);
+    semFocoNemRolagem(geometria, ferramenta);
+  });
+});
+
+test('escolher, seguir pelo gabarito, ouvir depois disso e ouvir o exemplo não trazem as alternativas', async t => {
+  for (const [caso, controle] of [['acerto', 'Janela no fundo'], ['gabarito', 'Ver a resposta e seguir']]) {
+    await t.test(caso, async () => {
+      const tela = fixture();
+      const geometria = comGeometria(tela);
+      await tela.tocar();
+      geometria.partirDe(600);
+      tela.clique(controle);
+      assert.equal(tela.marcado.textContent, 'Sua vez');
+      semFocoNemRolagem(geometria, caso);
+
+      await tela.tocar('Ouvir novamente');
+      assert.equal(tela.marcado.textContent, 'Ouvir novamente');
+      semFocoNemRolagem(geometria, 'escuta repetida');
+
+      tela.alternar('Ver exemplo de resposta');
+      await tela.tocar('Ouvir exemplo');
+      assert.equal(tela.marcado.textContent, 'Ouvir exemplo');
+      semFocoNemRolagem(geometria, 'exemplo');
+
+      // Na mudança de planos não há alternativas.
+      await tela.texto(frases.abertura);
+      await tela.tocar('Ouvir');
+      assert.equal(tela.marcado.textContent, 'Ouvir novamente');
+      semFocoNemRolagem(geometria, 'etapa seguinte');
+    });
+  }
+});
+
+test('o erro esconde as alternativas e foca o botão de ouvir; a escuta seguinte traz as alternativas de volta', async () => {
+  const tela = fixture();
+  const geometria = comGeometria(tela);
+  await tela.tocar();
+  geometria.partirDe(600);
+  tela.clique('Corredor no fundo');
+  assert.equal(geometria.grupo.hidden, true);
+  assert.equal(tela.marcado, tela.no('button', 'Ouvir novamente'));
+  semFocoNemRolagem(geometria, 'erro');
+  await tela.tocar('Ouvir novamente');
+  assert.deepEqual(geometria.rolagens, [292]);
+  assert.equal(tela.marcado, geometria.grupo);
+});
+
 test('falha, leitura, erro e nova escuta preservam a chance de responder', async () => {
   const tela = fixture();
   const falha = tela.clique('Ouvir o Charles');

@@ -135,6 +135,10 @@ test('alternativas, escrita e ritmos têm altura para o toque', () => {
   conferir(fala, [['.fala-ritmos > button', '', 'min-height: 3.5rem']]);
 });
 
+test('o grupo das alternativas recebe o foco sem contorno', () => {
+  conferir(guiada, [['.guiada-escolhas:focus', '', 'outline: none']]);
+});
+
 test('ao gravar, os controles de escuta saem do balão, o aviso do gravador fica e a parada é vermelha', () => {
   conferir(fala, [
     ['.conversa:has(.voz-ativa) .balao :is(.onda, .fala-ritmos, .acoes, details, [role="status"]):not(.voz *)', '', 'display: none'],
