@@ -208,10 +208,15 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       .find(tipo => MediaRecorder.isTypeSupported?.(tipo));
     const gravador = new MediaRecorder(fluxo, { mimeType });
     const partes = [];
-    let limite;
+    const tempo = criar('p');
+    tempo.className = 'voz-tempo';
+    tempo.setAttribute('role', 'timer');
+    tempo.setAttribute('aria-live', 'off');
+    let limite, contagem, partida, noLimite;
 
     function limparCaptura() {
       clearTimeout(limite);
+      clearTimeout(contagem);
       gravador.ondataavailable = gravador.onstop = gravador.onerror = null;
       sinal.removeEventListener('abort', cancelar);
       desligar();
@@ -227,6 +232,7 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
     const falhar = () => inicio('A gravação foi interrompida. Tente gravar de novo.');
     function parar() {
       clearTimeout(limite);
+      clearTimeout(contagem);
       mostrar('Preparando a gravação…', [descartar('Cancelar'), ...escrever()]);
       try {
         if (gravador.state !== 'inactive') gravador.stop();
@@ -235,6 +241,13 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       } finally {
         desligar();
       }
+    }
+
+    // Rearma na virada de cada segundo. O valor é o tempo decorrido, e um disparo atrasado mostra o segundo certo.
+    function contar() {
+      const passado = performance.now() - partida;
+      tempo.textContent = `0:${String(Math.min(30, Math.floor(passado / 1000))).padStart(2, '0')} de 0:30`;
+      contagem = setTimeout(contar, 1000 - passado % 1000);
     }
 
     sinal.addEventListener('abort', cancelar, { once: true });
@@ -246,11 +259,18 @@ export function montarVoz(container, { conta, signal, aoConfirmar, aoEscrever, a
       limparCaptura();
       if (!partes.length) return inicio('A gravação ficou vazia. Tente falar por alguns segundos.');
       gravacao = new Blob(partes, { type: gravador.mimeType || partes[0].type });
-      local();
+      local(noLimite
+        ? 'A gravação parou sozinha aos 30 segundos, o limite de cada resposta. Ela está só neste aparelho.' : '');
     };
     gravador.start();
-    limite = setTimeout(parar, maxMs);
+    limite = setTimeout(() => {
+      noLimite = true;
+      parar();
+    }, maxMs);
+    partida = performance.now();
+    contar();
     mostrar('Gravando no aparelho', [
+      tempo,
       botao('Parar gravação', parar, 'principal voz-parar', 'parar'),
       descartar('Descartar gravação'),
       criar('p', 'Você pode se ouvir depois de parar. Ao sair desta tela ou ocultar a página, a gravação será descartada.'),

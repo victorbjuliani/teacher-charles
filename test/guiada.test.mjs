@@ -7,6 +7,7 @@ import { montarVoz } from '../public/voz.js';
 import { resumir } from '../public/evolucao.js';
 import { cenas } from '../public/cenas.js';
 import { avaliar as avaliarCatalogo } from '../public/avaliar.js';
+import { simularRelogio } from './support/relogio.mjs';
 
 class No extends EventTarget {
   constructor(tag, doc, texto = '') {
@@ -3187,6 +3188,42 @@ test('a transcrição que chega depois da ocultação não vira resposta', async
   assert.equal(voz.pedidos.length, 1);
   assert.equal(tela.escritas.length, escritas);
   assert.equal(tela.avaliacoes.length, 0);
+});
+
+test('o limite do gravador de verdade diz por que parou, e a linha do tempo não mexe na vez de responder', async t => {
+  const relogio = simularRelogio(t);
+  let agora = 5_000;
+  t.mock.method(performance, 'now', () => agora);
+  const passarUmSegundo = async () => {
+    agora += 1_000;
+    t.mock.timers.tick(1_000);
+    await setImmediate();
+  };
+  const voz = aparelho(t);
+  const tela = fixture({ gravadorReal: true });
+  await abrir(tela);
+  await acionar(tela, 'Gravar minha resposta');
+  const tempo = tela.raiz.querySelector('.voz-tempo');
+  assert.equal(tempo.textContent, '0:00 de 0:30');
+  // Tudo o que está à vista, menos o tempo, que é o único texto que pode mudar.
+  const semTempo = () => tela.visivel.replace(tempo.textContent, '');
+  const antes = semTempo(), foco = tela.marcado, escritas = tela.escritas.length;
+  for (let segundo = 1; segundo < 30; segundo++) {
+    await passarUmSegundo();
+    assert.equal(tempo.textContent, `0:${String(segundo).padStart(2, '0')} de 0:30`);
+    assert.equal(semTempo(), antes);
+    assert.equal(tela.marcado, foco);
+  }
+  assert.equal(tela.escritas.length, escritas);
+
+  await passarUmSegundo();
+  assert.equal(aviso(tela).textContent,
+    'A gravação parou sozinha aos 30 segundos, o limite de cada resposta. Ela está só neste aparelho.');
+  assert.equal(tela.raiz.querySelector('.voz-tempo'), undefined);
+  assert.equal(voz.trilhas[0].paradas, 1);
+  assert.ok(tela.no('button', 'Ouvir minha gravação'));
+  assert.deepEqual(voz.pedidos, []);
+  assert.equal(relogio.armados, 0);
 });
 
 test('Pausar que não salva descarta a gravação em curso e deixa o gravador pronto', async t => {
