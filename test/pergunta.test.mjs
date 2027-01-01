@@ -183,8 +183,14 @@ test('pedir a tela que já está aberta não pergunta nem remonta, e só vale pa
   assert.equal(f.ciclo.ir('livre'), true);
   assert.equal(f.dialogos().length, 0);
   assert.ok(f.encerrar() === encerrar, 'A tela é a mesma');
+  // O voltar do aparelho pede a rota sem registrar outra entrada no histórico.
+  assert.equal(f.ciclo.ir('livre', undefined, false), true);
+  assert.equal(f.dialogos().length, 0, 'O voltar não pergunta');
+  assert.ok(f.encerrar() === encerrar, 'O voltar não remonta a tela');
   f.ctx.aoSair(() => false);
   assert.equal(f.ciclo.ir('livre'), true, 'Nem a tela que recusa a saída é consultada');
+  assert.equal(f.ciclo.ir('livre', undefined, false), true, 'O voltar também não consulta a tela');
+  assert.ok(f.encerrar() === encerrar);
   assert.equal(f.ciclo.ir('ajuda'), false);
 
   f.ctx.aoSair(() => f.ctx.perguntar(textos));

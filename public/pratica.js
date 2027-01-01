@@ -551,9 +551,9 @@ export function livre(ctx, temaInicial = '') {
     dica(balao, turno) {
       retornoOral = montarRetornoOral(ctx, balao, observacaoOral, pararEscuta, 'h1', turno);
       turno.append(estado, botao('Voltar à conversa', () => ir('inicio')), privacidade);
-      const trecho = balao.querySelector('h1');
-      trecho.tabIndex = -1;
-      return trecho;
+      const fraseDaDica = balao.querySelector('h1');
+      fraseDaDica.tabIndex = -1;
+      return fraseDaDica;
     }
   };
   function mostrar(passo) {
@@ -616,6 +616,7 @@ export function livre(ctx, temaInicial = '') {
     titulo.focus();
     return true;
   });
+  ctx.aoComecarNoAlto?.(verTrecho);
   function ocultar() {
     pararEscuta();
     // Um envio confirmado já pode ter gasto a reserva. Ele segue com a página oculta, e `executar` conclui a tela.

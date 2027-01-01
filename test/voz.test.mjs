@@ -879,11 +879,14 @@ test('a pendência acompanha a tentativa até confirmar ou voltar ao início', a
   assert.equal(desmontar.esperando(), false, 'ensaio local');
   await tela.clicar('Ver como transcrever');
   assert.equal(desmontar.pendente(), true, 'consulta do aviso');
+  assert.equal(desmontar.esperando(), false, 'consulta do aviso');
   metadados.resolver(resposta(aviso));
   await setImmediate();
   assert.equal(desmontar.pendente(), true, 'aviso');
+  assert.equal(desmontar.esperando(), false, 'aviso');
   await tela.clicar('Enviar áudio para transcrever');
   assert.equal(desmontar.pendente(), true, 'espera da transcrição');
+  assert.equal(desmontar.esperando(), false, 'espera da transcrição');
   transcricao.resolver(resposta({ texto: frase }));
   await setImmediate();
   assert.equal(desmontar.pendente(), true, 'conferência da transcrição');
