@@ -4311,6 +4311,16 @@ test('a confirmação de um toque anterior não tira o recado de outra falha', a
   });
 });
 
+test('a confirmação do próprio passo não tira o recado de um erro ao salvar', async () => {
+  const [responder, texto] = falhasDaConta['erro ao salvar'];
+  const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+  const { rede, saida } = tocarEmSair();
+  responder(rede);
+  await saida;
+  tela.publicar();
+  assert.equal(pausa.recado.textContent, texto);
+});
+
 test('o recado fica quando o passo que falhou é igual ao que a conta já tinha', async t => {
   const agora = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => agora);

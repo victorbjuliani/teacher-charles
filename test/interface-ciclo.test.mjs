@@ -2093,7 +2093,6 @@ async function percorrer(t, naPausa, sequencia) {
     gesto: [naCena, () => { void (naPausa ? f.sair() : ouvir().onclick()); }],
     gravar: [temEscrita, () => soltar('PUT', 'gravar')],
     perder: [temEscrita, () => soltar('PUT', 'perder')],
-    recusar: [temEscrita, () => soltar('PUT', 'recusar')],
     consultar: [() => presa('GET') >= 0, () => soltar('GET', 'gravar')],
     voltar: [() => true, () => voltar('gravar')],
     repetir: [() => f.estado.erro?.repetivel && !f.estado.recuperando, () => { void f.ciclo.repetir(); }],
@@ -2105,6 +2104,7 @@ async function percorrer(t, naPausa, sequencia) {
     }]
   };
   const soNoPreparo = {
+    recusar: [temEscrita, () => soltar('PUT', 'recusar')],
     responder: [naCena, () => { f.responder(); }],
     frase: [naCena, () => { void f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }); }],
     voltarSemConta: [() => true, () => voltar('recusar')]
@@ -2148,7 +2148,10 @@ test('O aviso nunca sai com um passo da cena na fila e fora da conta, em toda se
       conferidas[reaberta]++;
       if (!naConta) erradas.push(`${naPausa ? 'pausa' : 'conversa'}: ${sequencia.join(', ')}`);
     }
-    if (falta) for (const passo of seguintes) await explorar(naPausa, [...sequencia, passo], falta - 1);
+    if (!falta) return;
+    // “Tentar de novo” e a reabertura só mudam o aviso com outro passo depois delas.
+    const cabem = falta > 1 ? seguintes : seguintes.filter(passo => !['repetir', 'reabrir'].includes(passo));
+    for (const passo of cabem) await explorar(naPausa, [...sequencia, passo], falta - 1);
   }
   for (const naPausa of [true, false]) for (const fila of filas(naPausa)) await explorar(naPausa, fila, 3);
   t.diagnostic(`${sequencias} sequências. Saídas do aviso: ${conferidas.false} na primeira abertura e ${conferidas.true} na cena aberta de novo`);
