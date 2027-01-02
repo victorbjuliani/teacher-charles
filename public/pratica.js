@@ -52,7 +52,7 @@ export function livre(ctx, temaInicial = '') {
   // Na conferência da fala, vai do título até “Enviar resposta”.
   // Nas outras etapas, fica vazio.
   let linhaMeios, trechoResumo, trecho;
-  // Se “Sair da conversa?” está aberta, e se há um recado do envio do resumo que ainda não pôde vir à janela.
+  // Se “Sair da conversa?” está aberta, e a fase do recado que ainda não pôde vir à janela.
   let perguntando = false, recadoEmEspera = false;
 
   function criar(tag, texto = '', classe = '') {
@@ -173,12 +173,13 @@ export function livre(ctx, temaInicial = '') {
   }
   // No resumo, o recado do envio que não avançou pode ficar fora da janela. Só a página anda:
   // o começo guardado por `trazerParaVista` continua sendo o do título.
-  function verRecado() {
-    if (fase !== 'resumo' || etapa !== 'inicio' || menuAberto(doc)) return;
+  // Na entrada da prática livre, só o recado que `ocultar` pôs em espera passa daqui.
+  function verRecado(naFase = 'resumo') {
+    if (fase !== naFase || etapa !== 'inicio' || menuAberto(doc)) return;
     const { top, bottom } = estado.getBoundingClientRect();
     // Com a tela escondida, o recado não tem tamanho. Nesse caso e com a pergunta de saída aberta, ele espera.
     if (perguntando || !(bottom > top)) {
-      recadoEmEspera = true;
+      recadoEmEspera = naFase;
       return;
     }
     const { innerHeight: altura, scrollY: rolagem } = janela;
@@ -187,9 +188,10 @@ export function livre(ctx, temaInicial = '') {
     if (alvo !== rolagem) janela.scrollTo(0, alvo);
   }
   function verRecadoEmEspera() {
-    if (!recadoEmEspera) return;
+    const naFase = recadoEmEspera;
+    if (!naFase) return;
     recadoEmEspera = false;
-    verRecado();
+    verRecado(naFase);
   }
   const focar = no => no.focus(trecho ? { preventScroll: true } : undefined);
   function cancelarPedido() {
@@ -646,6 +648,8 @@ export function livre(ctx, temaInicial = '') {
   };
   function mostrar(passo, livre = true) {
     etapa = passo;
+    // A espera da entrada acaba quando a etapa muda, mesmo que o texto do recado continue nela.
+    if (recadoEmEspera === 'tema') recadoEmEspera = false;
     retornoOral?.remover();
     retornoOral = null;
     limite.textContent = '';
@@ -723,7 +727,11 @@ export function livre(ctx, temaInicial = '') {
     pararEscuta();
     // Um envio confirmado já pode ter gasto a reserva. Ele segue com a página oculta, e `executar` conclui a tela.
     if (pedido?.envio) return;
-    if (pedido) mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
+    if (pedido) {
+      mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
+      // Na entrada, este recado pode ficar abaixo da janela.
+      if (fase === 'tema') recadoEmEspera = fase;
+    }
     cancelarPedido();
     atualizar();
     if (!gravador) montarVoz();
