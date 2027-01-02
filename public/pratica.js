@@ -748,8 +748,7 @@ export function livre(ctx, temaInicial = '') {
       }, 150);
     });
   }
-  doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) ocultar(); }, { signal: vida.signal });
-  janela.addEventListener?.('pagehide', ocultar, { signal: vida.signal });
+  ctx.aoOcultar(ocultar, vida.signal);
   signal.addEventListener('abort', desmontar, { once: true, signal: vida.signal });
   if (signal.aborted) desmontar();
   else conectar();

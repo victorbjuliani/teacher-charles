@@ -42,7 +42,9 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
 
   function montar() {
     desmontar();
-    const atual = { vida: new AbortController(), boasVindas: confirmados().preferencias?.boasVindas };
+    const atual = {
+      vida: new AbortController(), saida: new EventTarget(), boasVindas: confirmados().preferencias?.boasVindas
+    };
     pagina = atual;
     const { signal } = atual.vida;
     const geracao = sessao.geracao;
@@ -77,6 +79,8 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
       aoComecarNoAlto: fn => { atual.comecarNoAlto = fn; },
       // Roda na volta ao aplicativo, com a tela à vista e depois de repostos a rolagem e o foco.
       aoReaparecer: fn => { atual.reaparecer = fn; },
+      // Roda ao esconder o aplicativo, já fora da vista e antes de o áudio parar. Sai com o `signal` de quem pediu.
+      aoOcultar: (fn, signal) => atual.saida.addEventListener('ocultar', () => fn(), { signal }),
       aoConfirmarDados: fn => { atual.confirmar = fn; },
       avisar: texto => { if (disponivel()) avisar(texto); },
       sessaoExpirada: () => { if (vigente()) expirar(); },
@@ -271,8 +275,10 @@ export function criarCiclo({ raiz, telas, audio, servicos, exibir, aoNavegar }) 
       mesa: raiz.querySelector('.mesa'), texto: statusDaVoz()?.textContent
     };
     verificada = false;
-    audio.pararAudio();
     publicar();
+    // A tela interrompe a própria escuta aqui. Num ouvinte só dela, o fim do áudio já teria chegado como falha.
+    pagina?.saida.dispatchEvent(new Event('ocultar'));
+    audio.pararAudio();
   }
 
   return {

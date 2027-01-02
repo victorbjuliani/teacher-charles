@@ -2051,6 +2051,207 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
     }
   });
 
+  await t.test('sair do aplicativo com um áudio tocando vale como tocar no botão de parar', async t => {
+    const { id, titulo, escuta } = cenas.find(({ id }) => id === 'aeroporto');
+    const gravacaoDescartada = 'A gravação foi descartada ao ocultar a página.';
+    // Os dois jeitos de sair, com o segundo argumento de `trocarDeAplicativo`.
+    const saidas = { visibilitychange: false, pagehide: true };
+    const recados = tela => [...tela.doc.documentElement.nos()]
+      .filter(no => no.getAttribute('role') === 'status' && no.aVista() && no.textContent).map(no => no.textContent);
+    // O arquivo e a voz do aparelho só terminam quando alguém os interrompe.
+    function segurarAudio() {
+      const { prototype } = globalThis.Audio, { play } = prototype;
+      const sintetizador = globalThis.speechSynthesis, { speak } = sintetizador;
+      prototype.play = () => new Promise(() => {});
+      sintetizador.speak = () => {};
+      return () => { prototype.play = play; sintetizador.speak = speak; };
+    }
+    // Sai e volta com a página rolada até 120. Devolve quantas gravações na conta a saída causou.
+    async function sairEVoltar(navegador, tela, pagina) {
+      await navegador.aquietar();
+      const salvos = navegador.enviados('/api/conta').length;
+      tela.rolar(120);
+      await tela.trocarDeAplicativo(true, pagina);
+      assert.equal(tela.doc.getElementById('app').hidden, true);
+      tela.rolar(0);
+      await tela.trocarDeAplicativo(false, pagina);
+      await tela.ate(() => !tela.doc.getElementById('app').hidden, () => 'A tela não voltou');
+      await navegador.aquietar();
+      return navegador.enviados('/api/conta').length - salvos;
+    }
+
+    async function abrirGuiada(tela) {
+      await tela.tocar('Viagens');
+      await tela.tocar('Usar transporte');
+      await tela.tocar(titulo);
+      assert.equal(tela.titulo, escuta.pergunta);
+    }
+    async function escutar(tela) {
+      await abrirGuiada(tela);
+      await tela.tocar('Ouvir o Charles');
+      await tela.ver(escuta.opcoes[0]);
+    }
+    async function chegarASuaVez(tela) {
+      await escutar(tela);
+      await tela.tocar(escuta.opcoes[escuta.correta]);
+      await tela.ver('Sua vez');
+    }
+    async function falar(tela) {
+      await tela.gravar('Gravar minha resposta');
+      await tela.tocar('Ver como transcrever');
+      await tela.tocar(envioComAnalise);
+    }
+    async function abrirDicaDaGuiada(tela) {
+      await chegarASuaVez(tela);
+      for (const etapa of ['abertura', 'virada', 'confirmacao']) {
+        if (etapa !== 'abertura') {
+          await tela.tocar('Ouvir');
+          await tela.ver('Sua vez');
+        }
+        await falar(tela);
+        await tela.tocar('Confirmar resposta');
+      }
+      await tela.tocar('Ver dica para sua fala');
+    }
+    async function abrirDicaDaPratica(tela) {
+      await conversar(tela);
+      await falar(tela);
+      await tela.tocar('Enviar resposta');
+      for (let i = 2; i <= 6; i++) {
+        await escreverResposta(tela);
+        await tela.tocar('Conferir antes de enviar');
+        await tela.tocar('Enviar resposta');
+      }
+      await tela.tocar('Ver dica para sua fala');
+    }
+    const falasDaGuiada = [['An aisle seat, please.', dicaAisle], ['Yes, that works for me.'], ['An aisle seat near the front, please.']];
+
+    for (const [lugar, abrir, rotulos, escutado] of [
+      ['a primeira escuta da conversa guiada', abrirGuiada, ['Ouvir o Charles', 'Devagar']],
+      ['a escuta repetida da conversa guiada', escutar, ['Ouvir novamente', 'Devagar']],
+      ['o exemplo de resposta da conversa guiada', async tela => {
+        await chegarASuaVez(tela);
+        await tela.tocar('Ajuda para responder');
+        await tela.tocar('Ver exemplo de resposta');
+      }, ['Ouvir exemplo', 'Ouvir exemplo devagar']],
+      ['a dica da conversa guiada', abrirDicaDaGuiada, ['Ouvir trecho', 'Devagar'], falasDaGuiada],
+      ['a fala do Charles na prática livre', conversar, ['Ouvir', 'Devagar']],
+      ['a dica da prática livre', abrirDicaDaPratica, ['Ouvir trecho', 'Devagar'], [['An aisle seat, please.', dicaAisle]]],
+      ['uma frase guardada', async tela => {
+        await abrirGuiada(tela);
+        await tela.tocar('Guardar frase');
+        await tela.ver('Frase guardada.');
+        await tela.tocar('Frases');
+        await tela.ver('Retirar das frases');
+      }, ['Ouvir', 'Devagar']]
+    ]) for (const [evento, pagina] of Object.entries(saidas)) await t.test(`${lugar}, ${evento}`, async t => {
+      const { navegador } = preparar(t, comServicos(), [...escutado ?? []]);
+      const tela = await entrar(navegador);
+      await abrir(tela);
+      const soltar = segurarAudio();
+      const parar = lugar === 'uma frase guardada' ? 'Parar áudio' : 'Parar';
+      for (const rotulo of rotulos) {
+        await tela.tocar(rotulo);
+        await tela.tocar(parar);
+        const parada = [recados(tela), tela.texto()];
+        await tela.tocar(rotulo);
+        assert.equal(tela.foco.rotulo, parar);
+        const salvos = await sairEVoltar(navegador, tela, pagina);
+        assert.deepEqual([recados(tela), tela.texto()], parada, rotulo);
+        assert.equal(salvos, 0, rotulo + ': a saída não grava na conta');
+        assert.deepEqual([tela.foco.rotulo, tela.rolagem], [rotulo, 120], 'O foco e a rolagem voltam');
+        if (abrir === abrirGuiada) assert.equal(tela.tem(escuta.opcoes[0]), false, 'As alternativas continuam escondidas');
+      }
+      soltar();
+      tela.fechar();
+    });
+
+    // A decisão sobre este recado está na #175.
+    for (const lugar of ['nas boas-vindas', 'em Ajustes']) for (const [evento, pagina] of Object.entries(saidas)) {
+      await t.test(`o teste de som ${lugar} continua dizendo que o som não tocou, ${evento}`, async t => {
+        const { navegador } = preparar(t);
+        const tela = lugar === 'em Ajustes' ? await entrar(navegador) : await navegador.abrir();
+        if (lugar === 'em Ajustes') {
+          await tela.tocar('Menu');
+          await tela.tocar('Ajustes');
+        }
+        const soltar = segurarAudio();
+        await tela.tocar('Testar o som');
+        assert.equal(tela.foco.rotulo, 'Parar o som');
+        await sairEVoltar(navegador, tela, pagina);
+        assert.deepEqual(recados(tela), ['O som não tocou. Você pode tentar de novo.']);
+        assert.equal(tela.texto().includes('Deu para ouvir?'), false);
+        assert.equal(tela.foco.rotulo, 'Testar o som');
+        soltar();
+        tela.fechar();
+      });
+    }
+
+    const gravarAte = {
+      async 'a gravação em curso'(tela, rotulo) {
+        await tela.tocar(rotulo);
+        await tela.ver('Gravando no aparelho');
+      },
+      'a gravação pronta': (tela, rotulo) => tela.gravar(rotulo)
+    };
+    for (const [momento, lugar, abrir, rotulo, escutado] of [
+      ['a gravação em curso', 'na conversa guiada', chegarASuaVez, 'Gravar minha resposta'],
+      ['a gravação em curso', 'na prática livre', conversar, 'Gravar minha resposta'],
+      ['a gravação em curso', 'no ensaio da dica', abrirDicaDaGuiada, 'Gravar meu ensaio', falasDaGuiada],
+      ['a gravação pronta', 'no ensaio da dica', abrirDicaDaGuiada, 'Gravar meu ensaio', falasDaGuiada]
+    ]) for (const [evento, pagina] of Object.entries(saidas)) {
+      await t.test(`${momento} ${lugar} é descartada com o recado de sempre, ${evento}`, async t => {
+        const { navegador } = preparar(t, comServicos(), [...escutado ?? []]);
+        const tela = await entrar(navegador);
+        await abrir(tela);
+        const aberta = tela.titulo;
+        await gravarAte[momento](tela, rotulo);
+        const pronta = momento === 'a gravação pronta';
+        assert.deepEqual([navegador.trilhasVivas, tela.tem('Ouvir minha gravação')], [pronta ? 0 : 1, pronta]);
+        await navegador.aquietar();
+        const audios = () => ['/api/pronuncia', '/api/transcricao'].map(rota => navegador.enviados(rota).length);
+        const antes = audios();
+        await sairEVoltar(navegador, tela, pagina);
+        await tela.ver(gravacaoDescartada);
+        assert.equal(tela.doc.documentElement.querySelector('.voz > [role="status"]').textContent, gravacaoDescartada);
+        assert.equal(tela.titulo, aberta);
+        assert.equal(navegador.trilhasVivas, 0);
+        assert.deepEqual([tela.tem('Parar gravação'), tela.tem('Ouvir minha gravação'), tela.tem(rotulo)], [false, false, true]);
+        assert.deepEqual(audios(), antes, 'O áudio não é enviado');
+        assert.deepEqual([tela.foco.tagName, tela.rolagem], ['H1', 120]);
+        tela.fechar();
+      });
+    }
+
+    for (const [evento, pagina] of Object.entries(saidas)) {
+      await t.test(`a transcrição que a pessoa não enviou é descartada com o recado de sempre, ${evento}`, async t => {
+        const { navegador } = preparar(t, comServicos(), [['Friday at ten.']]);
+        const tela = await entrar(navegador);
+        await conversar(tela);
+        await falar(tela);
+        await tela.ver('Foi isso que você disse?');
+        await sairEVoltar(navegador, tela, pagina);
+        await tela.ver(gravacaoDescartada);
+        assert.deepEqual([tela.titulo, tela.tem('Gravar minha resposta'), tela.tem('Retomar minha resposta')],
+          [fala.ingles, true, false]);
+        assert.equal(navegador.enviados('/api/pratica').length, 1, 'A transcrição não é enviada');
+        tela.fechar();
+      });
+
+      await t.test(`a consulta do aviso da prática livre é interrompida com o recado de sempre, ${evento}`, async t => {
+        const { navegador } = preparar(t);
+        const tela = await entrar(navegador);
+        const janela = tela.doc.defaultView, { fetch } = janela;
+        janela.fetch = (url, opcoes) => url === '/api/pratica' ? semResposta(opcoes.signal) : fetch(url, opcoes);
+        await tela.tocar('Prática livre');
+        await tela.ver('Consultando o aviso…');
+        await sairEVoltar(navegador, tela, pagina);
+        assert.deepEqual(recados(tela), ['A solicitação foi interrompida. Você pode tentar de novo.']);
+        tela.fechar();
+      });
+    }
+  });
+
   await t.test('os ícones pedidos pelas telas existem no desenho servido', async t => {
     const svg = await (await pacote.abrir(t).requisitar('/img/icones.svg')).text();
     const desenhos = new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(([, id]) => id));

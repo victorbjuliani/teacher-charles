@@ -87,3 +87,47 @@ test('pedidos que pararam de sair dois segundos antes do prazo não entram na me
   assert.equal(navegador.enviados('/api/conta').length, 30);
   assert.equal(mensagem, 'A tela não ficou quieta. Pendentes: GET /api/pratica.');
 });
+
+test('a troca de aplicativo entregue como no navegador termina as microtarefas de um ouvinte antes do seguinte', async t => {
+  const tela = await (await abaVazia(t, () => Promise.resolve(new Response()))).abrir();
+  const { doc } = tela, janela = doc.defaultView;
+  const passos = [];
+  function ouvir(alvo, tipo) {
+    const vida = new AbortController();
+    alvo.addEventListener(tipo, async () => {
+      passos.push('primeiro');
+      for (let i = 0; i < 20; i++) await null;
+      passos.push('continuação');
+      vida.abort();
+    });
+    alvo.addEventListener(tipo, () => passos.push('segundo'));
+    alvo.addEventListener(tipo, () => passos.push('captura'), { capture: true });
+    alvo.addEventListener(tipo, () => passos.push('uma vez'), { once: true });
+    alvo.addEventListener(tipo, () => passos.push('retirado'), { signal: vida.signal });
+  }
+  const todos = ['captura', 'primeiro', 'continuação', 'segundo'];
+
+  ouvir(doc, 'visibilitychange');
+  for (const [oculta, esperados] of [[true, [...todos, 'uma vez']], [false, todos]]) {
+    doc.focado = doc.body;
+    await tela.trocarDeAplicativo(oculta);
+    assert.deepEqual(passos.splice(0), esperados);
+    assert.deepEqual([doc.hidden, doc.focado], [oculta, oculta ? undefined : doc.body]);
+  }
+  tela.alternar(false);
+  assert.deepEqual(passos.splice(0), ['captura', 'primeiro', 'segundo'], 'O `alternar` não espera entre os ouvintes');
+  await setImmediate();
+  passos.length = 0;
+
+  const guardadas = [];
+  janela.addEventListener('pageshow', ({ persisted }) => guardadas.push(persisted));
+  ouvir(janela, 'pagehide');
+  ouvir(janela, 'pageshow');
+  for (const oculta of [true, false]) {
+    doc.focado = doc.body;
+    await tela.trocarDeAplicativo(oculta, true);
+    assert.deepEqual(passos.splice(0), [...todos, 'uma vez']);
+    assert.deepEqual([doc.hidden, doc.focado], [false, oculta ? undefined : doc.body]);
+  }
+  assert.deepEqual(guardadas, [true]);
+});

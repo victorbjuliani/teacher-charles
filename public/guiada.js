@@ -630,8 +630,7 @@ export function guiada(ctx, cena) {
   ctx.aoReaparecer?.(() => { if (falhaEmEspera) { conferir(); verFalha(falhaEmEspera); } });
   signal.addEventListener('abort', desmontar, { signal: vida.signal });
   // Ao ocultar a página, o gravador descarta a captura e deixa o recado. Refazê-lo aqui apagaria esse recado.
-  doc.addEventListener('visibilitychange', () => { if (doc.hidden) parar(); }, { signal: vida.signal });
-  doc.defaultView.addEventListener('pagehide', () => parar(), { signal: vida.signal });
+  ctx.aoOcultar(parar, vida.signal);
   if (signal.aborted) desmontar();
   else { raiz.append(painel); montar(); }
   return desmontar;

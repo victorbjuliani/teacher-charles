@@ -67,6 +67,10 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   doc.defaultView = janela;
   doc.createElement = tag => new Elemento(doc, tag);
   doc.createElementNS = (_, tag) => new Elemento(doc, tag);
+  // Como no ciclo da página: os dois eventos chamam o que a tela registrou, antes dos ouvintes do gravador.
+  const saida = new EventTarget(), esconder = () => saida.dispatchEvent(new Event('ocultar'));
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) esconder(); });
+  janela.addEventListener('pagehide', esconder);
   const raiz = doc.createElement('main');
   const vida = new AbortController();
   t.after(() => vida.abort());
@@ -82,6 +86,7 @@ function fixture(t, { ativo = false, aguardar, confirmados, dados = {}, post, av
   const ctx = {
     raiz, signal: vida.signal, conta: 'conta-sintetica', dados, confirmados, habilidades: [habilidade],
     cenas: [{ id: 'reserva', habilidade: habilidade.id }],
+    aoOcultar: (fn, signal) => saida.addEventListener('ocultar', () => fn(), { signal }),
     aoSair() {}, aoVoltar() {}, ir() {}, perguntar: async () => true, pararAudio() { paradas++; }, avisar, falar,
     montarVoz(container, opcoes) {
       montagens++;
