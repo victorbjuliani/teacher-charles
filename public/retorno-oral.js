@@ -141,6 +141,6 @@ export function montarRetornoOral(ctx, destino, observacao, pararOutroAudio, tag
   destinoEnsaio.append(ensaio);
   prepararEnsaio();
   // Ao ocultar a página, o gravador descarta o ensaio e deixa o recado. Refazer o gravador aqui apagaria esse recado.
-  ctx.aoOcultar?.(parar, vida.signal);
+  ctx.aoOcultar(parar, vida.signal);
   return { parar, bloquearEscuta, ocultar, remover };
 }

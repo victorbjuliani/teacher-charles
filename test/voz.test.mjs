@@ -2941,8 +2941,13 @@ const dicaDoEnsaio = { tipo: 'dica', trecho: 'aisle', dica: 'Em aisle, o s é mu
 
 function montarEnsaio(tela) {
   const vida = new AbortController();
+  // Como no ciclo da página: os dois eventos chamam o que a tela registrou, antes dos ouvintes do gravador.
+  const saida = new EventTarget(), esconder = () => saida.dispatchEvent(new Event('ocultar'));
+  tela.doc.addEventListener('visibilitychange', () => { if (tela.doc.hidden) esconder(); });
+  tela.doc.defaultView.addEventListener('pagehide', esconder);
   const retorno = montarRetornoOral({ conta: 'conta-sintetica', falar, pararAudio,
-    montarVoz: (local, opcoes) => montarVoz(local, { ...opcoes, signal: AbortSignal.any([vida.signal, opcoes.signal]) })
+    montarVoz: (local, opcoes) => montarVoz(local, { ...opcoes, signal: AbortSignal.any([vida.signal, opcoes.signal]) }),
+    aoOcultar: (fn, signal) => saida.addEventListener('ocultar', () => fn(), { signal })
   }, tela.raiz, dicaDoEnsaio, () => {});
   tela.recado = () => tela.raiz.todos().find(no => no.className === 'voz').filhos[0].textContent;
   return { retorno, vida };
