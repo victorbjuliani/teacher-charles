@@ -47,7 +47,7 @@ export function guiada(ctx, cena) {
   let acertou, nota, tarefa, erroAudio, prosseguir, ouvir, onda, previa, escreverResposta, fraseGuardada, cabecalho;
   let confirmado, salvando, pausando;
   let observacaoOral, retornoOral, rascunhoDaVoz;
-  let passosComAviso = [], fecharDica, suaVez, seguir, reporConversa, pausar, falhaEmEspera;
+  let passoComAviso, fecharDica, suaVez, seguir, reporConversa, pausar, falhaEmEspera;
   const criar = (tag, texto = '', classe = '') =>
     Object.assign(doc.createElement(tag), { textContent: texto, className: classe });
   const ingles = (tag, texto) => Object.assign(criar(tag, texto), { lang: 'en' });
@@ -94,18 +94,9 @@ export function guiada(ctx, cena) {
   // O servidor reordena os campos ao gravar.
   const assinatura = ponto => ponto && JSON.stringify(ponto, Object.keys(ponto).sort());
   const conteudo = ponto => assinatura({ ...ponto, quando: undefined });
-  function novoPasso(dados, novos) {
-    const ponto = pendenciaDaCena(novos);
-    if (ponto === pendenciaDaCena(dados)) return;
-    if (assinatura(ponto) !== assinatura(pendenciaDaCena(ctx.confirmados))) return ponto;
-  }
   function conferir() {
     if (vida.signal.aborted) return;
-    const salvo = assinatura(pendenciaDaCena(ctx.confirmados));
-    if (passosComAviso.some(ponto => assinatura(ponto) === salvo)) {
-      passosComAviso = [];
-      aviso.textContent = '';
-    }
+    if (passoComAviso && passoComAviso === assinatura(pendenciaDaCena(ctx.confirmados))) aviso.textContent = '';
     if (confirmado || !estado.encerrada ||
         !ctx.confirmados.progresso?.some(item => mesmoResultado(item, estado.resultado.quando))) return;
     confirmado = true;
@@ -115,23 +106,24 @@ export function guiada(ctx, cena) {
   async function salvar() {
     const escrita = Symbol();
     salvando = escrita;
+    passoComAviso = undefined;
     aviso.textContent = '';
     try {
       const dados = ctx.dados;
       const novos = estado.encerrada
         ? registrarGuiada(dados, estado, { cenas, registrar, relogio })
         : salvarPendenciaGuiada(dados, estado, relogio = Math.max(Date.now(), relogio + 1));
-      const ponto = novoPasso(dados, novos);
+      const ponto = pendenciaDaCena(novos);
       const envio = ctx.salvar(novos);
-      // No toque repetido, a fila reenvia o passo de um toque que já falhou: o mesmo conteúdo, com outro instante.
-      // Ele só conta se ainda for o último da fila. Depois do `await`, o aplicativo pode estar escondido, e `ctx.dados`, vazio.
-      const naFila = assinatura(pendenciaDaCena(ctx.dados));
-      const repetido = passo => assinatura(passo) === naFila && conteudo(passo) === conteudo(ponto);
-      const passos = ponto ? [...passosComAviso.filter(repetido), ponto] : [];
+      // `ctx.salvar` põe o passo novo na fila na própria chamada. Quando não põe, o ciclo só pode reenviar o que já estava lá.
+      // Depois do `await`, o aplicativo pode estar escondido, e `ctx.dados`, vazio.
+      const naFila = pendenciaDaCena(ctx.dados);
+      const aConfirmar = ponto !== pendenciaDaCena(dados) && conteudo(naFila) === conteudo(ponto) &&
+        assinatura(naFila) !== assinatura(pendenciaDaCena(ctx.confirmados));
       const ok = await envio;
       if (vida.signal.aborted || salvando !== escrita) return;
       if (!ok) {
-        passosComAviso = passos;
+        if (aConfirmar) passoComAviso = assinatura(naFila);
         aviso.textContent = estado.encerrada
           ? 'Ainda não foi salvo. Toque em Tentar salvar para concluir.'
           : naoSalvo[reporConversa ? 'pausa' : 'conversa'];
@@ -140,7 +132,6 @@ export function guiada(ctx, cena) {
       return ok;
     } catch (erro) {
       if (vida.signal.aborted || salvando !== escrita) return;
-      passosComAviso = [];
       aviso.textContent = erro instanceof RangeError
         ? 'Sua conta chegou ao limite. Esta tentativa ainda está nesta tela.'
         : 'Não consegui salvar esta tentativa. Você pode tentar de novo.';
