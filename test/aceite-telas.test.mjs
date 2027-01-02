@@ -2364,12 +2364,14 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         };
         janela.scrollTo = function (x, y) { pedidos.push(y); rolarPagina.call(this, x, y); };
         janela.innerHeight = 640;
-        await abrir(tela);
+        // Todo recado à vista tem tamanho desde antes do toque. Sem isso, a falha do 503 ficaria em espera
+        // no resumo, e a volta rolaria por causa dela.
         elementos.getBoundingClientRect = function () {
-          const recado = this.aVista() && this.getAttribute('role') === 'status' && this.textContent.startsWith('A solicitação');
+          const recado = this.aVista() && this.getAttribute('role') === 'status' && this.textContent;
           const [topo, fim] = recado ? lugar.map(ponto => ponto - janela.scrollY) : [0, 0];
           return { top: topo, bottom: fim, height: fim - topo };
         };
+        await abrir(tela);
         const focado = tela.doc.activeElement;
         assert.equal(focado.tagName, etapa === 'conferência do tema' ? 'H1' : 'BUTTON');
         tela.rolar(rolada);
