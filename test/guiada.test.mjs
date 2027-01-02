@@ -4311,6 +4311,19 @@ test('a confirmação de um toque anterior não tira o recado de outra falha', a
   });
 });
 
+test('o recado fica quando o passo que falhou é igual ao que a conta já tinha', async t => {
+  const agora = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => agora);
+  const antes = fixture();
+  await antes.sair();
+  const persistidos = antes.ctx.confirmados;
+  // Com a conversa encerrada na fila, os dados já não têm a pausa que a conta guarda.
+  const tela = fixture({ dados: {}, persistidos, salvar: () => false });
+  await tela.sair();
+  assert.deepEqual(tela.escritas.at(-1).pendentes, persistidos.pendentes);
+  assert.ok(tela.no('p', naoSalvoNaPausa));
+});
+
 test('a volta que ainda não mostra a pausa guarda a falha para a seguinte', async () => {
   const volta = await pausaComContaRetida();
   await falharEscondido(volta);

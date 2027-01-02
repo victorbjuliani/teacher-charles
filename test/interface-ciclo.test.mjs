@@ -1586,6 +1586,24 @@ for (const [caso, conferir] of Object.entries(conferirConta)) for (const toques 
   });
 }
 
+test('O aviso da pausa sai com o passo do segundo toque quando uma frase na fila impediu o envio do primeiro', async t => {
+  const f = await prepararPausa(t);
+  f.respostas.push(semServico);
+  assert.equal(await f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }), false);
+  const chamadas = f.chamadas.length;
+  await f.sair();
+  assert.equal(f.chamadas.length, chamadas, 'O passo do primeiro toque não entrou na fila');
+  assert.equal(await f.ciclo.repetir(), true);
+  f.respostas.push(semServico, gravarSemAck);
+  await f.sair();
+  const passo = f.ctx.dados.pendentes[cena.id];
+  await f.sair();
+  assert.equal(f.aviso.textContent, avisoNaPausa);
+  assert.equal(await f.sessao.conferir(), true);
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
+  assert.equal(f.aviso.textContent, '');
+});
+
 test('O aviso da pausa fica depois do segundo toque enquanto a conta não tem o passo', async t => {
   const f = await prepararPausa(t);
   const antes = f.ctx.confirmados.pendentes[cena.id];
