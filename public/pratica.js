@@ -107,6 +107,8 @@ export function livre(ctx, temaInicial = '') {
   const manterAoGravar = no => { no.setAttribute('data-ao-gravar', ''); return no; };
   manterAoGravar(privacidade);
   const mensagem = texto => {
+    // Outro recado nesta linha encerra a espera do recado da entrada.
+    if (recadoEmEspera === 'tema') recadoEmEspera = false;
     estado.textContent = texto;
     if (porAnunciar) return;
     descarte.textContent = '';
@@ -729,7 +731,6 @@ export function livre(ctx, temaInicial = '') {
     if (pedido?.envio) return;
     if (pedido) {
       mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
-      // Na entrada, este recado pode ficar abaixo da janela.
       if (fase === 'tema') recadoEmEspera = fase;
     }
     cancelarPedido();

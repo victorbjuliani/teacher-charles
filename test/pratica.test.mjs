@@ -3387,6 +3387,16 @@ test('o recado da entrada ainda em espera é dispensado quando a pessoa muda de 
   assert.deepEqual(await reaparecer(tela), []);
 });
 
+test('o recado da entrada ainda em espera é dispensado quando outro recado toma o lugar dele', async () => {
+  const tela = await interrompidaNaEntrada([0, 0]);
+  assert.deepEqual(await reaparecer(tela), []);
+  tela.fila.GET.push(new TypeError('Rede sintética'));
+  await tela.clicar('Ler aviso e tentar reconectar');
+  assert.notEqual(tela.status(), interrompida);
+  medirNaEntrada(tela, cortado);
+  assert.deepEqual(await reaparecer(tela), []);
+});
+
 test('a espera do resumo continua depois da pausa e não passa para a entrada', async () => {
   for (const [caso, seguir, depois] of [
     ['retomada', tela => { tela.clicar('Pausar'); tela.clicar('Retomar a conversa'); }, ateORecado],
