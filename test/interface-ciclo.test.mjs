@@ -1770,6 +1770,24 @@ test('O aviso fica com um passo na fila quando o gesto seguinte só espera uma c
   assert.equal(f.aviso.textContent, avisoDeGravacao);
 });
 
+// A conta já tem a resposta, mas uma frase presa na fila impede o salvamento do gesto seguinte.
+test('O aviso de um gesto que não entrou na fila não sai com o passo que a conta já tinha confirmado', async t => {
+  const f = await responderEscuta(t);
+  const espera = suspender(f);
+  f.responder();
+  await espera.pronto;
+  void f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id });
+  espera.liberar(semServico());
+  await assentar();
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  f.respostas.push(efetuar => efetuar(), semServico);
+  assert.equal(await f.ciclo.repetir(), false);
+  await assentar();
+  assert.equal(f.aviso.textContent, '');
+  await f.ouvirDeNovo();
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+});
+
 test('O aviso da segunda escuta fica quando a conta confirma só a primeira', async t => {
   const f = await abrirCena(t, 'abertura');
   const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
