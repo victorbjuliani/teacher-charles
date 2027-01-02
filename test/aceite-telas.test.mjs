@@ -2320,6 +2320,70 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         assert.deepEqual([tela.foco.tagName, tela.titulo], ['H1', 'O que vamos praticar?']);
         tela.fechar();
       });
+
+      // Lugares do recado no documento, a partir das medidas no Chrome em 320 × 640 com letra maior.
+      // Cada etapa tem a rolagem na saída, o lugar, onde a volta para e um botão que a identifica.
+      for (const [etapa, abrir, rolada, lugar, alvo, marca] of [
+        ['conferência do tema', async tela => {
+          await tela.tocar('Prática livre');
+          await tela.tocar('No hotel Trocar de quarto');
+        }, 0, [687, 782], 154, 'Começar a conversa'],
+        ['conversa', async tela => {
+          await conversar(tela);
+          await escreverResposta(tela);
+          await tela.tocar('Conferir antes de enviar');
+          await tela.tocar('Enviar resposta');
+          await tela.tocar('Voltar');
+          await tela.tocar('Ler aviso e tentar reconectar');
+        }, 600, [391, 486], 383, 'Escrever'],
+        ['resumo', async tela => {
+          await conversar(tela);
+          for (let turno = 1; turno <= 6; turno++) {
+            await escreverResposta(tela);
+            await tela.tocar('Conferir antes de enviar');
+            await tela.tocar('Enviar resposta');
+          }
+          await tela.tocar('Confirmar resumo e continuar');
+          await tela.tocar('Ler aviso e tentar reconectar');
+        }, 600, [553, 648], 545, 'Confirmar resumo e continuar']
+      ]) await t.test(`a consulta interrompida traz o recado à janela na volta, ${etapa}, ${evento}`, async t => {
+        const { navegador } = preparar(t);
+        const tela = await entrar(navegador);
+        semMedidas(t, tela);
+        const janela = tela.doc.defaultView, { fetch, scrollTo: rolarPagina } = janela;
+        const elementos = Object.getPrototypeOf(tela.doc.body), pedidos = [];
+        // Na conversa e no resumo, o 503 do último envio tira o aviso. A consulta seguinte não responde.
+        const recusado = { conversa: 2, resumo: 8 }[etapa];
+        let envios = 0;
+        janela.fetch = (url, opcoes) => {
+          if (url !== '/api/pratica') return fetch(url, opcoes);
+          if (opcoes.method === 'POST') {
+            return ++envios === recusado ? Promise.resolve(Response.json({}, { status: 503 })) : fetch(url, opcoes);
+          }
+          return !recusado || envios === recusado ? semResposta(opcoes.signal) : fetch(url, opcoes);
+        };
+        janela.scrollTo = function (x, y) { pedidos.push(y); rolarPagina.call(this, x, y); };
+        janela.innerHeight = 640;
+        await abrir(tela);
+        elementos.getBoundingClientRect = function () {
+          const recado = this.aVista() && this.getAttribute('role') === 'status' && this.textContent.startsWith('A solicitação');
+          const [topo, fim] = recado ? lugar.map(ponto => ponto - janela.scrollY) : [0, 0];
+          return { top: topo, bottom: fim, height: fim - topo };
+        };
+        const focado = tela.doc.activeElement;
+        assert.equal(focado.tagName, etapa === 'conferência do tema' ? 'H1' : 'BUTTON');
+        tela.rolar(rolada);
+        await tela.trocarDeAplicativo(true, pagina);
+        pedidos.length = 0;
+        await tela.trocarDeAplicativo(false, pagina);
+        await tela.ate(() => !tela.doc.getElementById('app').hidden, () => 'A tela não voltou');
+        await navegador.aquietar();
+        assert.deepEqual(recados(tela), ['A solicitação foi interrompida. Você pode tentar de novo.']);
+        assert.deepEqual(pedidos, [rolada, alvo], 'A volta repõe a rolagem e traz o recado');
+        assert.ok(tela.tem(marca), 'A etapa continua a mesma');
+        assert.equal(tela.doc.activeElement, focado);
+        tela.fechar();
+      });
     }
   });
 

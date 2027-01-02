@@ -3302,14 +3302,18 @@ test('a consulta de “Ler aviso e tentar reconectar” interrompida na entrada 
   assert.deepEqual(await reaparecer(tela), ateORecado);
 });
 
-// Com um tema escrito, sair da entrada abre a pergunta. Devolve a resposta dela.
-function perguntarNaEntrada(tela) {
-  tela.escrever(hotel);
-  tela.clicar('Voltar');
+// Devolve a resposta da pergunta de saída, que fica aberta até ela.
+function abrirPergunta(tela) {
   const resposta = Promise.withResolvers();
   tela.ctx.perguntar = () => resposta.promise;
   const saida = tela.consultarSaida();
   return saiu => { resposta.resolve(saiu); return saida; };
+}
+// Com um tema escrito, sair da entrada abre a pergunta.
+function perguntarNaEntrada(tela) {
+  tela.escrever(hotel);
+  tela.clicar('Voltar');
+  return abrirPergunta(tela);
 }
 
 test('com “Sair da conversa?” na entrada, o recado espera a pessoa continuar, e quem sai não move a página', async () => {
@@ -3395,6 +3399,210 @@ test('o recado da entrada ainda em espera é dispensado quando outro recado toma
   assert.notEqual(tela.status(), interrompida);
   medirNaEntrada(tela, cortado);
   assert.deepEqual(await reaparecer(tela), []);
+});
+
+// A consulta de “Ler aviso e tentar reconectar”, pedida na própria etapa, que não responde.
+function reconectar(tela) {
+  tela.fila.GET.push(consultaPresa());
+  tela.clicar('Ler aviso e tentar reconectar');
+  return tela;
+}
+function conferirTema(tela) {
+  tela.escrever(hotel);
+  tela.clicar('Conferir antes de enviar');
+  return tela;
+}
+// A conferência da resposta depois de um envio que respondeu 503, já sem o aviso.
+async function respostaSemAviso() {
+  const tela = await comecar({ geometria: true, respostas: [professor, json({}, 503)] });
+  tela.escrever('Friday, please');
+  await tela.enviarTexto();
+  return tela;
+}
+async function resumoSemAviso() {
+  const tela = await noResumo();
+  await falhar(tela, json({}, 503));
+  return tela;
+}
+const presa = () => pronta({ geometria: true, avisos: [consultaPresa()] });
+// As etapas além da entrada em que o recado vem à janela, cada uma com a consulta em curso.
+const etapasAtendidas = {
+  'conferência do tema, ideia escolhida': async () => {
+    const tela = await presa();
+    tela.clicar('No cinemaFalar do filme');
+    return tela;
+  },
+  'conferência do tema, tema escrito': async () => conferirTema(await presa()),
+  'conferência do tema, reconectar': async () =>
+    reconectar(conferirTema(await pronta({ geometria: true, avisos: [new TypeError('Rede sintética')] }))),
+  conversa: async () => {
+    const tela = await respostaSemAviso();
+    tela.clicar('Voltar');
+    return reconectar(tela);
+  },
+  resumo: async () => reconectar(await resumoSemAviso())
+};
+
+test('na conferência do tema, na conversa e no resumo, o recado interrompido vem à janela uma vez, sem mudar o foco', async () => {
+  const acima = [['rola', 232, 'sem gravador']];
+  for (const [caso, abrir] of Object.entries(etapasAtendidas)) {
+    for (const [lugar, passos] of [[cortado, ateORecado], [[300, 360], acima], [[900, 950], []]]) {
+      const tela = await abrir();
+      tela.doc.querySelector = seletor => seletor === '.avisos' ? { getBoundingClientRect: () => ({ height: 60 }) } : null;
+      sairDaVista(tela);
+      medirNaEntrada(tela, lugar);
+      const foco = tela.doc.activeElement;
+      assert.deepEqual(await reaparecer(tela), passos, `${caso}: recado em ${lugar}`);
+      assert.equal(tela.doc.activeElement, foco, caso);
+      medirNaEntrada(tela, cortado);
+      assert.deepEqual(await reaparecer(tela), [], `${caso}: a segunda volta não move a página`);
+    }
+  }
+});
+
+test('nas três etapas, a volta sem tela guarda o recado, o Menu o dispensa e “Sair da conversa?” o segura', async () => {
+  for (const [caso, abrir] of Object.entries(etapasAtendidas)) {
+    const semTela = await abrir();
+    sairDaVista(semTela);
+    medirNaEntrada(semTela, [0, 0]);
+    assert.deepEqual(await reaparecer(semTela), [], caso);
+    medirNaEntrada(semTela, cortado);
+    assert.deepEqual(await reaparecer(semTela), ateORecado, caso);
+
+    const comMenu = await abrir();
+    sairDaVista(comMenu);
+    medirNaEntrada(comMenu, cortado);
+    comMenu.doc.getElementById = id => id === 'menu' ? { open: true } : null;
+    assert.deepEqual(await reaparecer(comMenu), [], `${caso}: Menu aberto`);
+    delete comMenu.doc.getElementById;
+    assert.deepEqual(await reaparecer(comMenu), [], `${caso}: a volta depois do Menu`);
+
+    for (const [saiu, depois] of [[false, ateORecado], [true, []]]) {
+      const tela = await abrir();
+      const responder = abrirPergunta(tela);
+      sairDaVista(tela);
+      medirNaEntrada(tela, cortado);
+      assert.deepEqual(await reaparecer(tela), [], `${caso}: com a pergunta aberta`);
+      assert.deepEqual(await movimentos(tela, () => responder(saiu)), depois, `${caso}, saiu: ${saiu}`);
+    }
+  }
+});
+
+test('nas três etapas, a espera acaba quando a etapa muda ou outro recado toma o lugar', async () => {
+  const mudancas = {
+    'conferência do tema, reconectar': tela => tela.clicar('Voltar'),
+    conversa: tela => { tela.clicar('Escrever'); tela.clicar('Voltar'); },
+    resumo: tela => { tela.clicar('Pausar'); tela.clicar('Retomar a conversa'); }
+  };
+  for (const [caso, mudar] of Object.entries(mudancas)) {
+    for (const [motivo, agir, mesmoRecado] of [
+      ['a etapa muda', mudar, true],
+      ['outro recado', tela => {
+        tela.fila.GET.push(new TypeError('Rede sintética'));
+        return tela.clicar('Ler aviso e tentar reconectar');
+      }, false]
+    ]) {
+      const tela = await etapasAtendidas[caso]();
+      sairDaVista(tela);
+      medirNaEntrada(tela, [0, 0]);
+      assert.deepEqual(await reaparecer(tela), []);
+      await agir(tela);
+      assert.equal(tela.status() === interrompida, mesmoRecado, `${caso}: ${motivo}`);
+      medirNaEntrada(tela, cortado);
+      assert.deepEqual(await reaparecer(tela), [], `${caso}: ${motivo}`);
+    }
+  }
+});
+
+// A consulta em curso e a fala sem edição coexistem quando a pessoa bloqueia os envios e pede o aviso de novo.
+test('a fala descartada ao esconder o aplicativo não deixa o recado interrompido em espera', async () => {
+  for (const voltar of [false, true]) {
+    const tela = await comecar({ geometria: true });
+    falou(tela, 'Friday, please');
+    if (voltar) tela.clicar('Voltar');
+    tela.clicar('Bloquear novos envios');
+    reconectar(tela);
+    medirNaEntrada(tela, cortado);
+    esconder(tela);
+    assert.ok(tela.botao('Escrever'), 'a tela voltou à vez de responder');
+    assert.ok(!tela.status().includes(interrompida));
+    assert.deepEqual(await reaparecer(tela), [], `depois de “Voltar”: ${voltar}`);
+  }
+});
+
+test('na escrita, na conferência da resposta, na pausa e na dica, o recado interrompido não move a página', async () => {
+  const pausar = tela => { tela.clicar('Pausar'); return reconectar(tela); };
+  // Cada caso traz um botão que só a etapa dele tem.
+  for (const [caso, marca, abrir] of [
+    ['escrita do tema', 'Conferir antes de enviar', async () => {
+      const tela = await presa();
+      tela.clicar('Escrever');
+      return tela;
+    }],
+    ['escrita da resposta', 'Conferir antes de enviar', async () => {
+      const tela = await respostaSemAviso();
+      tela.clicar('Editar texto');
+      return reconectar(tela);
+    }],
+    ['conferência da resposta', 'Editar texto', async () => reconectar(await respostaSemAviso())],
+    ['pausa na conversa', 'Retomar a conversa', async () => {
+      const tela = await respostaSemAviso();
+      tela.clicar('Voltar');
+      return pausar(tela);
+    }],
+    ['pausa no resumo', 'Retomar a conversa', async () => pausar(await resumoSemAviso())],
+    ['dica', 'Voltar à conversa', async () => {
+      const tela = await resumoSemAviso();
+      tela.clicar('Ver dica para sua fala');
+      return reconectar(tela);
+    }]
+  ]) {
+    const tela = await abrir();
+    assert.ok(tela.botao(marca), caso);
+    sairDaVista(tela);
+    for (const lugar of [cortado, [300, 360]]) {
+      medirNaEntrada(tela, lugar);
+      assert.deepEqual(await reaparecer(tela), [], `${caso}: recado em ${lugar}`);
+    }
+  }
+});
+
+test('nas três etapas, os outros recados não movem a página na volta', async () => {
+  const semRede = 'Não consegui consultar o aviso. Tente reconectar ou pratique com os áudios.';
+  for (const [caso, recado, abrir] of [
+    ['consulta que falha, no tema', semRede,
+      async () => conferirTema(await pronta({ geometria: true, avisos: [new TypeError('Rede sintética')] }))],
+    ['aviso indisponível, no tema', 'A conversa livre está indisponível. Você pode praticar com os áudios.',
+      async () => conferirTema(await pronta({ geometria: true, avisos: [json({ ativo: false }, 200)] }))],
+    ...[[502, recusaPadrao], [409, jaRecebido]].map(([status, recado]) => [`envio do tema com ${status}`, recado, async () => {
+      const tela = conferirTema(await pronta({ geometria: true, respostas: [json({}, status)] }));
+      await tela.clicar('Começar a conversa');
+      return tela;
+    }]),
+    ['consulta que falha, na conversa', semRede, async () => {
+      const tela = await respostaSemAviso();
+      tela.clicar('Voltar');
+      tela.fila.GET.push(new TypeError('Rede sintética'));
+      await tela.clicar('Ler aviso e tentar reconectar');
+      return tela;
+    }],
+    ['falha do envio da resposta, na conversa', recusaPadrao, async () => {
+      const tela = await respostaSemAviso();
+      tela.clicar('Voltar');
+      return tela;
+    }],
+    ['consulta que falha, no resumo', semRede, async () => {
+      const tela = await resumoSemAviso();
+      tela.fila.GET.push(new TypeError('Rede sintética'));
+      await tela.clicar('Ler aviso e tentar reconectar');
+      return tela;
+    }]
+  ]) {
+    const tela = await abrir();
+    sairDaVista(tela, recado);
+    medirNaEntrada(tela, cortado);
+    assert.deepEqual(await reaparecer(tela), [], caso);
+  }
 });
 
 test('a espera do resumo continua depois da pausa e não passa para a entrada', async () => {
