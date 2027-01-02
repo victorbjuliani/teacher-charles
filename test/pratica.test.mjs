@@ -3343,7 +3343,7 @@ test('na entrada, os outros recados não movem a página na volta', async () => 
   }
 });
 
-test('a consulta interrompida fora da entrada não move a página na volta', async () => {
+test('a consulta interrompida traz o recado na conversa e no resumo, e não na escrita do tema', async () => {
   const resumo = await noResumo();
   await falhar(resumo, json({}, 503));
   const resposta = await comecar({ geometria: true, respostas: [professor, json({}, 503)] });
@@ -3356,7 +3356,7 @@ test('a consulta interrompida fora da entrada não move a página na volta', asy
     tela.clicar('Ler aviso e tentar reconectar');
     sairDaVista(tela);
     medirNaEntrada(tela, cortado);
-    assert.deepEqual(await reaparecer(tela), [], caso);
+    assert.deepEqual(await reaparecer(tela), ateORecado, caso);
   }
 
   const escrevendo = await pronta({ geometria: true, avisos: [consultaPresa()] });
