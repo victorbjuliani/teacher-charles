@@ -840,6 +840,19 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
         assert.equal(tela.foco.rotulo, sair);
         await voltarDeNovo('Conversa em pausa');
       });
+
+      await t.test('no segundo toque em sair, com o passo gravado e só a resposta perdida, a volta não traz o recado', async () => {
+        await falharEVoltar(sair, naoSalvo);
+        await tela.ver(naoSalvo);
+        await navegador.aquietar();
+        await falharEVoltar(sair, naoSalvo, true);
+        await tela.ver('Conversa em pausa');
+        await navegador.aquietar();
+        assert.deepEqual(pedidos, [455], 'A volta só repõe a rolagem');
+        assert.equal(app.textContent.includes(naoSalvo), false);
+        assert.equal(tela.foco.rotulo, sair);
+        await voltarDeNovo('Conversa em pausa');
+      });
       tela.fechar();
     });
   }
