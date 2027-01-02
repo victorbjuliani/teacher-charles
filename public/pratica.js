@@ -53,6 +53,7 @@ export function livre(ctx, temaInicial = '') {
   // Nas outras etapas, fica vazio.
   let linhaMeios, trechoResumo, trecho;
   // Se “Sair da conversa?” está aberta, e a fase do recado que ainda não pôde vir à janela.
+  // A espera 'consulta' é a do recado escrito por `ocultar`; 'resumo', a do envio que não avançou.
   let perguntando = false, recadoEmEspera = false;
 
   function criar(tag, texto = '', classe = '') {
@@ -107,8 +108,8 @@ export function livre(ctx, temaInicial = '') {
   const manterAoGravar = no => { no.setAttribute('data-ao-gravar', ''); return no; };
   manterAoGravar(privacidade);
   const mensagem = texto => {
-    // Outro recado nesta linha encerra a espera do recado da entrada.
-    if (recadoEmEspera === 'tema') recadoEmEspera = false;
+    // Outro recado nesta linha encerra a espera do recado da consulta.
+    if (recadoEmEspera === 'consulta') recadoEmEspera = false;
     estado.textContent = texto;
     if (porAnunciar) return;
     descarte.textContent = '';
@@ -175,13 +176,13 @@ export function livre(ctx, temaInicial = '') {
   }
   // No resumo, o recado do envio que não avançou pode ficar fora da janela. Só a página anda:
   // o começo guardado por `trazerParaVista` continua sendo o do título.
-  // Na entrada da prática livre, só o recado que `ocultar` pôs em espera passa daqui.
-  function verRecado(naFase = 'resumo') {
-    if (fase !== naFase || etapa !== 'inicio' || menuAberto(doc)) return;
+  // A espera 'consulta' nasce em `ocultar` só nas etapas atendidas e acaba quando a etapa muda.
+  function verRecado(espera = 'resumo') {
+    if (espera === 'resumo' && (fase !== 'resumo' || etapa !== 'inicio') || menuAberto(doc)) return;
     const { top, bottom } = estado.getBoundingClientRect();
     // Com a tela escondida, o recado não tem tamanho. Nesse caso e com a pergunta de saída aberta, ele espera.
     if (perguntando || !(bottom > top)) {
-      recadoEmEspera = naFase;
+      recadoEmEspera = espera;
       return;
     }
     const { innerHeight: altura, scrollY: rolagem } = janela;
@@ -190,10 +191,10 @@ export function livre(ctx, temaInicial = '') {
     if (alvo !== rolagem) janela.scrollTo(0, alvo);
   }
   function verRecadoEmEspera() {
-    const naFase = recadoEmEspera;
-    if (!naFase) return;
+    const espera = recadoEmEspera;
+    if (!espera) return;
     recadoEmEspera = false;
-    verRecado(naFase);
+    verRecado(espera);
   }
   const focar = no => no.focus(trecho ? { preventScroll: true } : undefined);
   function cancelarPedido() {
@@ -650,8 +651,8 @@ export function livre(ctx, temaInicial = '') {
   };
   function mostrar(passo, livre = true) {
     etapa = passo;
-    // A espera da entrada acaba quando a etapa muda, mesmo que o texto do recado continue nela.
-    if (recadoEmEspera === 'tema') recadoEmEspera = false;
+    // A espera da consulta acaba quando a etapa muda, mesmo que o texto do recado continue nela.
+    if (recadoEmEspera === 'consulta') recadoEmEspera = false;
     retornoOral?.remover();
     retornoOral = null;
     limite.textContent = '';
@@ -731,7 +732,7 @@ export function livre(ctx, temaInicial = '') {
     if (pedido?.envio) return;
     if (pedido) {
       mensagem('A solicitação foi interrompida. Você pode tentar de novo.');
-      if (fase === 'tema') recadoEmEspera = fase;
+      if (etapa === 'inicio' || fase === 'tema' && etapa === 'conferir') recadoEmEspera = 'consulta';
     }
     cancelarPedido();
     atualizar();
