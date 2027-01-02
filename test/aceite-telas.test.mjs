@@ -22,6 +22,13 @@ const perguntas = {
 };
 const comServicos = () => ({ ...configurarFixture(), CHARLES_PRONUNCIA: JSON.stringify(configPronuncia) });
 
+// A volta à entrada mede o recado, e a tela falsa não mede nada. Zerado, ele fica como fora da vista.
+function semMedidas(t, tela) {
+  const elementos = Object.getPrototypeOf(tela.doc.body);
+  elementos.getBoundingClientRect = () => ({ top: 0, bottom: 0, height: 0 });
+  t.after(() => { delete elementos.getBoundingClientRect; });
+}
+
 test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
   const pacote = await empacotarParaAceite(t);
   const { cenas, habilidades } = await pacote.modulo('cenas');
@@ -383,6 +390,7 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       }
     });
     const tela = await entrar(navegador);
+    semMedidas(t, tela);
     const enviando = () => tela.doc.getElementById('app').textContent.includes('Enviando…');
     async function enviar(rotulo) {
       retido = { chegou: Promise.withResolvers(), resposta: Promise.withResolvers() };
@@ -2275,12 +2283,41 @@ test('aceite das telas que o pacote entrega', { timeout: 120_000 }, async t => {
       await t.test(`a consulta do aviso da prática livre é interrompida com o recado de sempre, ${evento}`, async t => {
         const { navegador } = preparar(t);
         const tela = await entrar(navegador);
+        semMedidas(t, tela);
         const janela = tela.doc.defaultView, { fetch } = janela;
         janela.fetch = (url, opcoes) => url === '/api/pratica' ? semResposta(opcoes.signal) : fetch(url, opcoes);
         await tela.tocar('Prática livre');
         await tela.ver('Consultando o aviso…');
         await sairEVoltar(navegador, tela, pagina);
         assert.deepEqual(recados(tela), ['A solicitação foi interrompida. Você pode tentar de novo.']);
+        tela.fechar();
+      });
+
+      await t.test(`a consulta interrompida na entrada traz o recado à janela na volta, ${evento}`, async t => {
+        const { navegador } = preparar(t);
+        const tela = await entrar(navegador);
+        const janela = tela.doc.defaultView, { fetch, scrollTo: rolarPagina } = janela;
+        const elementos = Object.getPrototypeOf(tela.doc.body), pedidos = [];
+        janela.fetch = (url, opcoes) => url === '/api/pratica' ? semResposta(opcoes.signal) : fetch(url, opcoes);
+        janela.scrollTo = function (x, y) { pedidos.push(y); rolarPagina.call(this, x, y); };
+        // A medida no Chrome em 320 × 640 com letra maior: o recado nasce de 656 a 752, abaixo da janela.
+        janela.innerHeight = 640;
+        elementos.getBoundingClientRect = function () {
+          const recado = this.aVista() && this.getAttribute('role') === 'status' && this.textContent.startsWith('A solicitação');
+          const [topo, fim] = recado ? [656 - janela.scrollY, 752 - janela.scrollY] : [0, 0];
+          return { top: topo, bottom: fim, height: fim - topo };
+        };
+        t.after(() => { delete elementos.getBoundingClientRect; });
+        await tela.tocar('Prática livre');
+        await tela.ver('Consultando o aviso…');
+        tela.rolar(0);
+        await tela.trocarDeAplicativo(true, pagina);
+        pedidos.length = 0;
+        await tela.trocarDeAplicativo(false, pagina);
+        await tela.ate(() => !tela.doc.getElementById('app').hidden, () => 'A tela não voltou');
+        await navegador.aquietar();
+        assert.deepEqual(pedidos, [0, 124], 'A volta repõe a rolagem e desce até o recado ficar a 12 px da borda');
+        assert.deepEqual([tela.foco.tagName, tela.titulo], ['H1', 'O que vamos praticar?']);
         tela.fechar();
       });
     }
