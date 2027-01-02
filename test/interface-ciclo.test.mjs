@@ -1747,7 +1747,7 @@ test('Na conversa, o aviso fica quando a conta confirma a resposta com a fala ou
   assert.equal(f.aviso.textContent, avisoDeGravacao);
 });
 
-// O passo que entrou na fila não chega à lista: outro gesto substitui o salvamento dele antes da resposta.
+// Outro gesto substitui o salvamento que pôs o passo na fila, antes da resposta. O recado que fica é o desse outro gesto.
 test('O aviso fica com um passo na fila quando o gesto seguinte só espera uma consulta lenta da conta', async t => {
   const f = await responderEscuta(t);
   const { passo, lento } = await deixarPassoACaminho(f, f.responder);
@@ -1774,6 +1774,10 @@ test('O aviso fica com um passo na fila quando o gesto seguinte só espera uma c
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
   assert.deepEqual(f.ctx.dados.pendentes[cena.id], novo);
   assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(await f.ciclo.repetir(), true);
+  await assentar();
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], novo);
+  assert.equal(f.aviso.textContent, '');
 });
 
 // A conta já tem a resposta, mas uma frase presa na fila impede o salvamento do gesto seguinte.
@@ -1941,6 +1945,215 @@ test('Um passo com o mesmo instante de uma pausa já salva não toma o ACK de um
   assert.equal(f.ctx.confirmados.frases.length, 1);
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
   assert.equal(f.aviso.textContent, avisoNaPausa);
+});
+
+// A falha de antes fica na fila e na faixa de avisos, mas a tela aberta de novo não sabe dela.
+function reabrirCena(f) {
+  const passo = f.ctx.dados.pendentes[cena.id];
+  assert.equal(f.ciclo.ir('inicio'), true);
+  assert.equal(f.ciclo.ir('cena', cena.id), true);
+  f.ctx = f.atual.ctx;
+  f.aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+  assert.equal(f.estado.erro.repetivel, true);
+  assert.deepEqual(f.ctx.dados.pendentes[cena.id], passo);
+  assert.notDeepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
+  assert.equal(f.aviso.textContent, '');
+  return passo;
+}
+
+for (const escondido of [false, true]) {
+  test(`Na cena aberta de novo, o aviso da pausa sai quando a conta tem o passo da fila${escondido ? ', com o aplicativo escondido' : ''}`, async t => {
+    const f = await prepararPausa(t);
+    f.respostas.push(semServico);
+    await f.sair();
+    assert.equal(f.aviso.textContent, avisoNaPausa);
+    const { body } = f.chamadas.at(-1);
+    const passo = reabrirCena(f);
+    const espera = suspender(f, true);
+    const saida = f.sair();
+    await espera.pronto;
+    assert.equal(f.chamadas.at(-1).body, body, 'O toque reenvia o passo de antes');
+    if (escondido) f.ciclo.visibilidade(true);
+    espera.liberar(semServico());
+    await saida;
+    assert.equal(f.aviso.textContent, avisoNaPausa);
+    assert.equal(await (escondido ? f.ciclo.visibilidade(false) : f.ciclo.repetir()), true);
+    await ate(() => !f.aviso.textContent, 'O aviso deve sair');
+    assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
+    assert.equal(f.estado.erro, undefined);
+    assert.equal(f.estado.rota.nome, 'cena');
+  });
+}
+
+test('Na cena aberta de novo, o aviso da pausa fica enquanto a conta não tem o passo da fila', async t => {
+  const f = await prepararPausa(t);
+  const antes = f.ctx.confirmados.pendentes[cena.id];
+  f.respostas.push(semServico);
+  await f.sair();
+  const passo = reabrirCena(f);
+  f.respostas.push(semServico);
+  await f.sair();
+  assert.equal(f.aviso.textContent, avisoNaPausa);
+  assert.equal(await f.sessao.conferir(), true);
+  f.ciclo.visibilidade(true);
+  assert.equal(await f.ciclo.visibilidade(false), true);
+  f.respostas.push(semServico);
+  assert.equal(await f.ciclo.repetir(), false);
+  await assentar();
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], antes);
+  assert.deepEqual(f.ctx.dados.pendentes[cena.id], passo);
+  assert.equal(f.aviso.textContent, avisoNaPausa);
+});
+
+test('Na cena aberta de novo, o aviso da conversa sai quando a conta tem o passo da fala ouvida de novo', async t => {
+  const f = await responderEscuta(t);
+  f.responder();
+  await filaGravada(f);
+  f.respostas.push(semServico);
+  await f.ouvirDeNovo();
+  await filaPausada(f);
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  const passo = reabrirCena(f);
+  const espera = suspender(f, true);
+  const ouvir = f.botao('Ouvir o Charles').onclick();
+  await espera.pronto;
+  assert.deepEqual(f.ctx.dados.pendentes[cena.id], passo, 'O gesto não entrou na fila');
+  espera.liberar(semServico());
+  await ouvir;
+  await ate(() => f.aviso.textContent, 'A resposta perdida deve deixar o aviso');
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+  assert.equal(await f.sessao.conferir(), true);
+  await ate(() => !f.aviso.textContent, 'O aviso deve sair');
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
+});
+
+test('Na cena aberta de novo, o aviso de um gesto com outro conteúdo fica quando a conta confirma o passo da fila', async t => {
+  const f = await prepararPausa(t);
+  f.respostas.push(semServico);
+  await f.sair();
+  const passo = reabrirCena(f);
+  const chamadas = f.chamadas.length;
+  f.concluir();
+  await ate(() => f.aviso.textContent, 'O gesto que não entrou na fila deve deixar o aviso');
+  assert.equal(f.raiz.querySelector('h1').textContent, 'Mudança de planos');
+  assert.equal(f.chamadas.length, chamadas);
+  assert.equal(await f.ciclo.repetir(), true);
+  await assentar();
+  assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
+  assert.equal(passo.etapa, 'abertura', 'A conta ainda não sabe da etapa nova');
+  assert.equal(f.aviso.textContent, avisoDeGravacao);
+});
+
+// Refaz uma sequência desde a cena aberta. Nenhuma resposta da conta sai antes de a sequência pedir.
+// Devolve as saídas do aviso no último passo, cada uma conferida no instante em que acontece, e os passos que cabem depois dele.
+async function percorrer(t, naPausa, sequencia) {
+  const fim = [], presas = [];
+  const f = await (naPausa ? prepararPausa : responderEscuta)({ mock: t.mock, after: fn => fim.push(fn) });
+  f.respostas.push(undefined);
+  f.respostas.shift = () => efetuar => {
+    const { promise, resolve } = Promise.withResolvers();
+    presas.push({ metodo: f.chamadas.at(-1).method, efetuar, soltar: resolve });
+    return promise;
+  };
+  let saidas, saiu, reaberta = false;
+  const passoDe = dados => JSON.stringify(Object.entries(dados.pendentes?.[cena.id] ?? {}).sort());
+  function vigiar() {
+    const { ctx } = f.atual, { salvar } = ctx;
+    const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
+    const texto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(aviso), 'textContent');
+    Object.defineProperty(aviso, 'textContent', { get: texto.get, set(novo) {
+      if (this.textContent && !novo) {
+        saiu = { reaberta, naConta: passoDe(f.sessao.dados) === passoDe(JSON.parse(f.sessao.exportar())) };
+        queueMicrotask(() => { if (saiu) saidas.push(saiu); saiu = undefined; });
+      }
+      texto.set.call(this, novo);
+    } });
+    // No começo de um gesto, quem limpa o aviso é o próprio salvamento, que chama `ctx.salvar` em seguida.
+    ctx.salvar = dados => { saiu = undefined; return salvar(dados); };
+  }
+  const presa = metodo => presas.findLastIndex(pedido => pedido.metodo === metodo);
+  async function soltar(metodo, modo) {
+    const i = presa(metodo);
+    assert.ok(i >= 0, `Falta um ${metodo} à espera`);
+    const [pedido] = presas.splice(i, 1);
+    const resposta = modo !== 'recusar' && await pedido.efetuar();
+    pedido.soltar(modo === 'gravar' ? resposta : semServico());
+  }
+  async function voltar(modo) {
+    f.ciclo.visibilidade(true);
+    void f.ciclo.visibilidade(false);
+    await assentar();
+    await soltar('GET', modo);
+  }
+  const ouvir = () => [...f.raiz.nos()].find(no => /^(Ouvir novamente|Ouvir o Charles)$/.test(no.textContent) && no.onclick);
+  const naCena = () => f.estado.liberada && f.estado.rota.nome === 'cena';
+  const temEscrita = () => presa('PUT') >= 0;
+  // Cada passo diz quando cabe e o que faz.
+  const passos = {
+    gesto: [naCena, () => { void (naPausa ? f.sair() : ouvir().onclick()); }],
+    gravar: [temEscrita, () => soltar('PUT', 'gravar')],
+    perder: [temEscrita, () => soltar('PUT', 'perder')],
+    recusar: [temEscrita, () => soltar('PUT', 'recusar')],
+    consultar: [() => presa('GET') >= 0, () => soltar('GET', 'gravar')],
+    voltar: [() => true, () => voltar('gravar')],
+    repetir: [() => f.estado.erro?.repetivel && !f.estado.recuperando, () => { void f.ciclo.repetir(); }],
+    reabrir: [naCena, () => {
+      f.ciclo.ir('inicio');
+      f.ciclo.ir('cena', cena.id);
+      reaberta = true;
+      vigiar();
+    }]
+  };
+  const soNoPreparo = {
+    responder: [naCena, () => { f.responder(); }],
+    frase: [naCena, () => { void f.ctx.guardar({ en: 'Aisle seat.', pt: 'Assento no corredor.', origem: cena.id }); }],
+    voltarSemConta: [() => true, () => voltar('recusar')]
+  };
+  vigiar();
+  try {
+    for (const nome of sequencia) {
+      const [cabe, fazer] = passos[nome] ?? soNoPreparo[nome];
+      assert.ok(cabe(), `${sequencia.join(', ')}: ${nome}`);
+      saidas = [];
+      await fazer();
+      await assentar();
+    }
+    return { saidas, seguintes: Object.keys(passos).filter(nome => passos[nome][0]()) };
+  } finally {
+    for (const fn of fim) fn();
+    for (const pedido of presas) pedido.soltar(semServico());
+    t.mock.restoreAll();
+  }
+}
+
+test('O aviso nunca sai com um passo da cena na fila e fora da conta, em toda sequência de até três passos a partir de três filas', async t => {
+  // Na conversa, ouvir de novo só repete o conteúdo depois da resposta.
+  const filas = naPausa => {
+    const primeiro = naPausa ? 'gesto' : 'responder';
+    // O passo do primeiro gesto vai atrás de uma frase gravada sem ACK, e o ciclo já não tem erro.
+    const aCaminho = ['frase', primeiro, 'perder', 'voltar', 'gravar', 'voltar'];
+    return [
+      [...naPausa ? [] : [primeiro, 'gravar'], 'gesto', 'recusar', 'reabrir', 'gesto', 'perder'],
+      aCaminho,
+      // Dois passos na fila. “Tentar de novo” ainda espera a conta, e a consulta da volta já respondeu.
+      [...aCaminho, 'gesto', 'voltarSemConta', 'repetir', 'voltar']
+    ];
+  };
+  const erradas = [], conferidas = { true: 0, false: 0 };
+  let sequencias = 0;
+  async function explorar(naPausa, sequencia, falta) {
+    const { saidas, seguintes } = await percorrer(t, naPausa, sequencia);
+    sequencias++;
+    for (const { naConta, reaberta } of saidas) {
+      conferidas[reaberta]++;
+      if (!naConta) erradas.push(`${naPausa ? 'pausa' : 'conversa'}: ${sequencia.join(', ')}`);
+    }
+    if (falta) for (const passo of seguintes) await explorar(naPausa, [...sequencia, passo], falta - 1);
+  }
+  for (const naPausa of [true, false]) for (const fila of filas(naPausa)) await explorar(naPausa, fila, 3);
+  t.diagnostic(`${sequencias} sequências. Saídas do aviso: ${conferidas.false} na primeira abertura e ${conferidas.true} na cena aberta de novo`);
+  assert.deepEqual(erradas, []);
+  assert.ok(conferidas.false && conferidas.true, 'O aviso precisa sair nas duas aberturas');
 });
 
 async function reabrirComRelogioAtras(t, etapa) {
