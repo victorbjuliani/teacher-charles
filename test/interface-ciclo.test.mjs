@@ -6,7 +6,7 @@ import { criarCiclo } from '../public/ciclo-pagina.js';
 import { inedita, registrar, resumir } from '../public/evolucao.js';
 import { guiada } from '../public/guiada.js';
 import { fonteWorker } from '../scripts/empacotar.mjs';
-import { assentar, semResposta, simularRelogio } from './support/relogio.mjs';
+import { assentar, ate, semResposta, simularRelogio } from './support/relogio.mjs';
 import { abrirBancoLocal } from './support/sqlite-conta.mjs';
 
 const fonte = Buffer.from(fonteWorker({})).toString('base64');
@@ -1639,6 +1639,10 @@ test('Um ACK com o carimbo de um passo anterior não tira o aviso do segundo toq
   assert.equal(f.aviso.textContent, avisoNaPausa);
 });
 
+// `assentar` não espera o que a conta simulada grava de verdade.
+const filaGravada = f => ate(() => JSON.stringify(f.ctx.dados) === JSON.stringify(f.ctx.confirmados), 'A conta deve gravar a fila');
+const filaPausada = f => ate(() => f.estado.erro?.repetivel, 'A fila deve parar na falha');
+
 // Com a escuta já respondida, ouvir de novo grava no começo e no fim do áudio, com o conteúdo de antes.
 test('Na conversa, o aviso sai quando a conta tem o passo, mesmo que o áudio ouvido de novo acabe antes da resposta', async t => {
   const f = await abrirCena(t, 'abertura');
@@ -1647,7 +1651,7 @@ test('Na conversa, o aviso sai quando a conta tem o passo, mesmo que o áudio ou
   const aviso = f.raiz.querySelector('.guiada').filhos.at(-1);
   f.audioPendente.resolve(true);
   await f.botao('Ouvir o Charles').onclick();
-  await assentar();
+  await filaGravada(f);
   f.respostas.push(semServico);
   f.botao('Janela').onclick();
   await assentar();
@@ -1717,7 +1721,7 @@ async function responderEscuta(t) {
   t.mock.method(Date, 'now', () => agora++);
   f.audioPendente.resolve(true);
   await f.botao('Ouvir o Charles').onclick();
-  await assentar();
+  await filaGravada(f);
   return Object.assign(f, {
     aviso: f.raiz.querySelector('.guiada').filhos.at(-1),
     responder: () => f.botao('Janela').onclick(),
@@ -1736,6 +1740,7 @@ test('Na conversa, o aviso fica quando a conta confirma a resposta com a fala ou
   assert.ok(novo.quando > passo.quando, 'Ouvir de novo entrou na fila');
   f.respostas.push(semServico);
   lento.liberar();
+  await filaPausada(f);
   await assentar();
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
   assert.deepEqual(f.ctx.dados.pendentes[cena.id], novo);
@@ -1764,6 +1769,7 @@ test('O aviso fica com um passo na fila quando o gesto seguinte só espera uma c
   assert.equal(f.aviso.textContent, avisoDeGravacao);
   f.respostas.push(semServico);
   lento.liberar();
+  await filaPausada(f);
   await assentar();
   assert.deepEqual(f.ctx.confirmados.pendentes[cena.id], passo);
   assert.deepEqual(f.ctx.dados.pendentes[cena.id], novo);
