@@ -122,9 +122,13 @@ export function guiada(ctx, cena) {
         ? registrarGuiada(dados, estado, { cenas, registrar, relogio })
         : salvarPendenciaGuiada(dados, estado, relogio = Math.max(Date.now(), relogio + 1));
       const ponto = novoPasso(dados, novos);
+      const envio = ctx.salvar(novos);
       // No toque repetido, a fila reenvia o passo de um toque que já falhou: o mesmo conteúdo, com outro instante.
-      const passos = ponto ? [...passosComAviso.filter(passo => conteudo(passo) === conteudo(ponto)), ponto] : [];
-      const ok = await ctx.salvar(novos);
+      // Ele só conta se ainda for o último da fila. Depois do `await`, o aplicativo pode estar escondido, e `ctx.dados`, vazio.
+      const naFila = assinatura(pendenciaDaCena(ctx.dados));
+      const repetido = passo => assinatura(passo) === naFila && conteudo(passo) === conteudo(ponto);
+      const passos = ponto ? [...passosComAviso.filter(repetido), ponto] : [];
+      const ok = await envio;
       if (vida.signal.aborted || salvando !== escrita) return;
       if (!ok) {
         passosComAviso = passos;
