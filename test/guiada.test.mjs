@@ -4270,6 +4270,47 @@ test('a falha de “Sair e continuar depois” que chega com o aplicativo escond
   }
 });
 
+test('uma escrita anterior com o mesmo conteúdo, confirmada depois do toque, não tira o recado da falha', async () => {
+  const redes = [];
+  const tela = fixture({ salvar: () => {
+    redes.push(Promise.withResolvers());
+    return redes.at(-1).promise;
+  } });
+  await abrir(tela);
+  await tela.clique('Pausar');
+  const pausa = comPausa(tela);
+  const saida = tela.clique('Sair e continuar depois');
+  await setImmediate();
+  const [anterior, doToque] = tela.escritas.slice(-2).map(({ pendentes }) => pendentes.terminal);
+  assert.ok(doToque.quando > anterior.quando);
+  assert.deepEqual({ ...doToque, quando: anterior.quando }, anterior, 'Os dois passos só diferem no instante');
+  assert.equal(tela.ctx.confirmados.pendentes, undefined, 'No toque, a escrita anterior ainda está a caminho');
+  pausa.partirDe(0);
+  tela.publicar({ pendentes: { terminal: anterior } });
+  redes.at(-1).resolve(false);
+  await saida;
+  assert.equal(pausa.recado.textContent, naoSalvoNaPausa);
+  assert.deepEqual(pausa.rolagens, [248]);
+  tela.publicar();
+  assert.equal(pausa.recado.textContent, '');
+});
+
+test('a confirmação de um toque anterior não tira o recado de outra falha', async t => {
+  for (const falha of ['conta cheia', 'erro ao salvar']) await t.test(falha, async () => {
+    const [responder, texto] = falhasDaConta[falha];
+    const { tela, pausa, tocarEmSair } = await pausaComContaRetida();
+    const primeira = tocarEmSair();
+    primeira.rede.resolve(false);
+    await primeira.saida;
+    const passo = tela.ctx.dados;
+    const { rede, saida } = tocarEmSair();
+    responder(rede);
+    await saida;
+    tela.publicar(passo);
+    assert.equal(pausa.recado.textContent, texto);
+  });
+});
+
 test('a volta que ainda não mostra a pausa guarda a falha para a seguinte', async () => {
   const volta = await pausaComContaRetida();
   await falharEscondido(volta);
